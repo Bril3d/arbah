@@ -17,9 +17,15 @@ import (
 )
 
 const (
-	serviceName          = "arbah-api"
-	maxReadHeaderTimeout = 5 * time.Second
+	serviceName           = "arbah-api"
+	maxReadHeaderTimeout  = 5 * time.Second
+	readinessCheckTimeout = 2 * time.Second
 )
+
+// ReadinessChecker checks whether a required runtime dependency (such as PostgreSQL) is available.
+type ReadinessChecker interface {
+	Ping(ctx context.Context) error
+}
 
 // HealthResponse represents the JSON payload returned by health check endpoints.
 type HealthResponse struct {
@@ -50,12 +56,12 @@ type Server struct {
 }
 
 // New constructs a Server with foundational middleware, health routes, and configured HTTP timeouts.
-func New(cfg config.Config, logger *slog.Logger) (*Server, error) {
+func New(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker) (*Server, error) {
 	if logger == nil {
 		logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	}
 
-	engine, err := newEngine(cfg, logger)
+	engine, err := newEngine(cfg, logger, dbChecker)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +159,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
-func newEngine(cfg config.Config, logger *slog.Logger) (*gin.Engine, error) {
+func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker) (*gin.Engine, error) {
 	switch cfg.Env {
 	case "production", "staging":
 		gin.SetMode(gin.ReleaseMode)
@@ -184,19 +190,67 @@ func newEngine(cfg config.Config, logger *slog.Logger) (*gin.Engine, error) {
 		})
 	})
 
-	engine.GET("/health/live", healthHandler("live"))
-	engine.GET("/health/ready", healthHandler("ready"))
+	engine.GET("/health/live", liveHealthHandler())
+	engine.GET("/health/ready", readyHealthHandler(logger, dbChecker))
 
 	return engine, nil
 }
 
-func healthHandler(check string) gin.HandlerFunc {
+func liveHealthHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.JSON(http.StatusOK, HealthResponse{
 			Status:    "ok",
-			Check:     check,
+			Check:     "live",
 			Service:   serviceName,
 			RequestID: middleware.RequestIDFromGin(c),
+		})
+	}
+}
+
+func readyHealthHandler(logger *slog.Logger, dbChecker ReadinessChecker) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reqID := middleware.RequestIDFromGin(c)
+		if dbChecker == nil {
+			logger.WarnContext(
+				c.Request.Context(),
+				"readiness check failed",
+				slog.String("request_id", reqID),
+				slog.String("dependency", "postgres"),
+				slog.String("reason", "unconfigured"),
+			)
+			c.JSON(http.StatusServiceUnavailable, HealthResponse{
+				Status:    "unavailable",
+				Check:     "ready",
+				Service:   serviceName,
+				RequestID: reqID,
+			})
+			return
+		}
+
+		checkCtx, cancel := context.WithTimeout(c.Request.Context(), readinessCheckTimeout)
+		defer cancel()
+
+		if err := dbChecker.Ping(checkCtx); err != nil {
+			logger.WarnContext(
+				c.Request.Context(),
+				"readiness check failed",
+				slog.String("request_id", reqID),
+				slog.String("dependency", "postgres"),
+			)
+			c.JSON(http.StatusServiceUnavailable, HealthResponse{
+				Status:    "unavailable",
+				Check:     "ready",
+				Service:   serviceName,
+				RequestID: reqID,
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, HealthResponse{
+			Status:    "ok",
+			Check:     "ready",
+			Service:   serviceName,
+			RequestID: reqID,
 		})
 	}
 }

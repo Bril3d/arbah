@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -19,6 +20,14 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/server"
 	"github.com/gin-gonic/gin"
 )
+
+type stubReadinessChecker struct {
+	err error
+}
+
+func (s stubReadinessChecker) Ping(context.Context) error {
+	return s.err
+}
 
 func testConfig() config.Config {
 	return config.Config{
@@ -36,7 +45,7 @@ func TestHealthEndpoints(t *testing.T) {
 	var logBuf bytes.Buffer
 	logger := logging.New(&logBuf, slog.LevelInfo, "test")
 
-	srv, err := server.New(testConfig(), logger)
+	srv, err := server.New(testConfig(), logger, stubReadinessChecker{})
 	if err != nil {
 		t.Fatalf("server.New() unexpected error: %v", err)
 	}
@@ -95,7 +104,7 @@ func TestHealthEndpoints(t *testing.T) {
 func TestNotFoundReturnsConsistentJSON(t *testing.T) {
 	logger := logging.New(io.Discard, slog.LevelInfo, "test")
 
-	srv, err := server.New(testConfig(), logger)
+	srv, err := server.New(testConfig(), logger, stubReadinessChecker{})
 	if err != nil {
 		t.Fatalf("server.New() unexpected error: %v", err)
 	}
@@ -130,7 +139,7 @@ func TestGracefulShutdownDrainsInFlightRequest(t *testing.T) {
 	cfg := testConfig()
 	cfg.HTTPShutdownTimeout = 2 * time.Second
 
-	srv, err := server.New(cfg, logger)
+	srv, err := server.New(cfg, logger, stubReadinessChecker{})
 	if err != nil {
 		t.Fatalf("server.New() unexpected error: %v", err)
 	}
@@ -211,7 +220,7 @@ func TestServerConfiguresHTTPTimeoutsAndBindErrors(t *testing.T) {
 	cfg.HTTPWriteTimeout = 13 * time.Second
 	cfg.HTTPIdleTimeout = 45 * time.Second
 
-	srv, err := server.New(cfg, logger)
+	srv, err := server.New(cfg, logger, stubReadinessChecker{})
 	if err != nil {
 		t.Fatalf("server.New() unexpected error: %v", err)
 	}
@@ -232,7 +241,7 @@ func TestServerConfiguresHTTPTimeoutsAndBindErrors(t *testing.T) {
 	defer occupiedLn.Close()
 
 	cfg.HTTPAddr = occupiedLn.Addr().String()
-	busySrv, err := server.New(cfg, logger)
+	busySrv, err := server.New(cfg, logger, stubReadinessChecker{})
 	if err != nil {
 		t.Fatalf("server.New() unexpected error: %v", err)
 	}
@@ -240,5 +249,73 @@ func TestServerConfiguresHTTPTimeoutsAndBindErrors(t *testing.T) {
 	err = busySrv.Run(context.Background())
 	if err == nil {
 		t.Fatal("expected Run() to fail when address is already in use")
+	}
+}
+
+func TestHealthReadyReturns503WhenDatabaseUnavailable(t *testing.T) {
+	var logBuf bytes.Buffer
+	logger := logging.New(&logBuf, slog.LevelInfo, "test")
+
+	const leakedDBDetail = "postgres://user:secret-pass@internal-host:5432/arbah"
+	srv, err := server.New(testConfig(), logger, stubReadinessChecker{
+		err: errors.New(leakedDBDetail),
+	})
+	if err != nil {
+		t.Fatalf("server.New() unexpected error: %v", err)
+	}
+
+	// /health/live must still return 200 even when PostgreSQL is unavailable.
+	liveReq := httptest.NewRequest(http.MethodGet, "/health/live", nil)
+	liveRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(liveRec, liveReq)
+	if liveRec.Code != http.StatusOK {
+		t.Fatalf("GET /health/live status = %d, want %d", liveRec.Code, http.StatusOK)
+	}
+
+	// /health/ready must return 503 without exposing database errors or connection strings.
+	readyReq := httptest.NewRequest(http.MethodGet, "/health/ready", nil)
+	readyRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(readyRec, readyReq)
+	if readyRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /health/ready status = %d, want %d", readyRec.Code, http.StatusServiceUnavailable)
+	}
+
+	ct := readyRec.Header().Get("Content-Type")
+	if !strings.HasPrefix(ct, "application/json") {
+		t.Errorf("Content-Type = %q, want application/json prefix", ct)
+	}
+
+	reqID := readyRec.Header().Get(middleware.RequestIDHeader)
+	if reqID == "" {
+		t.Fatalf("missing %s header on 503 response", middleware.RequestIDHeader)
+	}
+
+	if strings.Contains(readyRec.Body.String(), "secret-pass") || strings.Contains(readyRec.Body.String(), "internal-host") {
+		t.Fatalf("503 response leaked internal database detail: %s", readyRec.Body.String())
+	}
+
+	var body server.HealthResponse
+	if err := json.Unmarshal(readyRec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid JSON 503 body: %v", err)
+	}
+	if body.Status != "unavailable" {
+		t.Errorf("status = %q, want %q", body.Status, "unavailable")
+	}
+	if body.Check != "ready" {
+		t.Errorf("check = %q, want %q", body.Check, "ready")
+	}
+	if body.RequestID != reqID {
+		t.Errorf("request_id = %q, want %q", body.RequestID, reqID)
+	}
+
+	// Also verify nil readiness checker fails closed with 503.
+	nilSrv, err := server.New(testConfig(), logger, nil)
+	if err != nil {
+		t.Fatalf("server.New(nil) unexpected error: %v", err)
+	}
+	nilRec := httptest.NewRecorder()
+	nilSrv.Handler().ServeHTTP(nilRec, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
+	if nilRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /health/ready with nil checker status = %d, want %d", nilRec.Code, http.StatusServiceUnavailable)
 	}
 }

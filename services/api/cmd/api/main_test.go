@@ -3,13 +3,29 @@ package main
 import (
 	"bytes"
 	"context"
+	"net"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Bril3d/arbah/services/api/internal/config"
 )
+
+type fakeDBResource struct {
+	closed bool
+}
+
+func (f *fakeDBResource) Ping(context.Context) error {
+	return nil
+}
+
+func (f *fakeDBResource) Close() {
+	f.closed = true
+}
 
 func TestRunRejectsInvalidConfiguration(t *testing.T) {
 	t.Setenv("APP_ENV", "invalid")
+	t.Setenv("DATABASE_URL", "postgres://user:pass@127.0.0.1:5432/db?sslmode=disable")
 
 	var out bytes.Buffer
 	err := run(context.Background(), &out)
@@ -21,20 +37,48 @@ func TestRunRejectsInvalidConfiguration(t *testing.T) {
 	}
 }
 
-func TestRunStartsAndShutsDownGracefully(t *testing.T) {
+func TestRunFailsWhenDatabaseUnavailable(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen() failed: %v", err)
+	}
+	unusedAddr := ln.Addr().String()
+	_ = ln.Close()
+
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("HTTP_ADDR", "127.0.0.1:0")
+	t.Setenv("DATABASE_URL", "postgres://arbah:secret@"+unusedAddr+"/arbah_test?sslmode=disable")
+
+	var out bytes.Buffer
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	err = run(ctx, &out)
+	if err == nil {
+		t.Fatal("expected run() to fail when PostgreSQL is unavailable")
+	}
+	if strings.Contains(err.Error(), "secret") || strings.Contains(out.String(), "secret") {
+		t.Fatal("startup failure leaked database password")
+	}
+}
+
+func TestRunStartsAndClosesDatabaseOnShutdown(t *testing.T) {
 	t.Setenv("APP_ENV", "test")
 	t.Setenv("HTTP_ADDR", "127.0.0.1:0")
 	t.Setenv("HTTP_SHUTDOWN_TIMEOUT", "1s")
 	t.Setenv("LOG_LEVEL", "info")
+	t.Setenv("DATABASE_URL", "postgres://arbah:secret@127.0.0.1:5432/arbah_test?sslmode=disable")
 
+	fakeDB := &fakeDBResource{}
 	ctx, cancel := context.WithCancel(context.Background())
 	var out bytes.Buffer
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- run(ctx, &out)
+		errCh <- runWithDBOpener(ctx, &out, func(context.Context, config.DatabaseConfig) (dbResource, error) {
+			return fakeDB, nil
+		})
 	}()
 
-	// Wait briefly until startup log confirms listener bound, then cancel context.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if strings.Contains(out.String(), "http server listening") {
@@ -52,12 +96,15 @@ func TestRunStartsAndShutsDownGracefully(t *testing.T) {
 	select {
 	case err := <-errCh:
 		if err != nil {
-			t.Fatalf("run() returned unexpected error on shutdown: %v", err)
+			t.Fatalf("runWithDBOpener() returned unexpected error on shutdown: %v", err)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for run() to exit")
+		t.Fatal("timed out waiting for runWithDBOpener() to exit")
 	}
 
+	if !fakeDB.closed {
+		t.Error("expected database pool Close() to be called during graceful shutdown")
+	}
 	if !strings.Contains(out.String(), "http server stopped") {
 		t.Errorf("expected shutdown completion log, got: %q", out.String())
 	}
