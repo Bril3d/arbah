@@ -7,7 +7,7 @@ This guide documents PostgreSQL 18 infrastructure, connection pooling, health ch
 Arbah targets **PostgreSQL 18** (`postgres:18` official Docker image, never floating `latest`).
 
 - **Persistent Volume Layout:** Starting with PostgreSQL 18, the official Docker image stores versioned cluster data under `/var/lib/postgresql/<major>/docker` and defines `/var/lib/postgresql` as the volume root. `compose.yaml` mounts persistent named volumes at `/var/lib/postgresql`.
-- **Driver Compatibility:** `services/api` uses `github.com/jackc/pgx/v5` (`v5.7.4`) with `pgxpool` (compatible with Go `1.21.3` and PostgreSQL 18). No ORM is used.
+- **Driver Compatibility:** `services/api` uses `github.com/jackc/pgx/v5` (`v5.13.0`) with `pgxpool` (compatible with Go `1.26+` / `1.27.5` and PostgreSQL 18). No ORM is used.
 
 ## 2. Connection Pool & Readiness Architecture
 
@@ -26,12 +26,12 @@ Root [`compose.yaml`](../../compose.yaml) defines two isolated PostgreSQL 18 ser
 
 | Service | Compose Profile | Default Host Port | Named Volume | Purpose |
 | --- | --- | --- | --- | --- |
-| `postgres` | *(default)* | `127.0.0.1:5432` (`POSTGRES_PORT`) | `postgres_data` | Local development database |
+| `postgres` | *(default)* | `127.0.0.1:5434` (`POSTGRES_PORT`) | `postgres_data` | Local development database |
 | `postgres-test` | `test` | `127.0.0.1:5433` (`POSTGRES_TEST_PORT`) | `postgres_test_data` | Isolated integration test database |
 
 Both services use `pg_isready` health checks and completely separate named volumes. Starting the default environment (`docker compose up -d postgres`) does not start `postgres-test`.
 
-> **Port 5432 Conflict Note:** If your Windows host already runs a local PostgreSQL service on port `5432` (for example, `postgresql-x64-16`), update `POSTGRES_PORT` and `DATABASE_URL` in your local `.env` (for example, port `5434`) before running `docker compose up -d postgres`.
+> **Why Port `5434`:** Host port `5434` is used by default for Docker Compose `postgres` so it does not conflict with any host-installed PostgreSQL service listening on `5432` (such as Windows `postgresql-x64-16`), while container-internal PostgreSQL still listens on standard port `5432`.
 
 ## 4. Windows PowerShell Commands
 
@@ -69,8 +69,8 @@ docker compose down
 Docker Compose reads `.env` for container interpolation, **but `go run` and `go test` on the host do not automatically load `.env`**. Set variables in your PowerShell session:
 
 ```powershell
-# Development API runtime
-$env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5432/arbah_dev?sslmode=disable"
+# Development API runtime (Docker Compose postgres on host port 5434)
+$env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5434/arbah_dev?sslmode=disable"
 
 # Integration test runtime (isolated test DB on port 5433)
 $env:TEST_DATABASE_URL = "postgres://arbah_test_user:changeme-local-test-only@127.0.0.1:5433/arbah_test?sslmode=disable"
@@ -90,9 +90,9 @@ go test -tags=integration ./...
 
 Integration tests fail immediately if `TEST_DATABASE_URL` is missing, does not target a test database, or matches `DATABASE_URL`. They never touch the development database or run `DROP DATABASE`.
 
-## 5. Migrations (Goose `v3.24.1`)
+## 5. Migrations (Goose `v3.30.2`)
 
-SQL migrations live in [`services/api/migrations/`](../../services/api/migrations/README.md) and use **Goose** (`github.com/pressly/goose/v3` pinned at `v3.24.1`).
+SQL migrations live in [`services/api/migrations/`](../../services/api/migrations/README.md) and use **Goose** (`github.com/pressly/goose/v3` pinned at `v3.30.2`).
 
 - Migrations are **explicit operations**—never run automatically on API startup.
 - Until Milestone 4 introduces the initial platform tables, `services/api/migrations/` contains only its workflow documentation (`goose ... status` will report `no migration files found` until the first `.sql` migration is created).
@@ -100,9 +100,9 @@ SQL migrations live in [`services/api/migrations/`](../../services/api/migration
 From `services/api/` (with `DATABASE_URL` set):
 
 ```powershell
-go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL status
-go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL up
-go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL down
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL status
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL up
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL down
 ```
 
 See [`services/api/migrations/README.md`](../../services/api/migrations/README.md) for naming conventions, `-- +goose Up` / `-- +goose Down` blocks, and rollback rules.

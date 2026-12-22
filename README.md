@@ -92,7 +92,7 @@ docs/
    ```
 4. Set `DATABASE_URL` in your PowerShell session and run the Go API (see [Database Development Guide](docs/development/database.md) and [API README](services/api/README.md)):
    ```powershell
-   $env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5432/arbah_dev?sslmode=disable"
+   $env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5434/arbah_dev?sslmode=disable"
    cd services/api
    go run ./cmd/api
    ```

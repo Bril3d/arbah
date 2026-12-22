@@ -2,12 +2,12 @@
 
 Go + Gin modular monolith backend for the Arbah multi-tenant white-label e-commerce platform.
 
-> **Current Milestone (`feat/postgres-infrastructure`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), PostgreSQL 18 `pgxpool` connection pool, database-backed readiness (`/health/ready`), and pinned Goose (`v3.24.1`) SQL migration tooling. Tenant, store, authentication, and commerce domain schemas will be added in upcoming milestones.
+> **Current Milestone (`feat/postgres-infrastructure`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), PostgreSQL 18 `pgxpool` connection pool, database-backed readiness (`/health/ready`), and pinned Goose (`v3.30.2`) SQL migration tooling. Tenant, store, authentication, and commerce domain schemas will be added in upcoming milestones.
 
 ## Requirements
 
-- **Go:** `1.21.3` or newer (`go 1.21.3` in [go.mod](go.mod))
-- **PostgreSQL:** `18` (provided locally via root [compose.yaml](../../compose.yaml) using `postgres:18`)
+- **Go:** `1.26.0` or newer (tested on `go1.27.5`; `go 1.26.0` in [go.mod](go.mod))
+- **PostgreSQL:** `18` (provided locally via root [compose.yaml](../../compose.yaml) using `postgres:18` on host port `5434`)
 
 ## Directory Structure
 
@@ -33,7 +33,7 @@ services/api/
 │       ├── server_test.go
 │       └── integration_test.go
 ├── migrations/
-│   └── README.md               # Goose v3.24.1 SQL migration workflow
+│   └── README.md               # Goose v3.30.2 SQL migration workflow
 ├── go.mod
 ├── go.sum
 └── README.md
@@ -76,7 +76,7 @@ See the root [`.env.example`](../../.env.example) for dummy local development de
    $env:APP_ENV = "development"
    $env:HTTP_ADDR = ":8080"
    $env:LOG_LEVEL = "debug"
-   $env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5432/arbah_dev?sslmode=disable"
+   $env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5434/arbah_dev?sslmode=disable"
    go run ./cmd/api
    ```
 

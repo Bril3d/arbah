@@ -1,12 +1,12 @@
 # Database Migrations (`services/api/migrations`)
 
-Versioned SQL schema migrations for PostgreSQL 18 managed with **Goose** (`github.com/pressly/goose/v3`, pinned at **`v3.24.1`**).
+Versioned SQL schema migrations for PostgreSQL 18 managed with **Goose** (`github.com/pressly/goose/v3`, pinned at **`v3.30.2`**).
 
 > **Milestone Note:** No business schema tables exist yet. Tenant, store, domain, identity, and commerce schemas will be introduced incrementally in subsequent milestones. Do not create artificial placeholder tables here. Note that running `goose ... status` while no `.sql` migration files exist yet will report `no migration files found`.
 
 ## Migration Tooling
 
-Migrations use plain **SQL files** (never Go migration functions) executed explicitly via Goose `v3.24.1`.
+Migrations use plain **SQL files** (never Go migration functions) executed explicitly via Goose `v3.30.2`.
 
 - **Never auto-run migrations on API startup.** Schema changes are explicit operational steps.
 - **Never edit or delete an already applied migration.** Always create a new forward corrective migration instead.
@@ -26,7 +26,7 @@ Generate a new sequential SQL migration file using Goose:
 
 ```powershell
 # From services/api/
-go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations create <migration_name> sql -s
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations create <migration_name> sql -s
 ```
 
 (`-s` uses sequential numbering `00001_...` instead of timestamps.)
@@ -57,7 +57,7 @@ Use `-- +goose StatementBegin` and `-- +goose StatementEnd` around multi-stateme
 Set `DATABASE_URL` (or `TEST_DATABASE_URL` when targeting the test database) in your PowerShell session first:
 
 ```powershell
-$env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5432/arbah_dev?sslmode=disable"
+$env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5434/arbah_dev?sslmode=disable"
 ```
 
 From `services/api/`:
@@ -65,13 +65,13 @@ From `services/api/`:
 ### Inspect migration status (`status`)
 
 ```powershell
-go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL status
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL status
 ```
 
 ### Apply pending migrations (`up`)
 
 ```powershell
-go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL up
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL up
 ```
 
 ### Roll back the latest migration (`down`)
@@ -79,12 +79,12 @@ go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $e
 > **Warning:** Only run `down` intentionally after verifying data impact. In shared or production environments, prefer a new forward corrective migration.
 
 ```powershell
-go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL down
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL down
 ```
 
 ### Optional: Install the pinned CLI binary locally
 
 ```powershell
-go install github.com/pressly/goose/v3/cmd/goose@v3.24.1
+go install github.com/pressly/goose/v3/cmd/goose@v3.30.2
 goose -dir migrations postgres $env:DATABASE_URL status
 ```
