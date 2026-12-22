@@ -150,12 +150,25 @@ sequenceDiagram
 
 `GET /api/v1/public/store-resolution` resolves the incoming storefront hostname to safe public metadata (`store_id`, `tenant_id`, `store_name`, `store_slug`, `currency_code`, `time_zone`, `domain`, and `public_settings = settings -> 'public'`).
 
-### RLS Protection via Scoped Lookup Function
+### RLS Protection via Scoped Lookup Function (`SECURITY DEFINER`)
 
-Because `tenants`, `stores`, `store_domains`, and `store_settings` enforce `FORCE ROW LEVEL SECURITY`, unauthenticated requests have no `app.current_tenant_id`. Opening table-wide `SELECT` policies would allow domain or tenant enumeration across merchants. Instead:
-- Migration `00005_add_domain_verification_and_public_resolution.sql` defines `public.resolve_verified_store_by_domain(p_domain TEXT)` as `STABLE SECURITY DEFINER SET search_path = pg_catalog, public`, `REVOKE ALL FROM PUBLIC`, `GRANT EXECUTE TO arbah_app`.
-- The function executes inside a `READ ONLY` PostgreSQL transaction, matches **one** exact normalized domain (`LIMIT 1`), requires `d.verification_status = 'verified' AND s.status = 'active' AND t.status = 'active'`, and returns only `settings -> 'public'` (never internal settings, users, memberships, or verification token hashes).
-- Direct `SELECT` queries against `tenants`, `stores`, `store_domains`, and `store_settings` by `arbah_app` without tenant context still return 0 rows.
+Because `tenants`, `stores`, `store_domains`, and `store_settings` enforce `FORCE ROW LEVEL SECURITY`, unauthenticated storefront requests have no `app.current_tenant_id` context before host resolution.
+
+#### Why `SECURITY DEFINER` Is Used (and Why Alternatives Are Riskier)
+
+- **Rejected base-table public RLS policy (`app.public_lookup_domain`):** Adding a public `FOR SELECT` RLS policy across `tenants`, `stores`, `store_domains`, and `store_settings` would grant `arbah_app` direct `SELECT *` access to base columns (including `store_domains.verification_token_hash` and private keys inside `store_settings.settings`) whenever that setting is populated.
+- **Rejected runtime `BYPASSRLS` / migration-owner app connection:** Granting `BYPASSRLS` or running application queries as the migration owner eliminates RLS defense-in-depth across the entire database.
+- **Rejected SQL view alternative:** A view owned by the migration owner accepts arbitrary caller `WHERE` predicates and does not enforce scalar-only hostname validation or `LIMIT 1` in the same sealed boundary.
+- **Selected narrow `SECURITY DEFINER` function:** `public.resolve_verified_store_by_domain(p_domain TEXT)` isolates the privilege boundary to a single read-only, scalar-input SQL query returning at most one verified, active storefront.
+
+#### Security Properties (`00005` & `00006`)
+
+- **Owner & privileges:** Owned by the dedicated migration owner role (`arbah_dev_user` in development, `arbah_test_user` in test) — never `arbah_app` or login runtime roles. `REVOKE ALL ... FROM PUBLIC` and `GRANT EXECUTE ... TO arbah_app` ensure unauthorized roles cannot call it and `arbah_app` has no `GRANT OPTION`.
+- **Default & schema hardening:** `00006_harden_public_domain_resolution.sql` enforces `REVOKE CREATE ON SCHEMA public FROM PUBLIC` (preventing runtime roles from creating shadowing objects in `public`) and global `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC` for the migration owner.
+- **Fixed safe `search_path`:** `SET search_path = pg_catalog, pg_temp` omits `public` completely and pins `pg_temp` last, while all referenced tables (`public.store_domains`, `public.stores`, `public.tenants`, `public.store_settings`) are explicitly schema-qualified.
+- **Strict SQL hostname validation:** Inside the function itself, `p_domain` is trimmed/lowercased (with at most one optional trailing dot stripped) and checked for length `1..253`, RFC DNS label syntax (`>= 2` `[a-z0-9-]` labels), non-numeric TLD, and absence of whitespace, schemes, paths, ports, IP literals, or wildcards.
+- **Exact public return fields:** Returns only `(store_id UUID, tenant_id UUID, store_name TEXT, store_slug TEXT, currency_code CHAR(3), time_zone TEXT, domain TEXT, public_settings JSONB)` where `public_settings` projects `settings -> 'public'` only when it is a JSON object (defaulting otherwise to `'{}'::jsonb`). Users, memberships, `verification_token_hash`, and private `store_settings` keys are never exposed.
+- **No RLS bypass or persistent context:** The Go repository runs it inside `pgx.TxOptions{AccessMode: pgx.ReadOnly}` and sets zero session/transaction GUCs; `FORCE ROW LEVEL SECURITY` stays intact on all 5 tenant tables, so direct `SELECT` queries by `arbah_app` without `app.current_tenant_id` continue to return `0` rows.
 
 ### Trusted Proxy & Host Validation
 
@@ -194,4 +207,6 @@ flowchart TD
 - **TLS certificate automation:** ACME / custom-domain TLS termination is intentionally out of scope for this milestone and handled by the edge proxy/platform layer.
 - **Email invitations:** `POST /stores/:storeID/members` adds existing platform users by normalized email; invite-by-email token flows and transactional email delivery will follow in a dedicated milestone.
 - **Distributed cache invalidation:** `ResolutionCache` is process-local with short TTL (`1m`). Multi-instance API deployments without shared cache invalidation will experience up to `PUBLIC_RESOLUTION_CACHE_TTL` propagation delay on out-of-band suspension unless backed by a future pub/sub or short TTL.
-- **Role-scoped `SECURITY DEFINER` privilege:** In PostgreSQL setups where the migration owner role is not `BYPASSRLS`, `resolve_verified_store_by_domain` would require either an owner with `BYPASSRLS` or an explicit public-lookup RLS policy scoped to a transaction-local `app.public_lookup_domain` setting.
+- **Role-scoped `SECURITY DEFINER` privilege & deployment requirements:**
+  - The migration owner role that owns `public.resolve_verified_store_by_domain` must hold RLS-exempt read privilege (`BYPASSRLS` or equivalent managed-DB migration owner privilege) to read across `tenants`, `stores`, `store_domains`, and `store_settings`, while runtime connections MUST always use the restricted `arbah_app` role (`NOSUPERUSER NOBYPASSRLS`).
+  - Keep `CREATE` on schema `public` revoked from `PUBLIC` and `arbah_app`, and run migrations with the same dedicated migration role so `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC` applies to future functions.
