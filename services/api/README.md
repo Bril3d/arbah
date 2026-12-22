@@ -2,7 +2,7 @@
 
 Go + Gin modular monolith backend for the Arbah multi-tenant white-label e-commerce platform.
 
-> **Current Milestone (`feat/authentication-rbac`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), and authentication/store-RBAC (`/api/v1/auth/*`). Business catalog/order modules will be added in upcoming milestones.
+> **Current Milestone (`feat/tenant-onboarding`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), authentication/store-RBAC (`/api/v1/auth/*`), tenant onboarding (`/api/v1/tenants`), store & membership management (`/api/v1/tenants/:tenantID/stores`, `/api/v1/stores/:storeID/*`), custom domains with DNS TXT verification, and public storefront host resolution (`/api/v1/public/store-resolution`). Business catalog/order modules will be added in upcoming milestones.
 
 ## Requirements
 
@@ -21,7 +21,11 @@ services/api/
 │   ├── config/                 # Typed env configuration & startup validation
 │   │   ├── config.go
 │   │   └── config_test.go
-│   ├── middleware/             # RequestID, AccessLog, and Panic Recovery
+│   ├── middleware/             # RequestID, AccessLog, Recovery, Auth, CSRF, CORS, Rate Limiting
+│   ├── modules/
+│   │   ├── identity/           # Authentication, opaque sessions, Argon2id, store RBAC
+│   │   ├── stores/             # Store management, memberships, custom domains, DNS verification, public resolution
+│   │   └── tenants/            # Atomic multi-tenant onboarding
 │   ├── platform/
 │   │   ├── database/           # pgxpool initialization, bounded ping, and pool closing
 │   │   │   ├── database.go
@@ -60,8 +64,13 @@ Configuration is loaded from process environment variables at startup and valida
 | `DB_POOL_MAX_CONN_LIFETIME` | `1h` | Positive Go duration | Maximum lifetime of a pooled connection |
 | `DB_POOL_MAX_CONN_IDLE_TIME` | `30m` | Positive Go duration | Maximum idle duration before closing a pooled connection |
 | `DB_HEALTH_CHECK_PERIOD` | `1m` | Positive Go duration | Interval between background idle connection health checks |
+| `TRUSTED_PROXIES` | *(empty)* | Comma-separated IPs or CIDRs | Reverse proxies trusted for client IP and `X-Forwarded-Host` |
+| `DOMAIN_VERIFICATION_TTL` | `24h` | Positive Go duration | Lifetime of a DNS TXT domain verification challenge |
+| `PUBLIC_RESOLUTION_CACHE_TTL` | `1m` | Positive Go duration | In-memory TTL for verified public storefront resolution lookups |
+| `DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE` | `10` | Integer `1`–`10000` | Sustained per-IP rate limit for domain verification triggers |
+| `DOMAIN_VERIFY_RATE_LIMIT_BURST` | `5` | Integer `1`–`1000` | Burst allowance for domain verification triggers |
 
-See the root [`.env.example`](../../.env.example) for dummy local development defaults and [Database Development Workflow](../../docs/development/database.md) for full database and test setup details.
+See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, and [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md) for onboarding, membership RBAC, and custom-domain architecture.
 
 ## Running Locally (Windows PowerShell)
 
