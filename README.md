@@ -2,7 +2,7 @@
 
 Arbah is a commercial, multi-tenant, white-label e-commerce platform designed to power multiple independent merchants and custom-domain storefronts from a single maintainable codebase.
 
-> **Repository Status:** Go API foundation (`services/api`) and local PostgreSQL 18 Docker Compose infrastructure are implemented. Storefront (`apps/storefront`), merchant admin (`apps/admin`), and business domain schemas/modules will be added incrementally per verified milestone. Empty placeholder modules are intentionally omitted.
+> **Repository Status:** Go API foundation (`services/api`), multi-stage Dockerized API + PostgreSQL 18 Compose environment, multi-tenant RLS, authentication/RBAC, tenant onboarding, and verified custom-domain resolution are implemented. Storefront (`apps/storefront`), merchant admin (`apps/admin`), and commerce catalog/order modules will be added incrementally per verified milestone. Empty placeholder modules are intentionally omitted.
 
 ## Core Capabilities (Planned)
 
@@ -35,16 +35,24 @@ See [ADR-0001: Initial Technology Stack](docs/architecture/decisions/0001-initia
 │   │   ├── decisions/
 │   │   │   └── 0001-initial-stack.md
 │   │   └── overview.md
-│   └── development/
-│       ├── database.md               # PostgreSQL 18, Compose, Goose, and testing guide
-│       └── git-workflow.md
+│   ├── development/
+│   │   ├── database.md               # PostgreSQL 18, Compose, Goose, and testing guide
+│   │   └── git-workflow.md
+│   ├── docker-development.md         # Dockerized Go API, dev/prod Compose & workflows
+│   └── tenant-onboarding-and-domains.md
+├── infra/
+│   └── postgres/
+│       └── init-runtime-role.sh
 ├── services/
-│   └── api/                          # Go + Gin API + pgxpool + Goose migrations
+│   └── api/                          # Go + Gin API, multi-stage Dockerfile, Goose migrations
 ├── .editorconfig
 ├── .env.example
 ├── .gitignore
-├── compose.yaml                      # PostgreSQL 18 dev & isolated test services
+├── compose.yaml                      # Production-safe base Compose (postgres, api, migrate, test)
+├── compose.override.yaml             # Automatic local dev ports, settings & watch rebuilds
+├── compose.prod.yaml                 # Explicit production override (no DB port exposure)
 ├── GEMINI.md                         # Engineering standards, domain rules, and priorities
+├── Makefile                          # Common dev/migrate/test commands
 ├── README.md
 └── skills-lock.json
 ```
@@ -85,23 +93,31 @@ docs/
    ```powershell
    Copy-Item .env.example .env
    ```
-3. Start the local PostgreSQL 18 development container:
+3. Build and start PostgreSQL 18 and the Dockerized Go API:
    ```powershell
-   docker compose up -d postgres
+   docker compose up -d --build
    docker compose ps
    ```
-4. Set `DATABASE_URL` in your PowerShell session and run the Go API (see [Database Development Guide](docs/development/database.md) and [API README](services/api/README.md)):
+4. Check or apply database migrations via the explicit `migrate` profile:
    ```powershell
-   $env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5434/arbah_dev?sslmode=disable"
-   cd services/api
-   go run ./cmd/api
+   docker compose --profile migrate run --rm migrate status
+   docker compose --profile migrate run --rm migrate up
    ```
+5. Verify the API health endpoints (replace `8080` with `API_PORT` if customized in `.env`):
+   ```powershell
+   Invoke-WebRequest http://127.0.0.1:8080/health/live -UseBasicParsing
+   Invoke-WebRequest http://127.0.0.1:8080/health/ready -UseBasicParsing
+   ```
+
+See [Docker Development Guide](docs/docker-development.md) for `Makefile` targets, Windows PowerShell test commands, production Compose configuration (`compose.prod.yaml`), and local frontend integration.
 
 ## Documentation
 
 - [Project Engineering Guide (GEMINI.md)](GEMINI.md)
 - [Architecture Overview](docs/architecture/overview.md)
 - [ADR-0001: Initial Stack](docs/architecture/decisions/0001-initial-stack.md)
+- [Docker Development Environment](docs/docker-development.md)
 - [Database Development Workflow](docs/development/database.md)
+- [Tenant Onboarding & Custom Domains](docs/tenant-onboarding-and-domains.md)
 - [API Service Guide](services/api/README.md)
 - [Git & GitHub Workflow](docs/development/git-workflow.md)
