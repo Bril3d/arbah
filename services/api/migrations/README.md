@@ -2,7 +2,7 @@
 
 Versioned SQL schema migrations for PostgreSQL 18 managed with **Goose** (`github.com/pressly/goose/v3`, pinned at **`v3.30.2`**).
 
-> **Milestone Note:** Migrations `00001`–`00003` define the initial multi-tenant foundation (`tenants`, `users`, `stores`, `store_memberships`, `store_domains`, `store_settings`) and enforce PostgreSQL Row-Level Security (`FORCE ROW LEVEL SECURITY`) against the restricted `arbah_app` runtime role.
+> **Milestone Note:** Migrations `00001`–`00004` define the multi-tenant schema (`tenants`, `users`, `stores`, `store_memberships`, `store_domains`, `store_settings`), authentication (`user_credentials`, `sessions`), and PostgreSQL Row-Level Security (`FORCE ROW LEVEL SECURITY` + `store_memberships_self_lookup`) enforced against the restricted `arbah_app` runtime role.
 
 ## Migration Tooling
 

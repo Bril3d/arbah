@@ -2,7 +2,7 @@
 
 Go + Gin modular monolith backend for the Arbah multi-tenant white-label e-commerce platform.
 
-> **Current Milestone (`feat/postgres-infrastructure`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), PostgreSQL 18 `pgxpool` connection pool, database-backed readiness (`/health/ready`), and pinned Goose (`v3.30.2`) SQL migration tooling. Tenant, store, authentication, and commerce domain schemas will be added in upcoming milestones.
+> **Current Milestone (`feat/authentication-rbac`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), and authentication/store-RBAC (`/api/v1/auth/*`). Business catalog/order modules will be added in upcoming milestones.
 
 ## Requirements
 

@@ -107,8 +107,8 @@ Work proceeds in small, vertically integrated, tested milestones (per `GEMINI.md
 1. Repository foundation & Git workflow *(completed)*
 2. Backend skeleton, configuration, structured logging, middleware, `/health/live` & `/health/ready` *(completed)*
 3. PostgreSQL 18 Docker Compose, `pgxpool` connection pool, DB readiness, Goose migrations & integration tests *(completed)*
-4. Tenant/store/domain PostgreSQL schema, RLS policies & isolation tests *(current milestone)*
-5. Identity, sessions, memberships, roles & RBAC enforcement
+4. Tenant/store/domain PostgreSQL schema, RLS policies & isolation tests *(completed)*
+5. Identity, sessions, memberships, roles & RBAC enforcement *(current milestone — see [Authentication & Authorization](../authentication-and-authorization.md))*
 6. Store configuration, verified domains, themes & feature flags
 7. Catalog, categories, variants & media
 8. Inventory & auditable stock adjustments
