@@ -16,8 +16,14 @@ func mapLookup(values map[string]string) config.LookupFunc {
 	}
 }
 
+func baseEnv() map[string]string {
+	return map[string]string{
+		"DATABASE_URL": "postgres://arbah_dev_user:changeme@127.0.0.1:5432/arbah_dev?sslmode=disable",
+	}
+}
+
 func TestLoadFromLookupDefaults(t *testing.T) {
-	cfg, err := config.LoadFromLookup(mapLookup(map[string]string{}))
+	cfg, err := config.LoadFromLookup(mapLookup(baseEnv()))
 	if err != nil {
 		t.Fatalf("LoadFromLookup() unexpected error: %v", err)
 	}
@@ -43,17 +49,41 @@ func TestLoadFromLookupDefaults(t *testing.T) {
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelInfo)
 	}
+	if cfg.Database.URL != baseEnv()["DATABASE_URL"] {
+		t.Errorf("Database.URL = %q, want %q", cfg.Database.URL, baseEnv()["DATABASE_URL"])
+	}
+	if cfg.Database.MaxConns != 10 {
+		t.Errorf("Database.MaxConns = %d, want 10", cfg.Database.MaxConns)
+	}
+	if cfg.Database.MinConns != 2 {
+		t.Errorf("Database.MinConns = %d, want 2", cfg.Database.MinConns)
+	}
+	if cfg.Database.MaxConnLifetime != time.Hour {
+		t.Errorf("Database.MaxConnLifetime = %v, want 1h", cfg.Database.MaxConnLifetime)
+	}
+	if cfg.Database.MaxConnIdleTime != 30*time.Minute {
+		t.Errorf("Database.MaxConnIdleTime = %v, want 30m", cfg.Database.MaxConnIdleTime)
+	}
+	if cfg.Database.HealthCheckPeriod != time.Minute {
+		t.Errorf("Database.HealthCheckPeriod = %v, want 1m", cfg.Database.HealthCheckPeriod)
+	}
 }
 
 func TestLoadFromLookupOverrides(t *testing.T) {
 	cfg, err := config.LoadFromLookup(mapLookup(map[string]string{
-		"APP_ENV":               "production",
-		"HTTP_ADDR":             "127.0.0.1:9090",
-		"HTTP_READ_TIMEOUT":     "3s",
-		"HTTP_WRITE_TIMEOUT":    "15s",
-		"HTTP_IDLE_TIMEOUT":     "120s",
-		"HTTP_SHUTDOWN_TIMEOUT": "20s",
-		"LOG_LEVEL":             "WARN",
+		"APP_ENV":                    "production",
+		"HTTP_ADDR":                  "127.0.0.1:9090",
+		"HTTP_READ_TIMEOUT":          "3s",
+		"HTTP_WRITE_TIMEOUT":         "15s",
+		"HTTP_IDLE_TIMEOUT":          "120s",
+		"HTTP_SHUTDOWN_TIMEOUT":      "20s",
+		"LOG_LEVEL":                  "WARN",
+		"DATABASE_URL":               "postgresql://app:secret@127.0.0.1:5432/arbah?sslmode=disable",
+		"DB_POOL_MAX_CONNS":          "25",
+		"DB_POOL_MIN_CONNS":          "5",
+		"DB_POOL_MAX_CONN_LIFETIME":  "45m",
+		"DB_POOL_MAX_CONN_IDLE_TIME": "10m",
+		"DB_HEALTH_CHECK_PERIOD":     "30s",
 	}))
 	if err != nil {
 		t.Fatalf("LoadFromLookup() unexpected error: %v", err)
@@ -79,6 +109,21 @@ func TestLoadFromLookupOverrides(t *testing.T) {
 	}
 	if cfg.LogLevel != slog.LevelWarn {
 		t.Errorf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelWarn)
+	}
+	if cfg.Database.MaxConns != 25 {
+		t.Errorf("Database.MaxConns = %d, want 25", cfg.Database.MaxConns)
+	}
+	if cfg.Database.MinConns != 5 {
+		t.Errorf("Database.MinConns = %d, want 5", cfg.Database.MinConns)
+	}
+	if cfg.Database.MaxConnLifetime != 45*time.Minute {
+		t.Errorf("Database.MaxConnLifetime = %v, want 45m", cfg.Database.MaxConnLifetime)
+	}
+	if cfg.Database.MaxConnIdleTime != 10*time.Minute {
+		t.Errorf("Database.MaxConnIdleTime = %v, want 10m", cfg.Database.MaxConnIdleTime)
+	}
+	if cfg.Database.HealthCheckPeriod != 30*time.Second {
+		t.Errorf("Database.HealthCheckPeriod = %v, want 30s", cfg.Database.HealthCheckPeriod)
 	}
 }
 
@@ -140,14 +185,64 @@ func TestLoadFromLookupValidationErrors(t *testing.T) {
 		},
 		{
 			name:    "invalid LOG_LEVEL",
-			env:     map[string]string{"LOG_LEVEL": "verbose"},
+			env:     map[string]string{"LOG_LEVEL": "verbose", "DATABASE_URL": baseEnv()["DATABASE_URL"]},
 			wantKey: "LOG_LEVEL",
+		},
+		{
+			name:    "missing DATABASE_URL",
+			env:     map[string]string{},
+			wantKey: "DATABASE_URL",
+		},
+		{
+			name:    "invalid DATABASE_URL scheme",
+			env:     map[string]string{"DATABASE_URL": "mysql://user:secret-pass@localhost:3306/db"},
+			wantKey: "DATABASE_URL",
+		},
+		{
+			name:    "invalid DB_POOL_MAX_CONNS zero",
+			env:     map[string]string{"DATABASE_URL": baseEnv()["DATABASE_URL"], "DB_POOL_MAX_CONNS": "0"},
+			wantKey: "DB_POOL_MAX_CONNS",
+		},
+		{
+			name:    "invalid DB_POOL_MIN_CONNS negative",
+			env:     map[string]string{"DATABASE_URL": baseEnv()["DATABASE_URL"], "DB_POOL_MIN_CONNS": "-1"},
+			wantKey: "DB_POOL_MIN_CONNS",
+		},
+		{
+			name:    "invalid DB_POOL_MIN_CONNS greater than max",
+			env:     map[string]string{"DATABASE_URL": baseEnv()["DATABASE_URL"], "DB_POOL_MAX_CONNS": "4", "DB_POOL_MIN_CONNS": "5"},
+			wantKey: "DB_POOL_MIN_CONNS",
+		},
+		{
+			name:    "invalid DB_POOL_MAX_CONN_LIFETIME zero",
+			env:     map[string]string{"DATABASE_URL": baseEnv()["DATABASE_URL"], "DB_POOL_MAX_CONN_LIFETIME": "0s"},
+			wantKey: "DB_POOL_MAX_CONN_LIFETIME",
+		},
+		{
+			name:    "invalid DB_POOL_MAX_CONN_IDLE_TIME negative",
+			env:     map[string]string{"DATABASE_URL": baseEnv()["DATABASE_URL"], "DB_POOL_MAX_CONN_IDLE_TIME": "-1m"},
+			wantKey: "DB_POOL_MAX_CONN_IDLE_TIME",
+		},
+		{
+			name:    "invalid DB_HEALTH_CHECK_PERIOD invalid",
+			env:     map[string]string{"DATABASE_URL": baseEnv()["DATABASE_URL"], "DB_HEALTH_CHECK_PERIOD": "not-a-duration"},
+			wantKey: "DB_HEALTH_CHECK_PERIOD",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := config.LoadFromLookup(mapLookup(tc.env))
+			envMap := tc.env
+			if tc.name != "missing DATABASE_URL" && tc.wantKey != "DATABASE_URL" {
+				if _, ok := envMap["DATABASE_URL"]; !ok {
+					merged := baseEnv()
+					for k, v := range envMap {
+						merged[k] = v
+					}
+					envMap = merged
+				}
+			}
+			_, err := config.LoadFromLookup(mapLookup(envMap))
 			if err == nil {
 				t.Fatalf("LoadFromLookup() expected error for %s, got nil", tc.name)
 			}
@@ -168,6 +263,7 @@ func TestLoadFromProcessEnv(t *testing.T) {
 	t.Setenv("APP_ENV", "test")
 	t.Setenv("HTTP_ADDR", "127.0.0.1:0")
 	t.Setenv("LOG_LEVEL", "debug")
+	t.Setenv("DATABASE_URL", baseEnv()["DATABASE_URL"])
 
 	cfg, err := config.Load()
 	if err != nil {

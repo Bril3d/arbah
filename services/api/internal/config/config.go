@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -20,10 +22,26 @@ const (
 	defaultHTTPIdleTimeout     = 60 * time.Second
 	defaultHTTPShutdownTimeout = 10 * time.Second
 	defaultLogLevel            = slog.LevelInfo
+
+	defaultDBPoolMaxConns        int32 = 10
+	defaultDBPoolMinConns        int32 = 2
+	defaultDBPoolMaxConnLifetime       = time.Hour
+	defaultDBPoolMaxConnIdleTime       = 30 * time.Minute
+	defaultDBHealthCheckPeriod         = time.Minute
 )
 
 // LookupFunc resolves an environment variable by name, matching os.LookupEnv.
 type LookupFunc func(string) (string, bool)
+
+// DatabaseConfig holds validated PostgreSQL connection and pool settings.
+type DatabaseConfig struct {
+	URL               string
+	MaxConns          int32
+	MinConns          int32
+	MaxConnLifetime   time.Duration
+	MaxConnIdleTime   time.Duration
+	HealthCheckPeriod time.Duration
+}
 
 // Config holds validated runtime settings for the API server.
 type Config struct {
@@ -34,6 +52,7 @@ type Config struct {
 	HTTPIdleTimeout     time.Duration
 	HTTPShutdownTimeout time.Duration
 	LogLevel            slog.Level
+	Database            DatabaseConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -55,6 +74,13 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		HTTPIdleTimeout:     defaultHTTPIdleTimeout,
 		HTTPShutdownTimeout: defaultHTTPShutdownTimeout,
 		LogLevel:            defaultLogLevel,
+		Database: DatabaseConfig{
+			MaxConns:          defaultDBPoolMaxConns,
+			MinConns:          defaultDBPoolMinConns,
+			MaxConnLifetime:   defaultDBPoolMaxConnLifetime,
+			MaxConnIdleTime:   defaultDBPoolMaxConnIdleTime,
+			HealthCheckPeriod: defaultDBHealthCheckPeriod,
+		},
 	}
 
 	var errs []error
@@ -119,6 +145,63 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			errs = append(errs, err)
 		} else {
 			cfg.LogLevel = lvl
+		}
+	}
+
+	if raw, ok := lookup("DATABASE_URL"); !ok {
+		errs = append(errs, errors.New("DATABASE_URL is required"))
+	} else if dbURL, err := parseDatabaseURL(raw); err != nil {
+		errs = append(errs, err)
+	} else {
+		cfg.Database.URL = dbURL
+	}
+
+	if raw, ok := lookup("DB_POOL_MAX_CONNS"); ok {
+		n, err := parseInt32Range("DB_POOL_MAX_CONNS", raw, 1, math.MaxInt32)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.MaxConns = n
+		}
+	}
+
+	if raw, ok := lookup("DB_POOL_MIN_CONNS"); ok {
+		n, err := parseInt32Range("DB_POOL_MIN_CONNS", raw, 0, math.MaxInt32)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.MinConns = n
+		}
+	}
+
+	if cfg.Database.MinConns > cfg.Database.MaxConns {
+		errs = append(errs, errors.New("DB_POOL_MIN_CONNS must not exceed DB_POOL_MAX_CONNS"))
+	}
+
+	if raw, ok := lookup("DB_POOL_MAX_CONN_LIFETIME"); ok {
+		d, err := parsePositiveDuration("DB_POOL_MAX_CONN_LIFETIME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.MaxConnLifetime = d
+		}
+	}
+
+	if raw, ok := lookup("DB_POOL_MAX_CONN_IDLE_TIME"); ok {
+		d, err := parsePositiveDuration("DB_POOL_MAX_CONN_IDLE_TIME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.MaxConnIdleTime = d
+		}
+	}
+
+	if raw, ok := lookup("DB_HEALTH_CHECK_PERIOD"); ok {
+		d, err := parsePositiveDuration("DB_HEALTH_CHECK_PERIOD", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.HealthCheckPeriod = d
 		}
 	}
 
@@ -189,4 +272,35 @@ func parseLogLevel(raw string) (slog.Level, error) {
 	default:
 		return 0, errors.New("LOG_LEVEL must be one of debug, info, warn, error")
 	}
+}
+
+func parseDatabaseURL(raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", errors.New("DATABASE_URL must not be empty")
+	}
+
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return "", errors.New("DATABASE_URL must be a valid postgres:// or postgresql:// URL")
+	}
+
+	return v, nil
+}
+
+func parseInt32Range(name, raw string, minVal, maxVal int32) (int32, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return 0, fmt.Errorf("%s must not be empty", name)
+	}
+
+	n, err := strconv.ParseInt(v, 10, 32)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a valid integer", name)
+	}
+	if int32(n) < minVal || int32(n) > maxVal {
+		return 0, fmt.Errorf("%s must be between %d and %d", name, minVal, maxVal)
+	}
+
+	return int32(n), nil
 }
