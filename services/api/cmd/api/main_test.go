@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -108,4 +111,34 @@ func TestRunStartsAndClosesDatabaseOnShutdown(t *testing.T) {
 	if !strings.Contains(out.String(), "http server stopped") {
 		t.Errorf("expected shutdown completion log, got: %q", out.String())
 	}
+}
+
+func TestRunHealthcheck(t *testing.T) {
+	t.Run("succeeds when readiness endpoint returns 200", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/health/ready" {
+				http.NotFound(w, r)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		u, _ := url.Parse(srv.URL)
+		if err := runHealthcheck(context.Background(), ":"+u.Port()); err != nil {
+			t.Fatalf("runHealthcheck() unexpected error: %v", err)
+		}
+	})
+
+	t.Run("fails when readiness endpoint returns 503", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		defer srv.Close()
+
+		u, _ := url.Parse(srv.URL)
+		if err := runHealthcheck(context.Background(), ":"+u.Port()); err == nil {
+			t.Fatal("expected runHealthcheck() to fail on HTTP 503")
+		}
+	})
 }

@@ -3,11 +3,15 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -31,6 +35,19 @@ type dbResource interface {
 type dbOpener func(ctx context.Context, cfg config.DatabaseConfig) (dbResource, error)
 
 func main() {
+	healthcheck := flag.Bool("healthcheck", false, "run HTTP readiness probe against local API server and exit")
+	flag.Parse()
+
+	if *healthcheck {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := runHealthcheck(ctx, os.Getenv("HTTP_ADDR")); err != nil {
+			fmt.Fprintf(os.Stderr, "healthcheck failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -38,6 +55,35 @@ func main() {
 		fmt.Fprintf(os.Stderr, "api server exited with error: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func runHealthcheck(ctx context.Context, httpAddr string) error {
+	addr := strings.TrimSpace(httpAddr)
+	if addr == "" {
+		addr = ":8080"
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		port = "8080"
+	}
+
+	target := "http://127.0.0.1:" + port + "/health/ready"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return err
+	}
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+	return nil
 }
 
 func run(ctx context.Context, out io.Writer) error {
