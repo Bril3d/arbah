@@ -69,11 +69,17 @@ docker compose down
 Docker Compose reads `.env` for container interpolation, **but `go run` and `go test` on the host do not automatically load `.env`**. Set variables in your PowerShell session:
 
 ```powershell
-# Development API runtime (Docker Compose postgres on host port 5434)
-$env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5434/arbah_dev?sslmode=disable"
+# Development API runtime (restricted arbah_app_user role on port 5434)
+$env:DATABASE_URL = "postgres://arbah_app_user:changeme-local-app-only@127.0.0.1:5434/arbah_dev?sslmode=disable"
 
-# Integration test runtime (isolated test DB on port 5433)
-$env:TEST_DATABASE_URL = "postgres://arbah_test_user:changeme-local-test-only@127.0.0.1:5433/arbah_test?sslmode=disable"
+# Development migration owner (runs Goose DDL migrations on port 5434)
+$env:MIGRATION_DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5434/arbah_dev?sslmode=disable"
+
+# Integration test runtime (restricted arbah_test_app role on port 5433)
+$env:TEST_DATABASE_URL = "postgres://arbah_test_app:changeme-local-test-app-only@127.0.0.1:5433/arbah_test?sslmode=disable"
+
+# Integration test migration owner (runs Goose DDL migrations on port 5433)
+$env:TEST_MIGRATION_DATABASE_URL = "postgres://arbah_test_user:changeme-local-test-only@127.0.0.1:5433/arbah_test?sslmode=disable"
 ```
 
 ### Run Tests
@@ -95,20 +101,20 @@ Integration tests fail immediately if `TEST_DATABASE_URL` is missing, does not t
 SQL migrations live in [`services/api/migrations/`](../../services/api/migrations/README.md) and use **Goose** (`github.com/pressly/goose/v3` pinned at `v3.30.2`).
 
 - Migrations are **explicit operations**—never run automatically on API startup.
-- Until Milestone 4 introduces the initial platform tables, `services/api/migrations/` contains only its workflow documentation (`goose ... status` will report `no migration files found` until the first `.sql` migration is created).
+- Always run Goose using `MIGRATION_DATABASE_URL` (the table-owner role), **never** the restricted `DATABASE_URL` runtime role.
 
-From `services/api/` (with `DATABASE_URL` set):
+From `services/api/` (with `MIGRATION_DATABASE_URL` set):
 
 ```powershell
-go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL status
-go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL up
-go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:DATABASE_URL down
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:MIGRATION_DATABASE_URL status
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:MIGRATION_DATABASE_URL up
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres $env:MIGRATION_DATABASE_URL down
 ```
 
 See [`services/api/migrations/README.md`](../../services/api/migrations/README.md) for naming conventions, `-- +goose Up` / `-- +goose Down` blocks, and rollback rules.
 
-## 6. Security Precautions & Future Tenant Isolation
+## 6. Security Precautions & Multi-Tenant RLS
 
 - **Parameterized SQL only:** Never concatenate user input into SQL strings; always use `pgx` positional parameters (`$1`, `$2`, ...).
-- **Least privilege:** Application database roles must not hold `SUPERUSER` or `BYPASSRLS`.
-- **Planned Multi-Tenant RLS Strategy:** When tenant and store tables are implemented in Milestone 4, tenant-owned tables will enforce `tenant_id` (and `store_id` where applicable) plus PostgreSQL Row-Level Security (RLS) policies. Because `pgxpool` reuses connections across requests, tenant context will be applied transaction-locally (`set_config(..., true)`) inside explicit transactions so missing tenant context fails closed and pooled connections never retain tenant state.
+- **Least privilege:** Runtime connections (`DATABASE_URL` / `TEST_DATABASE_URL`) use a restricted `arbah_app` member role (`NOSUPERUSER`, `NOBYPASSRLS`) that does not own tables.
+- **Multi-Tenant RLS & Transaction Context:** See [Multi-Tenant Architecture & RLS](../multi-tenancy.md) for the schema, `FORCE ROW LEVEL SECURITY` policies, and `DB.WithTenantTx` transaction-local context helper.

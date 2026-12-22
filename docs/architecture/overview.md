@@ -66,7 +66,7 @@ arbah/
 - **Database Isolation & Planned PostgreSQL RLS Strategy:**
   - Tenant/store-owned tables carry explicit `tenant_id` (and `store_id` where applicable) with foreign keys, `NOT NULL`, and composite uniqueness constraints (e.g., `(tenant_id, slug)` or `(store_id, sku)`).
   - Every tenant-owned query is parameterized and scoped to the authorized tenant/store.
-  - **PostgreSQL Row-Level Security (RLS) plan:** Once tenant/store schemas are introduced, PostgreSQL RLS policies will provide defense in depth on tenant-owned tables. Because the API uses `pgxpool` connection pooling, tenant context will always be set transaction-locally inside an explicit transaction (`SELECT set_config('app.current_tenant_id', $1, true)`), ensuring pooled connections never leak tenant state across requests and missing context fails closed.
+  - **PostgreSQL Row-Level Security (RLS):** Implemented across `tenants`, `stores`, `store_memberships`, `store_domains`, and `store_settings` with `ENABLE` + `FORCE ROW LEVEL SECURITY`, enforced against the restricted `arbah_app` runtime role (`NOBYPASSRLS`, non-owner). See [Multi-Tenant Architecture & RLS](../multi-tenancy.md).
   - Application database roles will avoid `SUPERUSER` / `BYPASSRLS` privileges so RLS policies remain enforced.
   - Every tenant-owned module requires automated cross-tenant isolation tests against real PostgreSQL.
 
@@ -106,8 +106,8 @@ Work proceeds in small, vertically integrated, tested milestones (per `GEMINI.md
 
 1. Repository foundation & Git workflow *(completed)*
 2. Backend skeleton, configuration, structured logging, middleware, `/health/live` & `/health/ready` *(completed)*
-3. PostgreSQL 18 Docker Compose, `pgxpool` connection pool, DB readiness, Goose migrations & integration tests *(current milestone)*
-4. Tenant/store/domain PostgreSQL schema, RLS policies & isolation tests
+3. PostgreSQL 18 Docker Compose, `pgxpool` connection pool, DB readiness, Goose migrations & integration tests *(completed)*
+4. Tenant/store/domain PostgreSQL schema, RLS policies & isolation tests *(current milestone)*
 5. Identity, sessions, memberships, roles & RBAC enforcement
 6. Store configuration, verified domains, themes & feature flags
 7. Catalog, categories, variants & media
