@@ -14,6 +14,8 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/config"
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
+	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
+	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
 	"github.com/Bril3d/arbah/services/api/internal/server"
@@ -102,7 +104,58 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize auth handler", slog.Any("error", err))
 			return err
 		}
-		serverOpts = append(serverOpts, server.WithV1Routes(authHandler))
+
+		tenantsRepo, err := tenants.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize tenants repository", slog.Any("error", err))
+			return err
+		}
+		tenantsSvc, err := tenants.NewService(tenantsRepo)
+		if err != nil {
+			logger.Error("failed to initialize tenants service", slog.Any("error", err))
+			return err
+		}
+		tenantsHandler, err := tenants.NewHandler(tenantsSvc, identitySvc, csrfMgr, cfg.Auth.SessionCookieName)
+		if err != nil {
+			logger.Error("failed to initialize tenants handler", slog.Any("error", err))
+			return err
+		}
+
+		storesRepo, err := stores.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize stores repository", slog.Any("error", err))
+			return err
+		}
+		storesSvc, err := stores.NewService(storesRepo, stores.NewNetDNSResolver(), stores.ServiceConfig{
+			VerificationTTL: cfg.Domains.VerificationTTL,
+			CacheTTL:        cfg.Domains.PublicResolutionCacheTTL,
+		})
+		if err != nil {
+			logger.Error("failed to initialize stores service", slog.Any("error", err))
+			return err
+		}
+		verifyLimiter := middleware.NewRateLimiter(cfg.Domains.VerifyRateLimitPerMinute, cfg.Domains.VerifyRateLimitBurst)
+		storesHandler, err := stores.NewHandler(
+			storesSvc,
+			identitySvc,
+			identitySvc,
+			csrfMgr,
+			verifyLimiter,
+			stores.HandlerConfig{
+				SessionCookieName: cfg.Auth.SessionCookieName,
+				TrustedProxies:    cfg.TrustedProxies,
+			},
+		)
+		if err != nil {
+			logger.Error("failed to initialize stores handler", slog.Any("error", err))
+			return err
+		}
+
+		serverOpts = append(serverOpts,
+			server.WithV1Routes(authHandler),
+			server.WithV1Routes(tenantsHandler),
+			server.WithV1Routes(storesHandler),
+		)
 	}
 
 	srv, err := server.New(cfg, logger, dbRes, serverOpts...)
