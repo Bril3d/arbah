@@ -115,6 +115,63 @@ func (db *DB) WithTenantTx(
 	return nil
 }
 
+// WithAuthUserTx executes fn inside a transaction where only app.current_user_id is set
+// transaction-locally (app.current_tenant_id and app.current_store_id remain empty) for
+// pre-tenant user membership verification.
+func (db *DB) WithAuthUserTx(
+	ctx context.Context,
+	userID string,
+	fn func(ctx context.Context, tx pgx.Tx) error,
+) (err error) {
+	if db == nil || db.pool == nil {
+		return errors.New("database: connection pool is not initialized")
+	}
+	if fn == nil {
+		return errors.New("database: transaction callback must not be nil")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	normalizedUserID, ok := normalizeUUID(userID)
+	if !ok {
+		return errors.New("database: valid non-zero user ID is required")
+	}
+
+	tx, err := db.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("database: begin auth user tx: %w", err)
+	}
+
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		rbCtx, rbCancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRollbackTimeout)
+		defer rbCancel()
+
+		if rbErr := tx.Rollback(rbCtx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
+			err = errors.Join(err, fmt.Errorf("database: rollback auth user tx: %w", rbErr))
+		}
+	}()
+
+	if _, err = tx.Exec(ctx, setTenantContextSQL, "", normalizedUserID, ""); err != nil {
+		return fmt.Errorf("database: apply auth user context: %w", err)
+	}
+
+	if err = fn(ctx, tx); err != nil {
+		return err
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("database: commit auth user tx: %w", err)
+	}
+
+	committed = true
+	return nil
+}
+
 func normalizeUUID(raw string) (string, bool) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	if len(s) != 36 || s == nilUUID {

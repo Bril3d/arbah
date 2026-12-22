@@ -98,4 +98,20 @@ func TestWithTenantTxFailsClosedOnNilOrInvalidInput(t *testing.T) {
 	}, nil); err == nil {
 		t.Fatal("expected WithTenantTx with nil callback to fail")
 	}
+
+	if err := nilDB.WithAuthUserTx(context.Background(), "22222222-2222-4222-8222-222222222222", func(context.Context, pgx.Tx) error {
+		return nil
+	}); err == nil {
+		t.Fatal("expected WithAuthUserTx on nil DB to fail")
+	}
+
+	if err := db.WithAuthUserTx(context.Background(), "bad-user", func(context.Context, pgx.Tx) error {
+		return nil
+	}); err == nil {
+		t.Fatal("expected WithAuthUserTx with invalid userID to fail")
+	}
+
+	if err := db.WithAuthUserTx(context.Background(), "22222222-2222-4222-8222-222222222222", nil); err == nil {
+		t.Fatal("expected WithAuthUserTx with nil callback to fail")
+	}
 }
