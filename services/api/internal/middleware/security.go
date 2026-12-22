@@ -61,6 +61,10 @@ func CORS(allowedOrigins []string) gin.HandlerFunc {
 		cleaned = append(cleaned, trimmed)
 	}
 
+	if len(cleaned) == 0 {
+		return func(c *gin.Context) { c.Next() }
+	}
+
 	return cors.New(cors.Config{
 		AllowOrigins:     cleaned,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},

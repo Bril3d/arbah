@@ -20,11 +20,33 @@ const (
 	serviceName           = "arbah-api"
 	maxReadHeaderTimeout  = 5 * time.Second
 	readinessCheckTimeout = 2 * time.Second
+	defaultMaxBodyBytes   = 1 << 20 // 1 MiB
 )
 
 // ReadinessChecker checks whether a required runtime dependency (such as PostgreSQL) is available.
 type ReadinessChecker interface {
 	Ping(ctx context.Context) error
+}
+
+// RouteRegistrar registers HTTP routes onto the versioned /api/v1 router group.
+type RouteRegistrar interface {
+	RegisterRoutes(v1 *gin.RouterGroup)
+}
+
+// Option customizes Server construction.
+type Option func(*serverOptions)
+
+type serverOptions struct {
+	v1Registrars []RouteRegistrar
+}
+
+// WithV1Routes attaches a module's /api/v1 route registrar to the HTTP server.
+func WithV1Routes(reg RouteRegistrar) Option {
+	return func(o *serverOptions) {
+		if reg != nil {
+			o.v1Registrars = append(o.v1Registrars, reg)
+		}
+	}
 }
 
 // HealthResponse represents the JSON payload returned by health check endpoints.
@@ -56,12 +78,19 @@ type Server struct {
 }
 
 // New constructs a Server with foundational middleware, health routes, and configured HTTP timeouts.
-func New(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker) (*Server, error) {
+func New(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker, opts ...Option) (*Server, error) {
 	if logger == nil {
 		logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	}
 
-	engine, err := newEngine(cfg, logger, dbChecker)
+	var options serverOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&options)
+		}
+	}
+
+	engine, err := newEngine(cfg, logger, dbChecker, options.v1Registrars)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +188,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
-func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker) (*gin.Engine, error) {
+func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker, v1Registrars []RouteRegistrar) (*gin.Engine, error) {
 	switch cfg.Env {
 	case "production", "staging":
 		gin.SetMode(gin.ReleaseMode)
@@ -178,6 +207,9 @@ func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecke
 		middleware.RequestID(),
 		middleware.AccessLog(logger),
 		middleware.Recovery(logger),
+		middleware.SecurityHeaders(),
+		middleware.CORS(cfg.CORS.AllowedOrigins),
+		middleware.MaxBodyBytes(defaultMaxBodyBytes),
 	)
 
 	engine.NoRoute(func(c *gin.Context) {
@@ -192,6 +224,13 @@ func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecke
 
 	engine.GET("/health/live", liveHealthHandler())
 	engine.GET("/health/ready", readyHealthHandler(logger, dbChecker))
+
+	if len(v1Registrars) > 0 {
+		v1 := engine.Group("/api/v1")
+		for _, reg := range v1Registrars {
+			reg.RegisterRoutes(v1)
+		}
+	}
 
 	return engine, nil
 }

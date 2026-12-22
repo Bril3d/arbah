@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/config"
+	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
 	"github.com/Bril3d/arbah/services/api/internal/server"
@@ -51,19 +53,59 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 	dbInitCtx, cancelDBInit := context.WithTimeout(ctx, dbStartupTimeout)
 	defer cancelDBInit()
 
-	db, err := openDB(dbInitCtx, cfg.Database)
+	dbRes, err := openDB(dbInitCtx, cfg.Database)
 	if err != nil {
 		logger.Error("failed to initialize postgresql pool", slog.String("error", err.Error()))
 		return err
 	}
 	defer func() {
-		db.Close()
+		dbRes.Close()
 		logger.Info("postgresql pool closed")
 	}()
 
 	logger.Info("postgresql pool connected")
 
-	srv, err := server.New(cfg, logger, db)
+	var serverOpts []server.Option
+	if pgDB, ok := dbRes.(*database.DB); ok {
+		repo, err := identity.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize identity repository", slog.Any("error", err))
+			return err
+		}
+		identitySvc, err := identity.NewService(repo, identity.NewPasswordHasher(nil), identity.ServiceConfig{
+			SessionTTL:            cfg.Auth.SessionTTL,
+			SessionActivityWindow: cfg.Auth.SessionActivityWindow,
+		})
+		if err != nil {
+			logger.Error("failed to initialize identity service", slog.Any("error", err))
+			return err
+		}
+		csrfMgr := middleware.NewCSRFManager(
+			cfg.Auth.CSRFCookieName,
+			cfg.Auth.CSRFSecret,
+			cfg.Auth.SessionCookieSecure,
+			cfg.Auth.SessionTTL,
+			cfg.CORS.AllowedOrigins,
+		)
+		rateLimiter := middleware.NewRateLimiter(cfg.Auth.RateLimitPerMinute, cfg.Auth.RateLimitBurst)
+		authHandler, err := identity.NewHandler(
+			identitySvc,
+			identity.HandlerConfig{
+				SessionCookieName:   cfg.Auth.SessionCookieName,
+				SessionCookieSecure: cfg.Auth.SessionCookieSecure,
+				SessionTTL:          cfg.Auth.SessionTTL,
+			},
+			csrfMgr,
+			rateLimiter,
+		)
+		if err != nil {
+			logger.Error("failed to initialize auth handler", slog.Any("error", err))
+			return err
+		}
+		serverOpts = append(serverOpts, server.WithV1Routes(authHandler))
+	}
+
+	srv, err := server.New(cfg, logger, dbRes, serverOpts...)
 	if err != nil {
 		logger.Error("failed to initialize http server", slog.Any("error", err))
 		return err
