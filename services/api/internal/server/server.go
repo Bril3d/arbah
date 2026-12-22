@@ -199,7 +199,7 @@ func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecke
 	}
 
 	engine := gin.New()
-	if err := engine.SetTrustedProxies(nil); err != nil {
+	if err := engine.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		return nil, fmt.Errorf("configure trusted proxies: %w", err)
 	}
 

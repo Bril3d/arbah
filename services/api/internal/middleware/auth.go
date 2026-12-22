@@ -74,7 +74,7 @@ func RequireAuth(authn SessionAuthenticator, cookieName string) gin.HandlerFunc 
 }
 
 // RequireStorePermission verifies the authenticated user's membership and role permission for
-// the requested store (:store_id route param or X-Store-ID header), attaching trusted StoreContext.
+// the requested store (:store_id / :storeID route param or X-Store-ID header), attaching trusted StoreContext.
 func RequireStorePermission(authz StoreAuthorizer, permission string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal, ok := AuthPrincipalFromGin(c)
@@ -88,6 +88,9 @@ func RequireStorePermission(authz StoreAuthorizer, permission string) gin.Handle
 		}
 
 		rawStoreID := strings.TrimSpace(c.Param("store_id"))
+		if rawStoreID == "" {
+			rawStoreID = strings.TrimSpace(c.Param("storeID"))
+		}
 		if rawStoreID == "" {
 			rawStoreID = strings.TrimSpace(c.GetHeader(StoreIDHeader))
 		}

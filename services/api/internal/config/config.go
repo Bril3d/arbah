@@ -38,6 +38,11 @@ const (
 	defaultAuthRateLimitPerMin   = 10
 	defaultAuthRateLimitBurst    = 5
 	minCSRFSecretLen             = 32
+
+	defaultDomainVerificationTTL          = 24 * time.Hour
+	defaultPublicResolutionCacheTTL       = time.Minute
+	defaultDomainVerifyRateLimitPerMinute = 10
+	defaultDomainVerifyRateLimitBurst     = 5
 )
 
 var defaultCORSAllowedOrigins = []string{
@@ -75,6 +80,14 @@ type CORSConfig struct {
 	AllowedOrigins []string
 }
 
+// DomainConfig holds custom domain verification and public storefront resolution settings.
+type DomainConfig struct {
+	VerificationTTL          time.Duration
+	PublicResolutionCacheTTL time.Duration
+	VerifyRateLimitPerMinute int
+	VerifyRateLimitBurst     int
+}
+
 // Config holds validated runtime settings for the API server.
 type Config struct {
 	Env                 string
@@ -84,9 +97,11 @@ type Config struct {
 	HTTPIdleTimeout     time.Duration
 	HTTPShutdownTimeout time.Duration
 	LogLevel            slog.Level
+	TrustedProxies      []string
 	Database            DatabaseConfig
 	Auth                AuthConfig
 	CORS                CORSConfig
+	Domains             DomainConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -125,6 +140,12 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		},
 		CORS: CORSConfig{
 			AllowedOrigins: append([]string{}, defaultCORSAllowedOrigins...),
+		},
+		Domains: DomainConfig{
+			VerificationTTL:          defaultDomainVerificationTTL,
+			PublicResolutionCacheTTL: defaultPublicResolutionCacheTTL,
+			VerifyRateLimitPerMinute: defaultDomainVerifyRateLimitPerMinute,
+			VerifyRateLimitBurst:     defaultDomainVerifyRateLimitBurst,
 		},
 	}
 
@@ -345,6 +366,51 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		}
 	}
 
+	if raw, ok := lookup("TRUSTED_PROXIES"); ok {
+		proxies, err := parseTrustedProxies(raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.TrustedProxies = proxies
+		}
+	}
+
+	if raw, ok := lookup("DOMAIN_VERIFICATION_TTL"); ok {
+		d, err := parsePositiveDuration("DOMAIN_VERIFICATION_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Domains.VerificationTTL = d
+		}
+	}
+
+	if raw, ok := lookup("PUBLIC_RESOLUTION_CACHE_TTL"); ok {
+		d, err := parsePositiveDuration("PUBLIC_RESOLUTION_CACHE_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Domains.PublicResolutionCacheTTL = d
+		}
+	}
+
+	if raw, ok := lookup("DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE"); ok {
+		n, err := parseInt32Range("DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE", raw, 1, 10000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Domains.VerifyRateLimitPerMinute = int(n)
+		}
+	}
+
+	if raw, ok := lookup("DOMAIN_VERIFY_RATE_LIMIT_BURST"); ok {
+		n, err := parseInt32Range("DOMAIN_VERIFY_RATE_LIMIT_BURST", raw, 1, 1000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Domains.VerifyRateLimitBurst = int(n)
+		}
+	}
+
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
@@ -491,4 +557,28 @@ func randomHexSecret(numBytes int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(buf), nil
+}
+
+func parseTrustedProxies(raw string) ([]string, error) {
+	parts := strings.Split(raw, ",")
+	proxies := make([]string, 0, len(parts))
+	for _, part := range parts {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
+		}
+		if net.ParseIP(p) != nil {
+			proxies = append(proxies, p)
+			continue
+		}
+		if _, _, err := net.ParseCIDR(p); err == nil {
+			proxies = append(proxies, p)
+			continue
+		}
+		return nil, fmt.Errorf("TRUSTED_PROXIES entry %q must be a valid IP address or CIDR block", p)
+	}
+	if len(proxies) == 0 {
+		return nil, nil
+	}
+	return proxies, nil
 }

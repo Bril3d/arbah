@@ -333,3 +333,40 @@ func TestLoadFromProcessEnv(t *testing.T) {
 		t.Errorf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelDebug)
 	}
 }
+
+func TestLoadTrustedProxiesAndDomains(t *testing.T) {
+	t.Run("parses valid TRUSTED_PROXIES and domain overrides", func(t *testing.T) {
+		env := baseEnv()
+		env["TRUSTED_PROXIES"] = "127.0.0.1, ::1, 10.0.0.0/8"
+		env["DOMAIN_VERIFICATION_TTL"] = "48h"
+		env["PUBLIC_RESOLUTION_CACHE_TTL"] = "2m"
+		env["DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE"] = "20"
+		env["DOMAIN_VERIFY_RATE_LIMIT_BURST"] = "10"
+
+		cfg, err := config.LoadFromLookup(mapLookup(env))
+		if err != nil {
+			t.Fatalf("LoadFromLookup() error: %v", err)
+		}
+		if len(cfg.TrustedProxies) != 3 {
+			t.Fatalf("TrustedProxies = %v, want 3 entries", cfg.TrustedProxies)
+		}
+		if cfg.Domains.VerificationTTL != 48*time.Hour {
+			t.Errorf("VerificationTTL = %v, want 48h", cfg.Domains.VerificationTTL)
+		}
+		if cfg.Domains.PublicResolutionCacheTTL != 2*time.Minute {
+			t.Errorf("PublicResolutionCacheTTL = %v, want 2m", cfg.Domains.PublicResolutionCacheTTL)
+		}
+		if cfg.Domains.VerifyRateLimitPerMinute != 20 || cfg.Domains.VerifyRateLimitBurst != 10 {
+			t.Errorf("VerifyRateLimit = (%d, %d), want (20, 10)", cfg.Domains.VerifyRateLimitPerMinute, cfg.Domains.VerifyRateLimitBurst)
+		}
+	})
+
+	t.Run("rejects invalid TRUSTED_PROXIES", func(t *testing.T) {
+		env := baseEnv()
+		env["TRUSTED_PROXIES"] = "not-an-ip"
+
+		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil {
+			t.Fatal("expected error for invalid TRUSTED_PROXIES")
+		}
+	})
+}

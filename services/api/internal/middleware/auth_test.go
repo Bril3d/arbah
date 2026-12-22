@@ -198,4 +198,31 @@ func TestRequireStorePermissionMiddleware(t *testing.T) {
 			t.Errorf("authorizer saw user=%q perm=%q", authz.seenUser, authz.seenPerm)
 		}
 	})
+
+	t.Run("supports :storeID route param alias", func(t *testing.T) {
+		authz := &stubAuthorizer{
+			storeCtx: middleware.StoreContext{
+				TenantID: tenantID,
+				Role:     "owner",
+			},
+		}
+		r := gin.New()
+		r.Use(middleware.RequestID(), middleware.RequireAuth(authn, "arbah_session"))
+		r.GET("/stores/:storeID/probe", middleware.RequireStorePermission(authz, "store:read"), func(c *gin.Context) {
+			sc, ok := middleware.StoreContextFromGin(c)
+			if !ok {
+				c.Status(http.StatusInternalServerError)
+				return
+			}
+			c.JSON(http.StatusOK, sc)
+		})
+
+		req := httptest.NewRequest(http.MethodGet, "/stores/"+storeID+"/probe", nil)
+		req.AddCookie(&http.Cookie{Name: "arbah_session", Value: "tok"})
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+	})
 }
