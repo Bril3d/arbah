@@ -67,23 +67,47 @@ func TestLoadFromLookupDefaults(t *testing.T) {
 	if cfg.Database.HealthCheckPeriod != time.Minute {
 		t.Errorf("Database.HealthCheckPeriod = %v, want 1m", cfg.Database.HealthCheckPeriod)
 	}
+	if cfg.Auth.SessionCookieName != "arbah_session" {
+		t.Errorf("Auth.SessionCookieName = %q, want arbah_session", cfg.Auth.SessionCookieName)
+	}
+	if cfg.Auth.SessionCookieSecure {
+		t.Error("Auth.SessionCookieSecure = true in development, want false")
+	}
+	if cfg.Auth.SessionTTL != 24*time.Hour {
+		t.Errorf("Auth.SessionTTL = %v, want 24h", cfg.Auth.SessionTTL)
+	}
+	if len(cfg.Auth.CSRFSecret) < 32 {
+		t.Errorf("Auth.CSRFSecret length = %d, want >= 32", len(cfg.Auth.CSRFSecret))
+	}
+	if len(cfg.CORS.AllowedOrigins) != 2 {
+		t.Errorf("CORS.AllowedOrigins = %v, want 2 default origins", cfg.CORS.AllowedOrigins)
+	}
 }
 
 func TestLoadFromLookupOverrides(t *testing.T) {
 	cfg, err := config.LoadFromLookup(mapLookup(map[string]string{
-		"APP_ENV":                    "production",
-		"HTTP_ADDR":                  "127.0.0.1:9090",
-		"HTTP_READ_TIMEOUT":          "3s",
-		"HTTP_WRITE_TIMEOUT":         "15s",
-		"HTTP_IDLE_TIMEOUT":          "120s",
-		"HTTP_SHUTDOWN_TIMEOUT":      "20s",
-		"LOG_LEVEL":                  "WARN",
-		"DATABASE_URL":               "postgresql://app:secret@127.0.0.1:5432/arbah?sslmode=disable",
-		"DB_POOL_MAX_CONNS":          "25",
-		"DB_POOL_MIN_CONNS":          "5",
-		"DB_POOL_MAX_CONN_LIFETIME":  "45m",
-		"DB_POOL_MAX_CONN_IDLE_TIME": "10m",
-		"DB_HEALTH_CHECK_PERIOD":     "30s",
+		"APP_ENV":                          "production",
+		"HTTP_ADDR":                        "127.0.0.1:9090",
+		"HTTP_READ_TIMEOUT":                "3s",
+		"HTTP_WRITE_TIMEOUT":               "15s",
+		"HTTP_IDLE_TIMEOUT":                "120s",
+		"HTTP_SHUTDOWN_TIMEOUT":            "20s",
+		"LOG_LEVEL":                        "WARN",
+		"DATABASE_URL":                     "postgresql://app:secret@127.0.0.1:5432/arbah?sslmode=disable",
+		"DB_POOL_MAX_CONNS":                "25",
+		"DB_POOL_MIN_CONNS":                "5",
+		"DB_POOL_MAX_CONN_LIFETIME":        "45m",
+		"DB_POOL_MAX_CONN_IDLE_TIME":       "10m",
+		"DB_HEALTH_CHECK_PERIOD":           "30s",
+		"SESSION_COOKIE_NAME":              "custom_sess",
+		"SESSION_COOKIE_SECURE":            "true",
+		"SESSION_TTL":                      "12h",
+		"SESSION_ACTIVITY_UPDATE_INTERVAL": "2m",
+		"CSRF_COOKIE_NAME":                 "custom_csrf",
+		"CSRF_SECRET":                      "12345678901234567890123456789012",
+		"API_CORS_ALLOWED_ORIGINS":         "https://shop.example.com, https://admin.example.com",
+		"AUTH_RATE_LIMIT_PER_MINUTE":       "20",
+		"AUTH_RATE_LIMIT_BURST":            "8",
 	}))
 	if err != nil {
 		t.Fatalf("LoadFromLookup() unexpected error: %v", err)
@@ -227,6 +251,36 @@ func TestLoadFromLookupValidationErrors(t *testing.T) {
 			name:    "invalid DB_HEALTH_CHECK_PERIOD invalid",
 			env:     map[string]string{"DATABASE_URL": baseEnv()["DATABASE_URL"], "DB_HEALTH_CHECK_PERIOD": "not-a-duration"},
 			wantKey: "DB_HEALTH_CHECK_PERIOD",
+		},
+		{
+			name:    "production requires SESSION_COOKIE_SECURE true",
+			env:     map[string]string{"APP_ENV": "production", "SESSION_COOKIE_SECURE": "false", "CSRF_SECRET": "12345678901234567890123456789012"},
+			wantKey: "SESSION_COOKIE_SECURE",
+		},
+		{
+			name:    "production requires CSRF_SECRET",
+			env:     map[string]string{"APP_ENV": "production"},
+			wantKey: "CSRF_SECRET",
+		},
+		{
+			name:    "short CSRF_SECRET rejected",
+			env:     map[string]string{"CSRF_SECRET": "too-short-secret-value"},
+			wantKey: "CSRF_SECRET",
+		},
+		{
+			name:    "wildcard CORS origin rejected",
+			env:     map[string]string{"API_CORS_ALLOWED_ORIGINS": "*"},
+			wantKey: "API_CORS_ALLOWED_ORIGINS",
+		},
+		{
+			name:    "invalid CORS origin scheme rejected",
+			env:     map[string]string{"API_CORS_ALLOWED_ORIGINS": "ftp://bad.example.com"},
+			wantKey: "API_CORS_ALLOWED_ORIGINS",
+		},
+		{
+			name:    "invalid AUTH_RATE_LIMIT_PER_MINUTE",
+			env:     map[string]string{"AUTH_RATE_LIMIT_PER_MINUTE": "0"},
+			wantKey: "AUTH_RATE_LIMIT_PER_MINUTE",
 		},
 	}
 

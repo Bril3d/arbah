@@ -2,6 +2,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -28,7 +30,20 @@ const (
 	defaultDBPoolMaxConnLifetime       = time.Hour
 	defaultDBPoolMaxConnIdleTime       = 30 * time.Minute
 	defaultDBHealthCheckPeriod         = time.Minute
+
+	defaultSessionCookieName     = "arbah_session"
+	defaultSessionTTL            = 24 * time.Hour
+	defaultSessionActivityWindow = 5 * time.Minute
+	defaultCSRFCookieName        = "arbah_csrf"
+	defaultAuthRateLimitPerMin   = 10
+	defaultAuthRateLimitBurst    = 5
+	minCSRFSecretLen             = 32
 )
+
+var defaultCORSAllowedOrigins = []string{
+	"http://localhost:4321",
+	"http://localhost:5173",
+}
 
 // LookupFunc resolves an environment variable by name, matching os.LookupEnv.
 type LookupFunc func(string) (string, bool)
@@ -43,6 +58,23 @@ type DatabaseConfig struct {
 	HealthCheckPeriod time.Duration
 }
 
+// AuthConfig holds cookie, session, CSRF, and auth rate-limit settings.
+type AuthConfig struct {
+	SessionCookieName     string
+	SessionCookieSecure   bool
+	SessionTTL            time.Duration
+	SessionActivityWindow time.Duration
+	CSRFCookieName        string
+	CSRFSecret            string
+	RateLimitPerMinute    int
+	RateLimitBurst        int
+}
+
+// CORSConfig holds explicit cross-origin allowlist configuration.
+type CORSConfig struct {
+	AllowedOrigins []string
+}
+
 // Config holds validated runtime settings for the API server.
 type Config struct {
 	Env                 string
@@ -53,6 +85,8 @@ type Config struct {
 	HTTPShutdownTimeout time.Duration
 	LogLevel            slog.Level
 	Database            DatabaseConfig
+	Auth                AuthConfig
+	CORS                CORSConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -80,6 +114,17 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			MaxConnLifetime:   defaultDBPoolMaxConnLifetime,
 			MaxConnIdleTime:   defaultDBPoolMaxConnIdleTime,
 			HealthCheckPeriod: defaultDBHealthCheckPeriod,
+		},
+		Auth: AuthConfig{
+			SessionCookieName:     defaultSessionCookieName,
+			SessionTTL:            defaultSessionTTL,
+			SessionActivityWindow: defaultSessionActivityWindow,
+			CSRFCookieName:        defaultCSRFCookieName,
+			RateLimitPerMinute:    defaultAuthRateLimitPerMin,
+			RateLimitBurst:        defaultAuthRateLimitBurst,
+		},
+		CORS: CORSConfig{
+			AllowedOrigins: append([]string{}, defaultCORSAllowedOrigins...),
 		},
 	}
 
@@ -205,6 +250,101 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		}
 	}
 
+	isDeployed := cfg.Env == "production" || cfg.Env == "staging"
+	cfg.Auth.SessionCookieSecure = isDeployed
+
+	if raw, ok := lookup("SESSION_COOKIE_NAME"); ok {
+		name, err := parseCookieName("SESSION_COOKIE_NAME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.SessionCookieName = name
+		}
+	}
+
+	if raw, ok := lookup("SESSION_COOKIE_SECURE"); ok {
+		b, err := parseBool("SESSION_COOKIE_SECURE", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else if isDeployed && !b {
+			errs = append(errs, errors.New("SESSION_COOKIE_SECURE must be true in deployed environments"))
+		} else {
+			cfg.Auth.SessionCookieSecure = b
+		}
+	}
+
+	if raw, ok := lookup("SESSION_TTL"); ok {
+		d, err := parsePositiveDuration("SESSION_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.SessionTTL = d
+		}
+	}
+
+	if raw, ok := lookup("SESSION_ACTIVITY_UPDATE_INTERVAL"); ok {
+		d, err := parsePositiveDuration("SESSION_ACTIVITY_UPDATE_INTERVAL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.SessionActivityWindow = d
+		}
+	}
+
+	if raw, ok := lookup("CSRF_COOKIE_NAME"); ok {
+		name, err := parseCookieName("CSRF_COOKIE_NAME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.CSRFCookieName = name
+		}
+	}
+
+	if raw, ok := lookup("CSRF_SECRET"); ok {
+		secret := strings.TrimSpace(raw)
+		if len(secret) < minCSRFSecretLen {
+			errs = append(errs, fmt.Errorf("CSRF_SECRET must be at least %d characters", minCSRFSecretLen))
+		} else {
+			cfg.Auth.CSRFSecret = secret
+		}
+	} else if isDeployed {
+		errs = append(errs, errors.New("CSRF_SECRET is required in deployed environments"))
+	} else {
+		ephemeral, err := randomHexSecret(32)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("generate ephemeral CSRF secret: %w", err))
+		} else {
+			cfg.Auth.CSRFSecret = ephemeral
+		}
+	}
+
+	if raw, ok := lookup("API_CORS_ALLOWED_ORIGINS"); ok {
+		origins, err := parseCORSOrigins(raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.CORS.AllowedOrigins = origins
+		}
+	}
+
+	if raw, ok := lookup("AUTH_RATE_LIMIT_PER_MINUTE"); ok {
+		n, err := parseInt32Range("AUTH_RATE_LIMIT_PER_MINUTE", raw, 1, 10000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.RateLimitPerMinute = int(n)
+		}
+	}
+
+	if raw, ok := lookup("AUTH_RATE_LIMIT_BURST"); ok {
+		n, err := parseInt32Range("AUTH_RATE_LIMIT_BURST", raw, 1, 1000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.RateLimitBurst = int(n)
+		}
+	}
+
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
@@ -303,4 +443,52 @@ func parseInt32Range(name, raw string, minVal, maxVal int32) (int32, error) {
 	}
 
 	return int32(n), nil
+}
+
+func parseCookieName(name, raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" || strings.ContainsAny(v, " \t\r\n;=,") {
+		return "", fmt.Errorf("%s must be a valid non-empty HTTP cookie name", name)
+	}
+	return v, nil
+}
+
+func parseBool(name, raw string) (bool, error) {
+	v := strings.TrimSpace(raw)
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("%s must be a boolean", name)
+	}
+	return b, nil
+}
+
+func parseCORSOrigins(raw string) ([]string, error) {
+	parts := strings.Split(raw, ",")
+	origins := make([]string, 0, len(parts))
+	for _, part := range parts {
+		origin := strings.TrimSpace(part)
+		if origin == "" {
+			continue
+		}
+		if strings.Contains(origin, "*") {
+			return nil, errors.New("API_CORS_ALLOWED_ORIGINS must not contain wildcard '*' when credentialed requests are enabled")
+		}
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" && u.Path != "/" {
+			return nil, errors.New("API_CORS_ALLOWED_ORIGINS entries must be valid http:// or https:// origins")
+		}
+		origins = append(origins, strings.TrimSuffix(origin, "/"))
+	}
+	if len(origins) == 0 {
+		return nil, errors.New("API_CORS_ALLOWED_ORIGINS must contain at least one explicit origin")
+	}
+	return origins, nil
+}
+
+func randomHexSecret(numBytes int) (string, error) {
+	buf := make([]byte, numBytes)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
