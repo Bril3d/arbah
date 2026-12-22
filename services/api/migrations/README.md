@@ -2,7 +2,7 @@
 
 Versioned SQL schema migrations for PostgreSQL 18 managed with **Goose** (`github.com/pressly/goose/v3`, pinned at **`v3.24.1`**).
 
-> **Milestone Note:** No business schema tables exist yet. Tenant, store, domain, identity, and commerce schemas will be introduced incrementally in subsequent milestones. Do not create artificial placeholder tables here.
+> **Milestone Note:** No business schema tables exist yet. Tenant, store, domain, identity, and commerce schemas will be introduced incrementally in subsequent milestones. Do not create artificial placeholder tables here. Note that running `goose ... status` while no `.sql` migration files exist yet will report `no migration files found`.
 
 ## Migration Tooling
 

@@ -2,7 +2,7 @@
 
 Arbah is a commercial, multi-tenant, white-label e-commerce platform designed to power multiple independent merchants and custom-domain storefronts from a single maintainable codebase.
 
-> **Repository Status:** Foundation only. Application modules (`services/api`, `apps/storefront`, `apps/admin`, `infra/`) are added incrementally per verified milestone. Empty placeholder modules are intentionally omitted.
+> **Repository Status:** Go API foundation (`services/api`) and local PostgreSQL 18 Docker Compose infrastructure are implemented. Storefront (`apps/storefront`), merchant admin (`apps/admin`), and business domain schemas/modules will be added incrementally per verified milestone. Empty placeholder modules are intentionally omitted.
 
 ## Core Capabilities (Planned)
 
@@ -25,7 +25,7 @@ See [ADR-0001: Initial Technology Stack](docs/architecture/decisions/0001-initia
 
 ## Repository Structure
 
-### Current Foundation
+### Current Repository Layout
 
 ```text
 .
@@ -36,10 +36,14 @@ See [ADR-0001: Initial Technology Stack](docs/architecture/decisions/0001-initia
 │   │   │   └── 0001-initial-stack.md
 │   │   └── overview.md
 │   └── development/
+│       ├── database.md               # PostgreSQL 18, Compose, Goose, and testing guide
 │       └── git-workflow.md
+├── services/
+│   └── api/                          # Go + Gin API + pgxpool + Goose migrations
 ├── .editorconfig
 ├── .env.example
 ├── .gitignore
+├── compose.yaml                      # PostgreSQL 18 dev & isolated test services
 ├── GEMINI.md                         # Engineering standards, domain rules, and priorities
 ├── README.md
 └── skills-lock.json
@@ -74,19 +78,30 @@ docs/
   development/
 ```
 
-## Getting Started (Current Phase)
+## Getting Started
 
 1. Review the engineering rules and priorities in [GEMINI.md](GEMINI.md).
-2. Review the [Architecture Overview](docs/architecture/overview.md) and [Git Workflow](docs/development/git-workflow.md).
-3. When local services are introduced, copy `.env.example` to `.env` and replace all dummy values before running containers or services:
-   ```sh
-   cp .env.example .env
+2. Copy `.env.example` to `.env` (never commit `.env`):
+   ```powershell
+   Copy-Item .env.example .env
    ```
-   Never commit `.env` or any real credentials.
+3. Start the local PostgreSQL 18 development container:
+   ```powershell
+   docker compose up -d postgres
+   docker compose ps
+   ```
+4. Set `DATABASE_URL` in your PowerShell session and run the Go API (see [Database Development Guide](docs/development/database.md) and [API README](services/api/README.md)):
+   ```powershell
+   $env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5432/arbah_dev?sslmode=disable"
+   cd services/api
+   go run ./cmd/api
+   ```
 
 ## Documentation
 
 - [Project Engineering Guide (GEMINI.md)](GEMINI.md)
 - [Architecture Overview](docs/architecture/overview.md)
 - [ADR-0001: Initial Stack](docs/architecture/decisions/0001-initial-stack.md)
+- [Database Development Workflow](docs/development/database.md)
+- [API Service Guide](services/api/README.md)
 - [Git & GitHub Workflow](docs/development/git-workflow.md)

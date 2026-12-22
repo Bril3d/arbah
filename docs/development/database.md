@@ -1,0 +1,114 @@
+# Database Development Workflow
+
+This guide documents PostgreSQL 18 infrastructure, connection pooling, health checks, Docker Compose setup, Goose SQL migrations, integration testing, and security practices for Arbah.
+
+## 1. PostgreSQL Version Selection
+
+Arbah targets **PostgreSQL 18** (`postgres:18` official Docker image, never floating `latest`).
+
+- **Persistent Volume Layout:** Starting with PostgreSQL 18, the official Docker image stores versioned cluster data under `/var/lib/postgresql/<major>/docker` and defines `/var/lib/postgresql` as the volume root. `compose.yaml` mounts persistent named volumes at `/var/lib/postgresql`.
+- **Driver Compatibility:** `services/api` uses `github.com/jackc/pgx/v5` (`v5.7.4`) with `pgxpool` (compatible with Go `1.21.3` and PostgreSQL 18). No ORM is used.
+
+## 2. Connection Pool & Readiness Architecture
+
+The `services/api/internal/platform/database` package manages `pgxpool.Pool`:
+
+- **Startup Validation:** `config.Load()` validates `DATABASE_URL` and pool bounds (`DB_POOL_MAX_CONNS`, `DB_POOL_MIN_CONNS`, `DB_POOL_MAX_CONN_LIFETIME`, `DB_POOL_MAX_CONN_IDLE_TIME`, `DB_HEALTH_CHECK_PERIOD`) without echoing raw connection strings or passwords.
+- **Explicit Connectivity Check:** `database.New()` parses `DATABASE_URL`, configures `pgxpool.Config`, initializes the pool, and immediately executes a bounded `Ping` (`5s` timeout). If PostgreSQL is unreachable, the pool is closed and API startup fails clearly.
+- **Readiness vs. Liveness:**
+  - `GET /health/live` checks only that the HTTP process is alive (`200 OK`), independent of PostgreSQL.
+  - `GET /health/ready` runs a bounded (`2s`) database `Ping` via the `server.ReadinessChecker` interface: returns `200 OK` when PostgreSQL responds and `503 Service Unavailable` when unavailable—never exposing connection strings, hostnames, or internal SQL/driver errors to clients.
+- **Graceful Shutdown:** On `SIGINT`/`SIGTERM`, `cmd/api/main.go` drains in-flight HTTP requests before calling `db.Close()` to release pooled connections and stop background health-check goroutines.
+
+## 3. Local Docker Compose Setup
+
+Root [`compose.yaml`](../../compose.yaml) defines two isolated PostgreSQL 18 services bound strictly to `127.0.0.1` (no public network exposure):
+
+| Service | Compose Profile | Default Host Port | Named Volume | Purpose |
+| --- | --- | --- | --- | --- |
+| `postgres` | *(default)* | `127.0.0.1:5432` (`POSTGRES_PORT`) | `postgres_data` | Local development database |
+| `postgres-test` | `test` | `127.0.0.1:5433` (`POSTGRES_TEST_PORT`) | `postgres_test_data` | Isolated integration test database |
+
+Both services use `pg_isready` health checks and completely separate named volumes. Starting the default environment (`docker compose up -d postgres`) does not start `postgres-test`.
+
+> **Port 5432 Conflict Note:** If your Windows host already runs a local PostgreSQL service on port `5432` (for example, `postgresql-x64-16`), update `POSTGRES_PORT` and `DATABASE_URL` in your local `.env` (for example, port `5434`) before running `docker compose up -d postgres`.
+
+## 4. Windows PowerShell Commands
+
+### Initialize `.env` (one-time)
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Never commit `.env` or real credentials.
+
+### Start and Inspect Databases
+
+```powershell
+# Start the development database
+docker compose up -d postgres
+
+# Start the isolated test database (only when running integration tests)
+docker compose --profile test up -d postgres-test
+
+# Check service health
+docker compose ps
+
+# View development database logs
+docker compose logs -f postgres
+
+# Stop services without deleting data volumes
+docker compose down
+```
+
+> **Caution:** Never run `docker compose down -v` in routine workflows—it permanently deletes named database volumes (`postgres_data` / `postgres_test_data`).
+
+### Configure Environment Variables in PowerShell
+
+Docker Compose reads `.env` for container interpolation, **but `go run` and `go test` on the host do not automatically load `.env`**. Set variables in your PowerShell session:
+
+```powershell
+# Development API runtime
+$env:DATABASE_URL = "postgres://arbah_dev_user:changeme-local-dev-only@127.0.0.1:5432/arbah_dev?sslmode=disable"
+
+# Integration test runtime (isolated test DB on port 5433)
+$env:TEST_DATABASE_URL = "postgres://arbah_test_user:changeme-local-test-only@127.0.0.1:5433/arbah_test?sslmode=disable"
+```
+
+### Run Tests
+
+```powershell
+cd services/api
+
+# Run unit tests (no Docker required)
+go test ./...
+
+# Run PostgreSQL integration tests (requires postgres-test + TEST_DATABASE_URL)
+go test -tags=integration ./...
+```
+
+Integration tests fail immediately if `TEST_DATABASE_URL` is missing, does not target a test database, or matches `DATABASE_URL`. They never touch the development database or run `DROP DATABASE`.
+
+## 5. Migrations (Goose `v3.24.1`)
+
+SQL migrations live in [`services/api/migrations/`](../../services/api/migrations/README.md) and use **Goose** (`github.com/pressly/goose/v3` pinned at `v3.24.1`).
+
+- Migrations are **explicit operations**—never run automatically on API startup.
+- Until Milestone 4 introduces the initial platform tables, `services/api/migrations/` contains only its workflow documentation (`goose ... status` will report `no migration files found` until the first `.sql` migration is created).
+
+From `services/api/` (with `DATABASE_URL` set):
+
+```powershell
+go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL status
+go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL up
+go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres $env:DATABASE_URL down
+```
+
+See [`services/api/migrations/README.md`](../../services/api/migrations/README.md) for naming conventions, `-- +goose Up` / `-- +goose Down` blocks, and rollback rules.
+
+## 6. Security Precautions & Future Tenant Isolation
+
+- **Parameterized SQL only:** Never concatenate user input into SQL strings; always use `pgx` positional parameters (`$1`, `$2`, ...).
+- **Least privilege:** Application database roles must not hold `SUPERUSER` or `BYPASSRLS`.
+- **Planned Multi-Tenant RLS Strategy:** When tenant and store tables are implemented in Milestone 4, tenant-owned tables will enforce `tenant_id` (and `store_id` where applicable) plus PostgreSQL Row-Level Security (RLS) policies. Because `pgxpool` reuses connections across requests, tenant context will be applied transaction-locally (`set_config(..., true)`) inside explicit transactions so missing tenant context fails closed and pooled connections never retain tenant state.
