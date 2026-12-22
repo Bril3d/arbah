@@ -1,0 +1,202 @@
+// Package server configures the Gin HTTP engine, foundational middleware, health endpoints, and net/http server lifecycle.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/Bril3d/arbah/services/api/internal/config"
+	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	serviceName          = "arbah-api"
+	maxReadHeaderTimeout = 5 * time.Second
+)
+
+// HealthResponse represents the JSON payload returned by health check endpoints.
+type HealthResponse struct {
+	Status    string `json:"status"`
+	Check     string `json:"check"`
+	Service   string `json:"service"`
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// ErrorDetail describes a machine-readable API error without internal details.
+type ErrorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// ErrorResponse represents the standard JSON error envelope.
+type ErrorResponse struct {
+	Error     ErrorDetail `json:"error"`
+	RequestID string      `json:"request_id,omitempty"`
+}
+
+// Server wraps the configured Gin engine and net/http.Server for lifecycle management.
+type Server struct {
+	engine          *gin.Engine
+	httpServer      *http.Server
+	logger          *slog.Logger
+	shutdownTimeout time.Duration
+}
+
+// New constructs a Server with foundational middleware, health routes, and configured HTTP timeouts.
+func New(cfg config.Config, logger *slog.Logger) (*Server, error) {
+	if logger == nil {
+		logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	}
+
+	engine, err := newEngine(cfg, logger)
+	if err != nil {
+		return nil, err
+	}
+
+	readHeaderTimeout := cfg.HTTPReadTimeout
+	if readHeaderTimeout > maxReadHeaderTimeout {
+		readHeaderTimeout = maxReadHeaderTimeout
+	}
+
+	httpSrv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           engine,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       cfg.HTTPReadTimeout,
+		WriteTimeout:      cfg.HTTPWriteTimeout,
+		IdleTimeout:       cfg.HTTPIdleTimeout,
+	}
+
+	return &Server{
+		engine:          engine,
+		httpServer:      httpSrv,
+		logger:          logger,
+		shutdownTimeout: cfg.HTTPShutdownTimeout,
+	}, nil
+}
+
+// Handler returns the server's HTTP handler for in-process testing.
+func (s *Server) Handler() http.Handler {
+	return s.engine
+}
+
+// Engine returns the underlying Gin engine for route registration and testing.
+func (s *Server) Engine() *gin.Engine {
+	return s.engine
+}
+
+// Addr returns the configured HTTP bind address.
+func (s *Server) Addr() string {
+	return s.httpServer.Addr
+}
+
+// Timeouts returns the configured read, write, and idle HTTP server timeouts.
+func (s *Server) Timeouts() (readTimeout, writeTimeout, idleTimeout time.Duration) {
+	return s.httpServer.ReadTimeout, s.httpServer.WriteTimeout, s.httpServer.IdleTimeout
+}
+
+// Run binds the configured TCP address and serves HTTP requests until ctx is canceled.
+func (s *Server) Run(ctx context.Context) error {
+	ln, err := net.Listen("tcp", s.httpServer.Addr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", s.httpServer.Addr, err)
+	}
+	return s.Serve(ctx, ln)
+}
+
+// Serve accepts connections on ln and performs a graceful shutdown when ctx is canceled.
+func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	s.logger.InfoContext(
+		ctx,
+		"http server listening",
+		slog.String("addr", ln.Addr().String()),
+	)
+
+	errCh := make(chan error, 1)
+	go func() {
+		err := s.httpServer.Serve(ln)
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- fmt.Errorf("http server serve: %w", err)
+			return
+		}
+		errCh <- nil
+	}()
+
+	select {
+	case serveErr := <-errCh:
+		return serveErr
+	case <-ctx.Done():
+		s.logger.Info("http server shutting down gracefully")
+
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), s.shutdownTimeout)
+		defer cancel()
+
+		shutdownErr := s.httpServer.Shutdown(shutdownCtx)
+		serveErr := <-errCh
+
+		if shutdownErr != nil {
+			return errors.Join(fmt.Errorf("http server shutdown: %w", shutdownErr), serveErr)
+		}
+		if serveErr != nil {
+			return serveErr
+		}
+
+		s.logger.Info("http server stopped")
+		return nil
+	}
+}
+
+func newEngine(cfg config.Config, logger *slog.Logger) (*gin.Engine, error) {
+	switch cfg.Env {
+	case "production", "staging":
+		gin.SetMode(gin.ReleaseMode)
+	case "test":
+		gin.SetMode(gin.TestMode)
+	default:
+		gin.SetMode(gin.DebugMode)
+	}
+
+	engine := gin.New()
+	if err := engine.SetTrustedProxies(nil); err != nil {
+		return nil, fmt.Errorf("configure trusted proxies: %w", err)
+	}
+
+	engine.Use(
+		middleware.RequestID(),
+		middleware.AccessLog(logger),
+		middleware.Recovery(logger),
+	)
+
+	engine.NoRoute(func(c *gin.Context) {
+		c.JSON(http.StatusNotFound, ErrorResponse{
+			Error: ErrorDetail{
+				Code:    "not_found",
+				Message: "route not found",
+			},
+			RequestID: middleware.RequestIDFromGin(c),
+		})
+	})
+
+	engine.GET("/health/live", healthHandler("live"))
+	engine.GET("/health/ready", healthHandler("ready"))
+
+	return engine, nil
+}
+
+func healthHandler(check string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.JSON(http.StatusOK, HealthResponse{
+			Status:    "ok",
+			Check:     check,
+			Service:   serviceName,
+			RequestID: middleware.RequestIDFromGin(c),
+		})
+	}
+}
