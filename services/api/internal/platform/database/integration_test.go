@@ -58,6 +58,45 @@ func mustTestDatabaseConfig(t *testing.T) database.Config {
 	}
 }
 
+func mustTestMigrationConfig(t *testing.T) database.Config {
+	t.Helper()
+
+	migURL := strings.TrimSpace(os.Getenv("TEST_MIGRATION_DATABASE_URL"))
+	if migURL == "" {
+		t.Fatal("TEST_MIGRATION_DATABASE_URL must be set to run migration integration tests (separate owner role from TEST_DATABASE_URL)")
+	}
+
+	migPoolCfg, err := pgxpool.ParseConfig(migURL)
+	if err != nil {
+		t.Fatal("TEST_MIGRATION_DATABASE_URL is not a valid PostgreSQL connection string")
+	}
+
+	dbName := strings.ToLower(strings.TrimSpace(migPoolCfg.ConnConfig.Database))
+	if dbName == "" || !strings.Contains(dbName, "test") {
+		t.Fatalf("refusing to run migration tests against non-test database %q; database name must contain 'test'", dbName)
+	}
+
+	if devURL := strings.TrimSpace(os.Getenv("DATABASE_URL")); devURL != "" {
+		if devPoolCfg, err := pgxpool.ParseConfig(devURL); err == nil {
+			sameTarget := devPoolCfg.ConnConfig.Host == migPoolCfg.ConnConfig.Host &&
+				devPoolCfg.ConnConfig.Port == migPoolCfg.ConnConfig.Port &&
+				devPoolCfg.ConnConfig.Database == migPoolCfg.ConnConfig.Database
+			if sameTarget {
+				t.Fatal("refusing to run migration tests: TEST_MIGRATION_DATABASE_URL points to the same target as DATABASE_URL")
+			}
+		}
+	}
+
+	return database.Config{
+		URL:               migURL,
+		MaxConns:          4,
+		MinConns:          1,
+		MaxConnLifetime:   30 * time.Minute,
+		MaxConnIdleTime:   10 * time.Minute,
+		HealthCheckPeriod: 30 * time.Second,
+	}
+}
+
 func openIntegrationDB(t *testing.T) *database.DB {
 	t.Helper()
 
@@ -149,20 +188,30 @@ func TestIntegrationParameterizedQuery(t *testing.T) {
 }
 
 func TestIntegrationTransactionsCommitAndRollback(t *testing.T) {
-	db := openIntegrationDB(t)
-
+	migCfg := mustTestMigrationConfig(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+
+	ownerDB, err := database.New(ctx, migCfg)
+	if err != nil {
+		t.Fatalf("database.New(owner) failed: %v", err)
+	}
+	t.Cleanup(ownerDB.Close)
+
+	db := openIntegrationDB(t)
 
 	tableName := fmt.Sprintf("it_tx_items_%d", time.Now().UnixNano())
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cleanCancel()
-		_, _ = db.Pool().Exec(cleanCtx, "DROP TABLE IF EXISTS "+tableName)
+		_, _ = ownerDB.Pool().Exec(cleanCtx, "DROP TABLE IF EXISTS "+tableName)
 	})
 
-	if _, err := db.Pool().Exec(ctx, "CREATE TABLE "+tableName+" (id INT PRIMARY KEY, name TEXT NOT NULL)"); err != nil {
+	if _, err := ownerDB.Pool().Exec(ctx, "CREATE TABLE "+tableName+" (id INT PRIMARY KEY, name TEXT NOT NULL)"); err != nil {
 		t.Fatalf("create isolated test table failed: %v", err)
+	}
+	if _, err := ownerDB.Pool().Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON "+tableName+" TO arbah_app"); err != nil {
+		t.Fatalf("grant runtime privileges on isolated test table failed: %v", err)
 	}
 
 	// Commit test.
@@ -233,10 +282,15 @@ func TestIntegrationPostgreSQLUnavailable(t *testing.T) {
 }
 
 func TestIntegrationGooseTemporaryMigrations(t *testing.T) {
-	db := openIntegrationDB(t)
-
+	cfg := mustTestMigrationConfig(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+
+	db, err := database.New(ctx, cfg)
+	if err != nil {
+		t.Fatalf("database.New(migration) failed: %v", err)
+	}
+	t.Cleanup(db.Close)
 
 	suffix := time.Now().UnixNano()
 	tableName := fmt.Sprintf("it_goose_probe_%d", suffix)
