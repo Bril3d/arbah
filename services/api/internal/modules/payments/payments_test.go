@@ -1,0 +1,227 @@
+package payments
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Bril3d/arbah/services/api/internal/config"
+	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/Bril3d/arbah/services/api/internal/modules/orders"
+	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
+	"github.com/Bril3d/arbah/services/api/internal/platform/database"
+	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
+	"github.com/Bril3d/arbah/services/api/internal/server"
+	"github.com/jackc/pgx/v5"
+)
+
+func TestCODProviderAndStatusNormalization(t *testing.T) {
+	cod := NewCODProvider()
+	if cod.Name() != ProviderCOD || !cod.SupportsMethod(MethodTypeCOD) || cod.SupportsMethod("card") {
+		t.Fatalf("unexpected CODProvider capabilities")
+	}
+
+	initRes, err := cod.InitiatePayment(context.Background(), InitiationRequest{
+		StoreID:      "11111111-1111-4111-8111-111111111111",
+		OrderID:      "22222222-2222-4222-8222-222222222222",
+		OrderNumber:  "ORD-000001",
+		MethodType:   "cod",
+		Amount:       "45.50",
+		CurrencyCode: "usd",
+	})
+	if err != nil {
+		t.Fatalf("InitiatePayment() error: %v", err)
+	}
+	if initRes.Status != PaymentStatusPending || initRes.OrderPaymentStatus != orders.PaymentStatusPending {
+		t.Fatalf("expected pending COD initiation, got %+v", initRes)
+	}
+
+	// VerifyPayment catches amount/currency mismatches.
+	if _, err := cod.VerifyPayment(context.Background(), VerificationRequest{
+		ExpectedAmount: "45.50", ExpectedCurrencyCode: "USD",
+		ReportedAmount: "45.00", ReportedCurrencyCode: "USD",
+	}); !errors.Is(err, ErrAmountMismatch) {
+		t.Fatalf("expected ErrAmountMismatch for wrong amount, got %v", err)
+	}
+	if _, err := cod.VerifyPayment(context.Background(), VerificationRequest{
+		ExpectedAmount: "45.50", ExpectedCurrencyCode: "USD",
+		ReportedAmount: "45.50", ReportedCurrencyCode: "EUR",
+	}); !errors.Is(err, ErrAmountMismatch) {
+		t.Fatalf("expected ErrAmountMismatch for wrong currency, got %v", err)
+	}
+
+	// Refund calculations in minor units.
+	partial, err := cod.RefundPayment(context.Background(), RefundRequest{
+		Amount: "15.25", CurrencyCode: "USD", Reason: "damaged item",
+		PreviouslyRefunded: "0.00", TotalCapturedAmount: "45.50",
+	})
+	if err != nil || partial.Status != PaymentStatusPartiallyRefunded || partial.NewRefundedTotal != "15.25" {
+		t.Fatalf("unexpected partial refund result: %+v err=%v", partial, err)
+	}
+	full, err := cod.RefundPayment(context.Background(), RefundRequest{
+		Amount: "30.25", CurrencyCode: "USD", Reason: "rest refunded",
+		PreviouslyRefunded: "15.25", TotalCapturedAmount: "45.50",
+	})
+	if err != nil || full.Status != PaymentStatusRefunded || full.NewRefundedTotal != "45.50" {
+		t.Fatalf("unexpected full refund result: %+v err=%v", full, err)
+	}
+	if _, err := cod.RefundPayment(context.Background(), RefundRequest{
+		Amount: "0.01", CurrencyCode: "USD", Reason: "over",
+		PreviouslyRefunded: "45.50", TotalCapturedAmount: "45.50",
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("expected ErrConflict for over-refund, got %v", err)
+	}
+}
+
+func TestSafeMetadataRejectsSecretsAndCardData(t *testing.T) {
+	if _, _, err := NormalizeSafeMetadataJSON(map[string]any{"instructions": "Collect exact change"}, "configuration"); err != nil {
+		t.Fatalf("expected safe config accepted, got %v", err)
+	}
+	for _, key := range []string{"secret_key", "api_key", "webhook_secret", "card_number", "cvv", "pan"} {
+		if _, _, err := NormalizeSafeMetadataJSON(map[string]any{key: "sensitive"}, "configuration"); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("expected key %q rejected with ErrInvalidInput, got %v", key, err)
+		}
+	}
+	if _, _, err := NormalizeSafeMetadataJSON(map[string]any{"nested": map[string]any{"private_key": "abc"}}, "configuration"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected nested secret rejected")
+	}
+}
+
+type testHMACVerifier struct{}
+
+func (testHMACVerifier) ProviderName() string { return "stripe" }
+func (testHMACVerifier) VerifySignature(payload []byte, headers map[string]string, secret string) error {
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(payload)
+	expected := hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(strings.ToLower(headers["X-Signature"])), []byte(expected)) {
+		return errors.New("signature mismatch")
+	}
+	return nil
+}
+func (testHMACVerifier) ParseEvent(_ context.Context, payload []byte) (NormalizedWebhookEvent, error) {
+	var evt NormalizedWebhookEvent
+	if err := json.Unmarshal(payload, &evt); err != nil {
+		return NormalizedWebhookEvent{}, err
+	}
+	return evt, nil
+}
+
+type stubRepo struct{}
+
+func (stubRepo) ListPublicPaymentMethods(context.Context, database.TenantContext) ([]PublicPaymentMethod, error) {
+	return nil, nil
+}
+func (stubRepo) ListPaymentMethods(context.Context, middleware.StoreContext) ([]PaymentMethod, error) {
+	return nil, nil
+}
+func (stubRepo) CreatePaymentMethod(context.Context, middleware.StoreContext, string, string, string, bool, []byte, int) (PaymentMethod, error) {
+	return PaymentMethod{}, nil
+}
+func (stubRepo) UpdatePaymentMethod(context.Context, middleware.StoreContext, string, *string, *bool, []byte, *int) (PaymentMethod, error) {
+	return PaymentMethod{}, ErrNotFound
+}
+func (stubRepo) ListPayments(context.Context, middleware.StoreContext, PaymentFilter) ([]Payment, PageMeta, error) {
+	return nil, PageMeta{}, nil
+}
+func (stubRepo) GetPaymentByID(context.Context, middleware.StoreContext, string) (Payment, error) {
+	return Payment{}, ErrNotFound
+}
+func (stubRepo) ConfirmCODCollection(context.Context, middleware.StoreContext, string, string) (Payment, error) {
+	return Payment{}, ErrNotFound
+}
+func (stubRepo) ApplyRefund(context.Context, middleware.StoreContext, string, Provider, RefundRequest, string) (Payment, error) {
+	return Payment{}, ErrNotFound
+}
+func (stubRepo) GetEnabledPaymentMethodInTx(context.Context, pgx.Tx, string, string) (PaymentMethod, error) {
+	return PaymentMethod{}, ErrMethodUnavailable
+}
+func (stubRepo) CreatePaymentInTx(context.Context, pgx.Tx, string, string, string, *string, InitiationResult, string, string, []byte, time.Time) (Payment, error) {
+	return Payment{}, nil
+}
+func (stubRepo) HandleOrderCancelledInTx(context.Context, pgx.Tx, string, string, string, string) error {
+	return nil
+}
+func (stubRepo) ProcessWebhookInTx(context.Context, database.TenantContext, string, NormalizedWebhookEvent, []byte) (Payment, bool, error) {
+	return Payment{}, false, nil
+}
+
+type fakeResolver struct{}
+
+func (fakeResolver) ResolvePublicStore(context.Context, string) (stores.PublicStoreResolution, error) {
+	return stores.PublicStoreResolution{
+		StoreID:      "11111111-1111-4111-8111-111111111111",
+		TenantID:     "22222222-2222-4222-8222-222222222222",
+		CurrencyCode: "USD",
+	}, nil
+}
+
+type stubAuthN struct{}
+
+func (stubAuthN) AuthenticateToken(context.Context, string) (middleware.AuthPrincipal, error) {
+	return middleware.AuthPrincipal{}, errors.New("unauthenticated")
+}
+
+type stubAuthZ struct{}
+
+func (stubAuthZ) AuthorizeStoreAccess(context.Context, string, string, string) (middleware.StoreContext, error) {
+	return middleware.StoreContext{}, errors.New("forbidden")
+}
+
+func TestWebhookSignatureRejectionAndHandlerValidation(t *testing.T) {
+	reg, err := NewProviderRegistry(NewCODProvider())
+	if err != nil {
+		t.Fatalf("NewProviderRegistry() error: %v", err)
+	}
+	if err := reg.RegisterWebhookVerifier(testHMACVerifier{}); err != nil {
+		t.Fatalf("RegisterWebhookVerifier() error: %v", err)
+	}
+	svc, err := NewService(stubRepo{}, fakeResolver{}, reg)
+	if err != nil {
+		t.Fatalf("NewService() error: %v", err)
+	}
+
+	_, _, err = svc.ProcessVerifiedWebhook(
+		context.Background(),
+		"22222222-2222-4222-8222-222222222222",
+		"11111111-1111-4111-8111-111111111111",
+		"stripe",
+		[]byte(`{"event_reference":"evt_1","payment_id":"33333333-3333-4333-8333-333333333333","status":"paid","amount":"10.00","currency_code":"USD"}`),
+		map[string]string{"X-Signature": "deadbeef"},
+		"whsec_test",
+	)
+	if !errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("expected ErrInvalidSignature, got %v", err)
+	}
+
+	csrf := middleware.NewCSRFManager("arbah_csrf", strings.Repeat("a", 32), false, time.Hour, nil)
+	h, err := NewHandler(svc, stubAuthN{}, stubAuthZ{}, csrf, HandlerConfig{})
+	if err != nil {
+		t.Fatalf("NewHandler() error: %v", err)
+	}
+	srv, err := server.New(config.Config{
+		Env: "test", HTTPAddr: ":0",
+		HTTPReadTimeout: 5 * time.Second, HTTPWriteTimeout: 5 * time.Second,
+		HTTPIdleTimeout: 30 * time.Second, HTTPShutdownTimeout: 5 * time.Second,
+	}, logging.New(bytes.NewBuffer(nil), 0, "test"), nil, server.WithV1Routes(h))
+	if err != nil {
+		t.Fatalf("server.New() error: %v", err)
+	}
+
+	reqBadHost := httptest.NewRequest(http.MethodGet, "/api/v1/public/payment-methods", nil)
+	reqBadHost.Host = "bad_host!"
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, reqBadHost)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad host status = %d, want 400", rec.Code)
+	}
+}
