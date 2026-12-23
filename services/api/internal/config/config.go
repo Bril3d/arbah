@@ -138,6 +138,7 @@ type OrderConfig struct {
 type Config struct {
 	Env                 string
 	HTTPAddr            string
+	MetricsAddr         string
 	HTTPReadTimeout     time.Duration
 	HTTPWriteTimeout    time.Duration
 	HTTPIdleTimeout     time.Duration
@@ -231,6 +232,15 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			errs = append(errs, err)
 		} else {
 			cfg.HTTPAddr = addr
+		}
+	}
+
+	if raw, ok := lookup("METRICS_ADDR"); ok && strings.TrimSpace(raw) != "" {
+		addr, err := parseHTTPAddr(raw)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("METRICS_ADDR: %w", err))
+		} else {
+			cfg.MetricsAddr = addr
 		}
 	}
 

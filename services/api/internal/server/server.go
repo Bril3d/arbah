@@ -13,6 +13,7 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/config"
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/Bril3d/arbah/services/api/internal/platform/metrics"
 	"github.com/gin-gonic/gin"
 )
 
@@ -38,6 +39,7 @@ type Option func(*serverOptions)
 
 type serverOptions struct {
 	v1Registrars []RouteRegistrar
+	metrics      *metrics.Registry
 }
 
 // WithV1Routes attaches a module's /api/v1 route registrar to the HTTP server.
@@ -46,6 +48,13 @@ func WithV1Routes(reg RouteRegistrar) Option {
 		if reg != nil {
 			o.v1Registrars = append(o.v1Registrars, reg)
 		}
+	}
+}
+
+// WithMetrics enables low-cardinality Prometheus metrics collection on the server middleware chain.
+func WithMetrics(reg *metrics.Registry) Option {
+	return func(o *serverOptions) {
+		o.metrics = reg
 	}
 }
 
@@ -90,7 +99,7 @@ func New(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker, opt
 		}
 	}
 
-	engine, err := newEngine(cfg, logger, dbChecker, options.v1Registrars)
+	engine, err := newEngine(cfg, logger, dbChecker, options.v1Registrars, options.metrics)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +197,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
-func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker, v1Registrars []RouteRegistrar) (*gin.Engine, error) {
+func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecker, v1Registrars []RouteRegistrar, metricsReg *metrics.Registry) (*gin.Engine, error) {
 	switch cfg.Env {
 	case "production", "staging":
 		gin.SetMode(gin.ReleaseMode)
@@ -203,14 +212,21 @@ func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecke
 		return nil, fmt.Errorf("configure trusted proxies: %w", err)
 	}
 
-	engine.Use(
+	enableHSTS := cfg.Env == "production" || cfg.Env == "staging"
+	mws := []gin.HandlerFunc{
 		middleware.RequestID(),
+	}
+	if metricsReg != nil {
+		mws = append(mws, metricsReg.Middleware())
+	}
+	mws = append(mws,
 		middleware.AccessLog(logger),
 		middleware.Recovery(logger),
-		middleware.SecurityHeaders(),
+		middleware.SecurityHeadersWithOptions(enableHSTS),
 		middleware.CORS(cfg.CORS.AllowedOrigins),
 		middleware.MaxBodyBytes(defaultMaxBodyBytes),
 	)
+	engine.Use(mws...)
 
 	engine.NoRoute(func(c *gin.Context) {
 		c.JSON(http.StatusNotFound, ErrorResponse{
@@ -223,7 +239,7 @@ func newEngine(cfg config.Config, logger *slog.Logger, dbChecker ReadinessChecke
 	})
 
 	engine.GET("/health/live", liveHealthHandler())
-	engine.GET("/health/ready", readyHealthHandler(logger, dbChecker))
+	engine.GET("/health/ready", readyHealthHandler(logger, dbChecker, metricsReg))
 
 	if len(v1Registrars) > 0 {
 		v1 := engine.Group("/api/v1")
@@ -246,10 +262,13 @@ func liveHealthHandler() gin.HandlerFunc {
 	}
 }
 
-func readyHealthHandler(logger *slog.Logger, dbChecker ReadinessChecker) gin.HandlerFunc {
+func readyHealthHandler(logger *slog.Logger, dbChecker ReadinessChecker, metricsReg *metrics.Registry) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reqID := middleware.RequestIDFromGin(c)
 		if dbChecker == nil {
+			if metricsReg != nil {
+				metricsReg.RecordDBError()
+			}
 			logger.WarnContext(
 				c.Request.Context(),
 				"readiness check failed",
@@ -270,6 +289,9 @@ func readyHealthHandler(logger *slog.Logger, dbChecker ReadinessChecker) gin.Han
 		defer cancel()
 
 		if err := dbChecker.Ping(checkCtx); err != nil {
+			if metricsReg != nil {
+				metricsReg.RecordDBError()
+			}
 			logger.WarnContext(
 				c.Request.Context(),
 				"readiness check failed",
