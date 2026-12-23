@@ -372,61 +372,33 @@ func (c *apiClient) verifyDomain(storeID, domain string, dns *mockDNSResolver) {
 	}
 }
 
-func resetPricingTestTables(t *testing.T, ownerDB *database.DB) {
+func registerPricingCleanup(t *testing.T, ownerDB *database.DB, tenantIDs, userIDs *[]string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_, err := ownerDB.Pool().Exec(ctx, `
-		TRUNCATE TABLE
-			public.discount_redemptions,
-			public.discount_excluded_products,
-			public.discount_eligible_categories,
-			public.discount_eligible_products,
-			public.discounts,
-			public.tax_rule_categories,
-			public.tax_rule_products,
-			public.tax_rules,
-			public.shipping_methods,
-			public.shipping_zones,
-			public.store_pricing_settings,
-			public.payment_events,
-			public.payments,
-			public.payment_methods,
-			public.order_status_history,
-			public.order_addresses,
-			public.order_items,
-			public.orders,
-			public.store_order_sequences,
-			public.cart_items,
-			public.carts,
-			public.inventory_reservations,
-			public.inventory_movements,
-			public.inventory_items,
-			public.product_categories,
-			public.product_variants,
-			public.products,
-			public.categories,
-			public.store_domains,
-			public.store_memberships,
-			public.stores,
-			public.tenants,
-			public.sessions,
-			public.user_credentials,
-			public.users
-		CASCADE`)
-	if err != nil {
-		t.Fatalf("truncate failed: %v", err)
-	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		for _, tid := range *tenantIDs {
+			_, _ = ownerDB.Pool().Exec(ctx, `DELETE FROM public.stores WHERE tenant_id = $1::uuid`, tid)
+			_, _ = ownerDB.Pool().Exec(ctx, `DELETE FROM public.tenants WHERE id = $1::uuid`, tid)
+		}
+		for _, uid := range *userIDs {
+			_, _ = ownerDB.Pool().Exec(ctx, `DELETE FROM public.users WHERE id = $1::uuid`, uid)
+		}
+	})
 }
 
 func TestPricingShippingTaxDiscountsCartOrderIntegration(t *testing.T) {
 	env := openIntegrationEnv(t)
-	resetPricingTestTables(t, env.ownerDB)
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var cleanupTenants, cleanupUsers []string
+	registerPricingCleanup(t, env.ownerDB, &cleanupTenants, &cleanupUsers)
 
 	ownerA := newAPIClient(t, env.srv)
-	ownerA.registerAndLogin("owner-a@pricing.test", "Owner A", "StrongPass!2026A")
-	tenantA, storeA := ownerA.onboardTenant("Pricing Tenant A", "pricing-a", "Store A", "store-a", "USD")
-	domainA := "shop-a.pricing.test"
+	uidA := ownerA.registerAndLogin("owner-a-"+suffix+"@pricing.test", "Owner A", "StrongPass!2026A")
+	cleanupUsers = append(cleanupUsers, uidA)
+	tenantA, storeA := ownerA.onboardTenant("Pricing Tenant A", "pricing-a-"+suffix, "Store A", "store-a", "USD")
+	cleanupTenants = append(cleanupTenants, tenantA)
+	domainA := "shop-a-" + suffix + ".pricing.test"
 	ownerA.verifyDomain(storeA, domainA, env.dns)
 	hdrA := map[string]string{middleware.StoreIDHeader: storeA}
 	hostA := map[string]string{"Host": domainA}
@@ -795,8 +767,10 @@ func TestPricingShippingTaxDiscountsCartOrderIntegration(t *testing.T) {
 
 	// 9. Cross-tenant isolation & RLS defense-in-depth checks.
 	ownerB := newAPIClient(t, env.srv)
-	ownerB.registerAndLogin("owner-b@pricing.test", "Owner B", "StrongPass!2026B")
-	_, storeB := ownerB.onboardTenant("Pricing Tenant B", "pricing-b", "Store B", "store-b", "USD")
+	uidB := ownerB.registerAndLogin("owner-b-"+suffix+"@pricing.test", "Owner B", "StrongPass!2026B")
+	cleanupUsers = append(cleanupUsers, uidB)
+	tenantB, storeB := ownerB.onboardTenant("Pricing Tenant B", "pricing-b-"+suffix, "Store B", "store-b", "USD")
+	cleanupTenants = append(cleanupTenants, tenantB)
 	hdrB := map[string]string{middleware.StoreIDHeader: storeB}
 
 	if r := ownerB.do(http.MethodGet, "/api/v1/shipping/zones", nil, false, hdrA); r.Code != http.StatusForbidden {
@@ -855,12 +829,16 @@ func TestPricingShippingTaxDiscountsCartOrderIntegration(t *testing.T) {
 
 func TestTaxInclusivePerCustomerAndAntiStackingIntegration(t *testing.T) {
 	env := openIntegrationEnv(t)
-	resetPricingTestTables(t, env.ownerDB)
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var cleanupTenants, cleanupUsers []string
+	registerPricingCleanup(t, env.ownerDB, &cleanupTenants, &cleanupUsers)
 
 	owner := newAPIClient(t, env.srv)
-	owner.registerAndLogin("owner-ti@pricing.test", "Owner TI", "StrongPass!2026TI")
-	_, storeID := owner.onboardTenant("TI Tenant", "ti-tenant", "TI Store", "ti-store", "EUR")
-	domain := "ti.pricing.test"
+	uid := owner.registerAndLogin("owner-ti-"+suffix+"@pricing.test", "Owner TI", "StrongPass!2026TI")
+	cleanupUsers = append(cleanupUsers, uid)
+	tenantID, storeID := owner.onboardTenant("TI Tenant", "ti-tenant-"+suffix, "TI Store", "ti-store", "EUR")
+	cleanupTenants = append(cleanupTenants, tenantID)
+	domain := "ti-" + suffix + ".pricing.test"
 	owner.verifyDomain(storeID, domain, env.dns)
 	hdr := map[string]string{middleware.StoreIDHeader: storeID}
 	host := map[string]string{"Host": domain}
