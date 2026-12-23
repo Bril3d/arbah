@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.26.10-bookworm AS build
+FROM golang:1.26.12-bookworm AS build
 WORKDIR /src
 
 RUN --mount=type=bind,source=go.mod,target=go.mod \
@@ -24,7 +24,7 @@ USER nonroot:nonroot
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/api"]
 
-FROM golang:1.26.10-bookworm AS migrate-build
+FROM golang:1.26.12-bookworm AS migrate-build
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     GOBIN=/out CGO_ENABLED=0 GOOS=linux go install -trimpath -ldflags="-s -w" github.com/pressly/goose/v3/cmd/goose@v3.30.2

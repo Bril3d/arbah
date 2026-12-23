@@ -1,6 +1,6 @@
 module github.com/Bril3d/arbah/services/api
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/alexedwards/argon2id v1.0.0
@@ -13,7 +13,7 @@ require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pressly/goose/v3 v3.30.2
-	golang.org/x/image v0.39.0
+	golang.org/x/image v0.49.0
 	golang.org/x/net v0.64.0
 	golang.org/x/time v0.16.0
 )
