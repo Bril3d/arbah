@@ -24,6 +24,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/media"
 	"github.com/Bril3d/arbah/services/api/internal/modules/orders"
 	"github.com/Bril3d/arbah/services/api/internal/modules/payments"
+	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
@@ -263,7 +264,33 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
-		cartRepo, err := cart.NewPostgresRepository(pgDB)
+		pricingRepo, err := pricing.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize pricing repository", slog.Any("error", err))
+			return err
+		}
+		pricingSvc, err := pricing.NewService(pricingRepo, storesSvc)
+		if err != nil {
+			logger.Error("failed to initialize pricing service", slog.Any("error", err))
+			return err
+		}
+		pricingHandler, err := pricing.NewHandler(
+			pricingSvc,
+			identitySvc,
+			identitySvc,
+			csrfMgr,
+			pricing.HandlerConfig{
+				SessionCookieName: cfg.Auth.SessionCookieName,
+				CartCookieName:    cfg.Cart.CookieName,
+				TrustedProxies:    cfg.TrustedProxies,
+			},
+		)
+		if err != nil {
+			logger.Error("failed to initialize pricing handler", slog.Any("error", err))
+			return err
+		}
+
+		cartRepo, err := cart.NewPostgresRepository(pgDB, cart.WithPricingEvaluator(pricingSvc))
 		if err != nil {
 			logger.Error("failed to initialize cart repository", slog.Any("error", err))
 			return err
@@ -276,6 +303,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize cart service", slog.Any("error", err))
 			return err
 		}
+		pricingHandler.SetCartShippingMethodLookup(cartSvc)
 		cartHandler, err := cart.NewHandler(cartSvc, cart.HandlerConfig{
 			CartCookieName:   cfg.Cart.CookieName,
 			CartCookieSecure: cfg.Cart.CookieSecure,
@@ -317,7 +345,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
-		ordersRepo, err := orders.NewPostgresRepository(pgDB, orders.WithPaymentHook(paymentsSvc))
+		ordersRepo, err := orders.NewPostgresRepository(pgDB, orders.WithPaymentHook(paymentsSvc), orders.WithPricingHook(pricingSvc))
 		if err != nil {
 			logger.Error("failed to initialize orders repository", slog.Any("error", err))
 			return err
@@ -354,6 +382,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			server.WithV1Routes(storesHandler),
 			server.WithV1Routes(catalogHandler),
 			server.WithV1Routes(inventoryHandler),
+			server.WithV1Routes(pricingHandler),
 			server.WithV1Routes(cartHandler),
 			server.WithV1Routes(ordersHandler),
 			server.WithV1Routes(paymentsHandler),

@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
+	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
+	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 )
 
 const (
@@ -109,23 +111,27 @@ func ComputeCheckoutRequestHash(cartTokenHash string, in sanitizedCreateOrderInp
 		}
 	}
 	payload := struct {
-		CartTokenHash string        `json:"cart_token_hash"`
-		Name          string        `json:"name"`
-		Email         string        `json:"email"`
-		Phone         string        `json:"phone"`
-		Note          string        `json:"note"`
-		PaymentMethod string        `json:"payment_method"`
-		Shipping      canonicalAddr `json:"shipping"`
-		Billing       canonicalAddr `json:"billing"`
+		CartTokenHash    string        `json:"cart_token_hash"`
+		Name             string        `json:"name"`
+		Email            string        `json:"email"`
+		Phone            string        `json:"phone"`
+		Note             string        `json:"note"`
+		PaymentMethod    string        `json:"payment_method"`
+		ShippingMethodID *string       `json:"shipping_method_id,omitempty"`
+		DiscountCode     *string       `json:"discount_code,omitempty"`
+		Shipping         canonicalAddr `json:"shipping"`
+		Billing          canonicalAddr `json:"billing"`
 	}{
-		CartTokenHash: cartTokenHash,
-		Name:          in.CustomerName,
-		Email:         in.CustomerEmail,
-		Phone:         in.CustomerPhone,
-		Note:          in.CustomerNote,
-		PaymentMethod: in.PaymentMethod,
-		Shipping:      toCanon(in.ShippingAddress),
-		Billing:       toCanon(in.BillingAddress),
+		CartTokenHash:    cartTokenHash,
+		Name:             in.CustomerName,
+		Email:            in.CustomerEmail,
+		Phone:            in.CustomerPhone,
+		Note:             in.CustomerNote,
+		PaymentMethod:    in.PaymentMethod,
+		ShippingMethodID: in.ShippingMethodID,
+		DiscountCode:     in.DiscountCode,
+		Shipping:         toCanon(in.ShippingAddress),
+		Billing:          toCanon(in.BillingAddress),
 	}
 	raw, _ := json.Marshal(payload)
 	sum := sha256.Sum256(raw)
@@ -159,13 +165,15 @@ func FormatVariantDescription(opts map[string]string) string {
 }
 
 type sanitizedCreateOrderInput struct {
-	CustomerName    string
-	CustomerEmail   string
-	CustomerPhone   string
-	CustomerNote    string
-	PaymentMethod   string
-	ShippingAddress OrderAddress
-	BillingAddress  OrderAddress
+	CustomerName     string
+	CustomerEmail    string
+	CustomerPhone    string
+	CustomerNote     string
+	PaymentMethod    string
+	ShippingMethodID *string
+	DiscountCode     *string
+	ShippingAddress  OrderAddress
+	BillingAddress   OrderAddress
 }
 
 func validateCreateOrderInput(in CreatePublicOrderInput) (sanitizedCreateOrderInput, error) {
@@ -190,6 +198,24 @@ func validateCreateOrderInput(in CreatePublicOrderInput) (sanitizedCreateOrderIn
 		return sanitizedCreateOrderInput{}, fmt.Errorf("%w: payment_method must not exceed 50 characters", ErrInvalidInput)
 	}
 
+	var shipMethodPtr *string
+	if in.ShippingMethodID != nil && strings.TrimSpace(*in.ShippingMethodID) != "" {
+		mid, ok := stores.NormalizeUUID(*in.ShippingMethodID)
+		if !ok {
+			return sanitizedCreateOrderInput{}, fmt.Errorf("%w: valid shipping_method_id is required", ErrInvalidInput)
+		}
+		shipMethodPtr = &mid
+	}
+
+	var discCodePtr *string
+	if in.DiscountCode != nil && strings.TrimSpace(*in.DiscountCode) != "" {
+		code, err := pricing.NormalizeDiscountCode(*in.DiscountCode)
+		if err != nil {
+			return sanitizedCreateOrderInput{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+		}
+		discCodePtr = &code
+	}
+
 	shipping, err := normalizeAddress("shipping", in.ShippingAddress)
 	if err != nil {
 		return sanitizedCreateOrderInput{}, err
@@ -207,13 +233,15 @@ func validateCreateOrderInput(in CreatePublicOrderInput) (sanitizedCreateOrderIn
 	}
 
 	return sanitizedCreateOrderInput{
-		CustomerName:    name,
-		CustomerEmail:   email,
-		CustomerPhone:   phone,
-		CustomerNote:    note,
-		PaymentMethod:   payMethod,
-		ShippingAddress: shipping,
-		BillingAddress:  billing,
+		CustomerName:     name,
+		CustomerEmail:    email,
+		CustomerPhone:    phone,
+		CustomerNote:     note,
+		PaymentMethod:    payMethod,
+		ShippingMethodID: shipMethodPtr,
+		DiscountCode:     discCodePtr,
+		ShippingAddress:  shipping,
+		BillingAddress:   billing,
 	}, nil
 }
 

@@ -12,10 +12,18 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/cart"
 	"github.com/Bril3d/arbah/services/api/internal/modules/catalog"
+	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+const orderSelectCols = `id::text, tenant_id::text, store_id::text, cart_id::text, order_number,
+	customer_name, customer_email, customer_phone, currency_code,
+	subtotal::text, discount_total::text, tax_total::text, shipping_total::text, grand_total::text,
+	tax_inclusive, shipping_method_id::text, shipping_method_name, discount_snapshot, tax_snapshot,
+	order_status, payment_status, fulfillment_status, refund_required,
+	customer_note, tracking_number, shipping_carrier, fulfillment_note, created_at, updated_at`
 
 // Repository defines RLS-scoped order persistence, transactional inventory reservation,
 // and lifecycle history operations.
@@ -57,6 +65,15 @@ type CheckoutPaymentHook interface {
 	HandleOrderCancelledInTx(ctx context.Context, tx pgx.Tx, tenantID, storeID, orderID, userID string) error
 }
 
+// CheckoutPricingHook integrates centralized server-side pricing evaluation, discount
+// redemption tracking, and cancellation release inside checkout & cancellation transactions.
+type CheckoutPricingHook interface {
+	HasEnabledShippingZonesInTx(ctx context.Context, tx pgx.Tx) (bool, error)
+	EvaluateInTx(ctx context.Context, tx pgx.Tx, req pricing.EvaluateRequest, lockDiscountsForOrder bool) (pricing.PriceBreakdown, error)
+	RecordOrderDiscountRedemptionsInTx(ctx context.Context, tx pgx.Tx, tenantID, storeID, orderID, customerEmail string, applied []pricing.AppliedDiscountSnapshot) error
+	ReleaseOrderDiscountRedemptionsInTx(ctx context.Context, tx pgx.Tx, orderID string) error
+}
+
 // RepoOption customizes PostgresRepository construction.
 type RepoOption func(*PostgresRepository)
 
@@ -67,10 +84,18 @@ func WithPaymentHook(hook CheckoutPaymentHook) RepoOption {
 	}
 }
 
+// WithPricingHook attaches a CheckoutPricingHook for server-side shipping/tax/discount calculations.
+func WithPricingHook(hook CheckoutPricingHook) RepoOption {
+	return func(r *PostgresRepository) {
+		r.pricingHook = hook
+	}
+}
+
 // PostgresRepository implements Repository using transaction-local PostgreSQL RLS.
 type PostgresRepository struct {
 	db          *database.DB
 	paymentHook CheckoutPaymentHook
+	pricingHook CheckoutPricingHook
 }
 
 // NewPostgresRepository constructs an orders PostgresRepository.
@@ -145,13 +170,14 @@ func (r *PostgresRepository) CreateOrderFromCart(
 
 		var cartID, cartStatus string
 		var cartExpiresAt time.Time
+		var cartDiscountCode, cartEstShipMethodID *string
 		if err := tx.QueryRow(ctx, `
-			SELECT id::text, status, expires_at
+			SELECT id::text, status, expires_at, applied_discount_code, estimated_shipping_method_id::text
 			FROM public.carts
 			WHERE token_hash = $1
 			FOR UPDATE`,
 			cartTokenHash,
-		).Scan(&cartID, &cartStatus, &cartExpiresAt); err != nil {
+		).Scan(&cartID, &cartStatus, &cartExpiresAt, &cartDiscountCode, &cartEstShipMethodID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrCartRequired
 			}
@@ -200,6 +226,7 @@ func (r *PostgresRepository) CreateOrderFromCart(
 		}
 
 		type preparedLine struct {
+			CartLineID         string
 			ProductID          string
 			VariantID          *string
 			ProductName        string
@@ -210,6 +237,11 @@ func (r *PostgresRepository) CreateOrderFromCart(
 			CurrencyCode       string
 			Quantity           int
 			LineSubtotal       string
+			WeightGrams        *int
+			CategoryIDs        []string
+			DiscountAmount     string
+			TaxRatePercent     string
+			TaxAmount          string
 			InventoryItemID    string
 			TrackInventory     bool
 			AvailBefore        int
@@ -221,12 +253,15 @@ func (r *PostgresRepository) CreateOrderFromCart(
 		for _, cl := range cartLines {
 			var pName, pStatus, pType, pCur string
 			var pSKU, pPrice *string
+			var pWeight *int
+			var pCats []string
 			if err := tx.QueryRow(ctx, `
-				SELECT name, status, product_type, sku, price::text, currency_code
+				SELECT name, status, product_type, sku, price::text, currency_code, weight_grams,
+				       ARRAY(SELECT pc.category_id::text FROM public.product_categories pc WHERE pc.product_id = public.products.id ORDER BY pc.category_id)
 				FROM public.products
 				WHERE id = $1::uuid`,
 				cl.ProductID,
-			).Scan(&pName, &pStatus, &pType, &pSKU, &pPrice, &pCur); err != nil {
+			).Scan(&pName, &pStatus, &pType, &pSKU, &pPrice, &pCur, &pWeight, &pCats); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return fmt.Errorf("%w: one or more cart items are no longer available", ErrConflict)
 				}
@@ -238,6 +273,7 @@ func (r *PostgresRepository) CreateOrderFromCart(
 
 			var sku, rawPrice, itemCur, varDesc string
 			var varOptsJSON []byte
+			lineWeight := pWeight
 
 			switch catalog.ProductType(pType) {
 			case catalog.ProductTypeSimple:
@@ -252,13 +288,14 @@ func (r *PostgresRepository) CreateOrderFromCart(
 					return fmt.Errorf("%w: variant selection required for %q", ErrConflict, pName)
 				}
 				var vSKU, vPrice, vCur, vStatus string
+				var vWeight *int
 				var rawOpts []byte
 				if err := tx.QueryRow(ctx, `
-					SELECT sku, price::text, currency_code, status, options
+					SELECT sku, price::text, currency_code, weight_grams, status, options
 					FROM public.product_variants
 					WHERE id = $1::uuid AND product_id = $2::uuid`,
 					*cl.VariantID, cl.ProductID,
-				).Scan(&vSKU, &vPrice, &vCur, &vStatus, &rawOpts); err != nil {
+				).Scan(&vSKU, &vPrice, &vCur, &vWeight, &vStatus, &rawOpts); err != nil {
 					if errors.Is(err, pgx.ErrNoRows) {
 						return fmt.Errorf("%w: selected variant for %q is no longer available", ErrConflict, pName)
 					}
@@ -274,6 +311,9 @@ func (r *PostgresRepository) CreateOrderFromCart(
 				sku = vSKU
 				rawPrice = vPrice
 				itemCur = strings.TrimSpace(vCur)
+				if vWeight != nil {
+					lineWeight = vWeight
+				}
 				varOptsJSON = rawOpts
 				varDesc = FormatVariantDescription(optsMap)
 			default:
@@ -324,6 +364,7 @@ func (r *PostgresRepository) CreateOrderFromCart(
 			}
 
 			prepared = append(prepared, preparedLine{
+				CartLineID:         cl.ID,
 				ProductID:          cl.ProductID,
 				VariantID:          cl.VariantID,
 				ProductName:        pName,
@@ -334,6 +375,11 @@ func (r *PostgresRepository) CreateOrderFromCart(
 				CurrencyCode:       storeCurrency,
 				Quantity:           cl.Quantity,
 				LineSubtotal:       lineSubtotalStr,
+				WeightGrams:        lineWeight,
+				CategoryIDs:        pCats,
+				DiscountAmount:     "0.00",
+				TaxRatePercent:     "0.0000",
+				TaxAmount:          "0.00",
 				InventoryItemID:    invID,
 				TrackInventory:     trackInv,
 				AvailBefore:        availQty,
@@ -341,6 +387,96 @@ func (r *PostgresRepository) CreateOrderFromCart(
 		}
 
 		subtotalStr, err := cart.FormatMinorUnits(subtotalMinor)
+		if err != nil {
+			return err
+		}
+
+		discountTotalStr := "0.00"
+		taxTotalStr := "0.00"
+		shippingTotalStr := "0.00"
+		grandTotalStr := subtotalStr
+		taxInclusive := false
+		var shipMethodID *string
+		var shipMethodName string
+		var appliedDiscounts []pricing.AppliedDiscountSnapshot
+		var appliedTaxes []pricing.AppliedTaxSnapshot
+
+		if r.pricingHook != nil {
+			effectiveDiscountCode := input.DiscountCode
+			if effectiveDiscountCode == nil && cartDiscountCode != nil {
+				effectiveDiscountCode = cartDiscountCode
+			}
+			effectiveShipMethodID := input.ShippingMethodID
+			if effectiveShipMethodID == nil && cartEstShipMethodID != nil {
+				effectiveShipMethodID = cartEstShipMethodID
+			}
+
+			hasZones, err := r.pricingHook.HasEnabledShippingZonesInTx(ctx, tx)
+			if err != nil {
+				return err
+			}
+
+			pLines := make([]pricing.LineItemInput, 0, len(prepared))
+			for _, pl := range prepared {
+				pLines = append(pLines, pricing.LineItemInput{
+					ItemID:      pl.CartLineID,
+					ProductID:   pl.ProductID,
+					VariantID:   pl.VariantID,
+					CategoryIDs: pl.CategoryIDs,
+					UnitPrice:   pl.UnitPrice,
+					Quantity:    pl.Quantity,
+					WeightGrams: pl.WeightGrams,
+				})
+			}
+
+			pb, err := r.pricingHook.EvaluateInTx(ctx, tx, pricing.EvaluateRequest{
+				StoreID:      tc.StoreID,
+				CurrencyCode: storeCurrency,
+				Lines:        pLines,
+				Destination: &pricing.Destination{
+					CountryCode: input.ShippingAddress.CountryCode,
+					RegionCode:  input.ShippingAddress.StateRegion,
+					PostalCode:  input.ShippingAddress.PostalCode,
+				},
+				ShippingMethodID: effectiveShipMethodID,
+				DiscountCode:     effectiveDiscountCode,
+				CustomerEmail:    input.CustomerEmail,
+				RequireShipping:  effectiveShipMethodID != nil || hasZones,
+				Now:              now,
+			}, true)
+			if err != nil {
+				return mapOrderPricingErr(err)
+			}
+
+			subtotalStr = pb.ProductSubtotal
+			discountTotalStr = pb.DiscountTotal
+			taxTotalStr = pb.TaxTotal
+			shippingTotalStr = pb.ShippingTotal
+			grandTotalStr = pb.GrandTotal
+			taxInclusive = pb.TaxInclusive
+			shipMethodID = pb.ShippingMethodID
+			shipMethodName = pb.ShippingMethodName
+			appliedDiscounts = pb.AppliedDiscounts
+			appliedTaxes = pb.AppliedTaxes
+
+			lineMap := make(map[string]pricing.LineBreakdown, len(pb.Lines))
+			for _, lb := range pb.Lines {
+				lineMap[lb.ItemID] = lb
+			}
+			for i := range prepared {
+				if lb, ok := lineMap[prepared[i].CartLineID]; ok {
+					prepared[i].DiscountAmount = lb.DiscountAmount
+					prepared[i].TaxRatePercent = lb.TaxRatePercent
+					prepared[i].TaxAmount = lb.TaxAmount
+				}
+			}
+		}
+
+		discSnapJSON, err := json.Marshal(nonNilDiscounts(appliedDiscounts))
+		if err != nil {
+			return err
+		}
+		taxSnapJSON, err := json.Marshal(nonNilTaxes(appliedTaxes))
 		if err != nil {
 			return err
 		}
@@ -369,27 +505,35 @@ func (r *PostgresRepository) CreateOrderFromCart(
 				tenant_id, store_id, cart_id, idempotency_key_hash, idempotency_request_hash,
 				order_number, customer_name, customer_email, customer_phone, currency_code,
 				subtotal, discount_total, tax_total, shipping_total, grand_total,
+				tax_inclusive, shipping_method_id, shipping_method_name, discount_snapshot, tax_snapshot,
 				order_status, payment_status, fulfillment_status, refund_required,
 				customer_note, guest_access_token_hash, created_at, updated_at
 			)
 			VALUES (
 				$1::uuid, $2::uuid, $3::uuid, $4, $5,
 				$6, $7, $8, $9, $10,
-				$11::numeric(12,2), 0.00, 0.00, 0.00, $11::numeric(12,2),
+				$11::numeric(12,2), $12::numeric(12,2), $13::numeric(12,2), $14::numeric(12,2), $15::numeric(12,2),
+				$16, $17::uuid, $18, $19::jsonb, $20::jsonb,
 				'pending', 'unpaid', 'unfulfilled', FALSE,
-				$12, $13, $14, $14
+				$21, $22, $23, $23
 			)
-			RETURNING id::text, tenant_id::text, store_id::text, cart_id::text, order_number,
-			          customer_name, customer_email, customer_phone, currency_code,
-			          subtotal::text, discount_total::text, tax_total::text, shipping_total::text, grand_total::text,
-			          order_status, payment_status, fulfillment_status, refund_required,
-			          customer_note, tracking_number, shipping_carrier, fulfillment_note, created_at, updated_at`,
+			RETURNING `+orderSelectCols,
 			tc.TenantID, tc.StoreID, cartID, keyHashPtr, reqHashPtr,
 			orderNumber, input.CustomerName, input.CustomerEmail, input.CustomerPhone, storeCurrency,
-			subtotalStr, input.CustomerNote, guestAccessTokenHash, now,
+			subtotalStr, discountTotalStr, taxTotalStr, shippingTotalStr, grandTotalStr,
+			taxInclusive, shipMethodID, shipMethodName, discSnapJSON, taxSnapJSON,
+			input.CustomerNote, guestAccessTokenHash, now,
 		))
 		if err != nil {
 			return mapOrderPGError(err)
+		}
+
+		if r.pricingHook != nil && len(appliedDiscounts) > 0 {
+			if err := r.pricingHook.RecordOrderDiscountRedemptionsInTx(
+				ctx, tx, tc.TenantID, tc.StoreID, orderRec.ID, input.CustomerEmail, appliedDiscounts,
+			); err != nil {
+				return mapOrderPricingErr(err)
+			}
 		}
 
 		if input.PaymentMethod != "" {
@@ -441,23 +585,28 @@ func (r *PostgresRepository) CreateOrderFromCart(
 				INSERT INTO public.order_items (
 					tenant_id, store_id, order_id, product_id, variant_id,
 					product_name, sku, variant_description, variant_options, image_url,
-					unit_price, currency_code, quantity, line_subtotal, created_at
+					unit_price, currency_code, quantity, line_subtotal,
+					discount_amount, tax_rate_percent, tax_amount, created_at
 				)
 				VALUES (
 					$1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
 					$6, $7, $8, $9::jsonb, NULL,
-					$10::numeric(12,2), $11, $12, $13::numeric(12,2), $14
+					$10::numeric(12,2), $11, $12, $13::numeric(12,2),
+					$14::numeric(12,2), $15::numeric(7,4), $16::numeric(12,2), $17
 				)
 				RETURNING id::text, product_id::text, variant_id::text, product_name, sku,
 				          variant_description, variant_options, image_url,
-				          unit_price::text, currency_code, quantity, line_subtotal::text, created_at`,
+				          unit_price::text, currency_code, quantity, line_subtotal::text,
+				          discount_amount::text, tax_rate_percent::text, tax_amount::text, created_at`,
 				tc.TenantID, tc.StoreID, orderRec.ID, pl.ProductID, pl.VariantID,
 				pl.ProductName, pl.SKU, pl.VariantDescription, optsArg,
-				pl.UnitPrice, pl.CurrencyCode, pl.Quantity, pl.LineSubtotal, now,
+				pl.UnitPrice, pl.CurrencyCode, pl.Quantity, pl.LineSubtotal,
+				pl.DiscountAmount, pl.TaxRatePercent, pl.TaxAmount, now,
 			).Scan(
 				&oi.ID, &oi.ProductID, &oi.VariantID, &oi.ProductName, &oi.SKU,
 				&oi.VariantDescription, &rawOpts, &oi.ImageURL,
-				&oi.UnitPrice, &oi.CurrencyCode, &oi.Quantity, &oi.LineSubtotal, &oi.CreatedAt,
+				&oi.UnitPrice, &oi.CurrencyCode, &oi.Quantity, &oi.LineSubtotal,
+				&oi.DiscountAmount, &oi.TaxRatePercent, &oi.TaxAmount, &oi.CreatedAt,
 			); err != nil {
 				return err
 			}
@@ -554,11 +703,7 @@ func (r *PostgresRepository) GetPublicOrderByNumberAndToken(
 	var out Order
 	err := r.db.WithTenantTx(ctx, tc, func(ctx context.Context, tx pgx.Tx) error {
 		rec, err := scanOrderHeader(tx.QueryRow(ctx, `
-			SELECT id::text, tenant_id::text, store_id::text, cart_id::text, order_number,
-			       customer_name, customer_email, customer_phone, currency_code,
-			       subtotal::text, discount_total::text, tax_total::text, shipping_total::text, grand_total::text,
-			       order_status, payment_status, fulfillment_status, refund_required,
-			       customer_note, tracking_number, shipping_carrier, fulfillment_note, created_at, updated_at
+			SELECT `+orderSelectCols+`
 			FROM public.orders
 			WHERE store_id = $1::uuid
 			  AND order_number = $2
@@ -617,11 +762,7 @@ func (r *PostgresRepository) ListOrders(ctx context.Context, sc middleware.Store
 
 		offset := (filter.Page - 1) * filter.Limit
 		rows, err := tx.Query(ctx, `
-			SELECT id::text, tenant_id::text, store_id::text, cart_id::text, order_number,
-			       customer_name, customer_email, customer_phone, currency_code,
-			       subtotal::text, discount_total::text, tax_total::text, shipping_total::text, grand_total::text,
-			       order_status, payment_status, fulfillment_status, refund_required,
-			       customer_note, tracking_number, shipping_carrier, fulfillment_note, created_at, updated_at
+			SELECT `+orderSelectCols+`
 			FROM public.orders
 			WHERE ($1::text IS NULL OR order_status = $1)
 			  AND ($2::text IS NULL OR payment_status = $2)
@@ -769,11 +910,7 @@ func (r *PostgresRepository) UpdateOrderStatus(
 			    fulfillment_note = $6,
 			    updated_at = NOW()
 			WHERE id = $1::uuid
-			RETURNING id::text, tenant_id::text, store_id::text, cart_id::text, order_number,
-			          customer_name, customer_email, customer_phone, currency_code,
-			          subtotal::text, discount_total::text, tax_total::text, shipping_total::text, grand_total::text,
-			          order_status, payment_status, fulfillment_status, refund_required,
-			          customer_note, tracking_number, shipping_carrier, fulfillment_note, created_at, updated_at`,
+			RETURNING `+orderSelectCols,
 			current.ID, string(targetStatus), string(targetFulfillment), nextTracking, nextCarrier, nextNote,
 		))
 		if err != nil {
@@ -836,6 +973,11 @@ func (r *PostgresRepository) CancelOrder(ctx context.Context, sc middleware.Stor
 				return err
 			}
 		}
+		if r.pricingHook != nil {
+			if err := r.pricingHook.ReleaseOrderDiscountRedemptionsInTx(ctx, tx, current.ID); err != nil {
+				return err
+			}
+		}
 
 		refundReq := current.RefundRequired ||
 			current.PaymentStatus == PaymentStatusPaid ||
@@ -848,11 +990,7 @@ func (r *PostgresRepository) CancelOrder(ctx context.Context, sc middleware.Stor
 			    refund_required = $2,
 			    updated_at = NOW()
 			WHERE id = $1::uuid
-			RETURNING id::text, tenant_id::text, store_id::text, cart_id::text, order_number,
-			          customer_name, customer_email, customer_phone, currency_code,
-			          subtotal::text, discount_total::text, tax_total::text, shipping_total::text, grand_total::text,
-			          order_status, payment_status, fulfillment_status, refund_required,
-			          customer_note, tracking_number, shipping_carrier, fulfillment_note, created_at, updated_at`,
+			RETURNING `+orderSelectCols,
 			current.ID, refundReq,
 		))
 		if err != nil {
@@ -980,11 +1118,7 @@ func releaseReservationsForOrderLocked(
 
 func lockOrderHeader(ctx context.Context, tx pgx.Tx, orderID string) (Order, error) {
 	rec, err := scanOrderHeader(tx.QueryRow(ctx, `
-		SELECT id::text, tenant_id::text, store_id::text, cart_id::text, order_number,
-		       customer_name, customer_email, customer_phone, currency_code,
-		       subtotal::text, discount_total::text, tax_total::text, shipping_total::text, grand_total::text,
-		       order_status, payment_status, fulfillment_status, refund_required,
-		       customer_note, tracking_number, shipping_carrier, fulfillment_note, created_at, updated_at
+		SELECT `+orderSelectCols+`
 		FROM public.orders
 		WHERE id = $1::uuid
 		FOR UPDATE`,
@@ -1001,11 +1135,7 @@ func lockOrderHeader(ctx context.Context, tx pgx.Tx, orderID string) (Order, err
 
 func loadOrderFullLocked(ctx context.Context, tx pgx.Tx, orderID string) (Order, error) {
 	rec, err := scanOrderHeader(tx.QueryRow(ctx, `
-		SELECT id::text, tenant_id::text, store_id::text, cart_id::text, order_number,
-		       customer_name, customer_email, customer_phone, currency_code,
-		       subtotal::text, discount_total::text, tax_total::text, shipping_total::text, grand_total::text,
-		       order_status, payment_status, fulfillment_status, refund_required,
-		       customer_note, tracking_number, shipping_carrier, fulfillment_note, created_at, updated_at
+		SELECT `+orderSelectCols+`
 		FROM public.orders
 		WHERE id = $1::uuid`,
 		orderID,
@@ -1042,7 +1172,8 @@ func fetchOrderItems(ctx context.Context, tx pgx.Tx, orderID string) ([]OrderIte
 	rows, err := tx.Query(ctx, `
 		SELECT id::text, product_id::text, variant_id::text, product_name, sku,
 		       variant_description, variant_options, image_url,
-		       unit_price::text, currency_code, quantity, line_subtotal::text, created_at
+		       unit_price::text, currency_code, quantity, line_subtotal::text,
+		       discount_amount::text, tax_rate_percent::text, tax_amount::text, created_at
 		FROM public.order_items
 		WHERE order_id = $1::uuid
 		ORDER BY created_at ASC, sku ASC, id ASC`,
@@ -1060,7 +1191,8 @@ func fetchOrderItems(ctx context.Context, tx pgx.Tx, orderID string) ([]OrderIte
 		if err := rows.Scan(
 			&oi.ID, &oi.ProductID, &oi.VariantID, &oi.ProductName, &oi.SKU,
 			&oi.VariantDescription, &rawOpts, &oi.ImageURL,
-			&oi.UnitPrice, &oi.CurrencyCode, &oi.Quantity, &oi.LineSubtotal, &oi.CreatedAt,
+			&oi.UnitPrice, &oi.CurrencyCode, &oi.Quantity, &oi.LineSubtotal,
+			&oi.DiscountAmount, &oi.TaxRatePercent, &oi.TaxAmount, &oi.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1169,10 +1301,12 @@ func fetchOrderHistory(ctx context.Context, tx pgx.Tx, orderID string) ([]OrderS
 func scanOrderHeader(row pgx.Row) (Order, error) {
 	var o Order
 	var ordStatus, payStatus, fulStatus string
+	var discSnapRaw, taxSnapRaw []byte
 	err := row.Scan(
 		&o.ID, &o.TenantID, &o.StoreID, &o.CartID, &o.OrderNumber,
 		&o.CustomerName, &o.CustomerEmail, &o.CustomerPhone, &o.CurrencyCode,
 		&o.Subtotal, &o.DiscountTotal, &o.TaxTotal, &o.ShippingTotal, &o.GrandTotal,
+		&o.TaxInclusive, &o.ShippingMethodID, &o.ShippingMethodName, &discSnapRaw, &taxSnapRaw,
 		&ordStatus, &payStatus, &fulStatus, &o.RefundRequired,
 		&o.CustomerNote, &o.TrackingNumber, &o.ShippingCarrier, &o.FulfillmentNote,
 		&o.CreatedAt, &o.UpdatedAt,
@@ -1180,11 +1314,52 @@ func scanOrderHeader(row pgx.Row) (Order, error) {
 	if err != nil {
 		return Order{}, err
 	}
+	if len(discSnapRaw) > 0 {
+		if err := json.Unmarshal(discSnapRaw, &o.AppliedDiscounts); err != nil {
+			return Order{}, err
+		}
+	}
+	if len(taxSnapRaw) > 0 {
+		if err := json.Unmarshal(taxSnapRaw, &o.AppliedTaxes); err != nil {
+			return Order{}, err
+		}
+	}
 	o.OrderStatus = OrderStatus(ordStatus)
 	o.PaymentStatus = PaymentStatus(payStatus)
 	o.FulfillmentStatus = FulfillmentStatus(fulStatus)
 	o.CurrencyCode = strings.TrimSpace(o.CurrencyCode)
 	return o, nil
+}
+
+func nonNilDiscounts(in []pricing.AppliedDiscountSnapshot) []pricing.AppliedDiscountSnapshot {
+	if in == nil {
+		return []pricing.AppliedDiscountSnapshot{}
+	}
+	return in
+}
+
+func nonNilTaxes(in []pricing.AppliedTaxSnapshot) []pricing.AppliedTaxSnapshot {
+	if in == nil {
+		return []pricing.AppliedTaxSnapshot{}
+	}
+	return in
+}
+
+func mapOrderPricingErr(err error) error {
+	switch {
+	case errors.Is(err, pricing.ErrShippingUnavailable):
+		return fmt.Errorf("%w: %v", ErrShippingUnavailable, err)
+	case errors.Is(err, pricing.ErrMissingProductWeight):
+		return fmt.Errorf("%w: %v", ErrMissingProductWeight, err)
+	case errors.Is(err, pricing.ErrDiscountInvalid):
+		return fmt.Errorf("%w: %v", ErrDiscountInvalid, err)
+	case errors.Is(err, pricing.ErrDiscountUsageExceeded):
+		return fmt.Errorf("%w: %v", ErrDiscountUsageExceeded, err)
+	case errors.Is(err, pricing.ErrInvalidInput):
+		return fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	default:
+		return err
+	}
 }
 
 func toTenantContext(sc middleware.StoreContext) database.TenantContext {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 )
 
@@ -30,6 +31,14 @@ var (
 	ErrInvalidTransition = errors.New("invalid status transition")
 	// ErrIdempotencyConflict indicates an Idempotency-Key was reused with a different payload.
 	ErrIdempotencyConflict = errors.New("idempotency key conflict")
+	// ErrShippingUnavailable indicates the shipping destination or method cannot fulfill the order.
+	ErrShippingUnavailable = errors.New("shipping method unavailable for destination or order")
+	// ErrMissingProductWeight indicates weight-based shipping rejected items missing product weight.
+	ErrMissingProductWeight = errors.New("product weight is required for selected shipping method")
+	// ErrDiscountInvalid indicates a supplied discount code is unknown, inactive, expired, or ineligible.
+	ErrDiscountInvalid = errors.New("discount is not applicable")
+	// ErrDiscountUsageExceeded indicates a discount's usage limit has been reached.
+	ErrDiscountUsageExceeded = errors.New("discount usage limit exceeded")
 )
 
 // OrderStatus tracks the operational lifecycle state of an order.
@@ -107,6 +116,9 @@ type OrderItem struct {
 	CurrencyCode       string            `json:"currency_code"`
 	Quantity           int               `json:"quantity"`
 	LineSubtotal       string            `json:"line_subtotal"`
+	DiscountAmount     string            `json:"discount_amount"`
+	TaxRatePercent     string            `json:"tax_rate_percent"`
+	TaxAmount          string            `json:"tax_amount"`
 	CreatedAt          time.Time         `json:"created_at"`
 }
 
@@ -126,33 +138,38 @@ type OrderStatusEvent struct {
 
 // Order represents a full store-scoped administrative order view.
 type Order struct {
-	ID                string             `json:"id"`
-	TenantID          string             `json:"tenant_id"`
-	StoreID           string             `json:"store_id"`
-	CartID            string             `json:"cart_id"`
-	OrderNumber       string             `json:"order_number"`
-	CustomerName      string             `json:"customer_name"`
-	CustomerEmail     string             `json:"customer_email"`
-	CustomerPhone     string             `json:"customer_phone,omitempty"`
-	CurrencyCode      string             `json:"currency_code"`
-	Subtotal          string             `json:"subtotal"`
-	DiscountTotal     string             `json:"discount_total"`
-	TaxTotal          string             `json:"tax_total"`
-	ShippingTotal     string             `json:"shipping_total"`
-	GrandTotal        string             `json:"grand_total"`
-	OrderStatus       OrderStatus        `json:"order_status"`
-	PaymentStatus     PaymentStatus      `json:"payment_status"`
-	FulfillmentStatus FulfillmentStatus  `json:"fulfillment_status"`
-	RefundRequired    bool               `json:"refund_required"`
-	CustomerNote      string             `json:"customer_note,omitempty"`
-	TrackingNumber    *string            `json:"tracking_number,omitempty"`
-	ShippingCarrier   *string            `json:"shipping_carrier,omitempty"`
-	FulfillmentNote   string             `json:"fulfillment_note,omitempty"`
-	Items             []OrderItem        `json:"items,omitempty"`
-	Addresses         []OrderAddress     `json:"addresses,omitempty"`
-	History           []OrderStatusEvent `json:"history,omitempty"`
-	CreatedAt         time.Time          `json:"created_at"`
-	UpdatedAt         time.Time          `json:"updated_at"`
+	ID                 string                            `json:"id"`
+	TenantID           string                            `json:"tenant_id"`
+	StoreID            string                            `json:"store_id"`
+	CartID             string                            `json:"cart_id"`
+	OrderNumber        string                            `json:"order_number"`
+	CustomerName       string                            `json:"customer_name"`
+	CustomerEmail      string                            `json:"customer_email"`
+	CustomerPhone      string                            `json:"customer_phone,omitempty"`
+	CurrencyCode       string                            `json:"currency_code"`
+	Subtotal           string                            `json:"subtotal"`
+	DiscountTotal      string                            `json:"discount_total"`
+	TaxTotal           string                            `json:"tax_total"`
+	ShippingTotal      string                            `json:"shipping_total"`
+	GrandTotal         string                            `json:"grand_total"`
+	TaxInclusive       bool                              `json:"tax_inclusive"`
+	ShippingMethodID   *string                           `json:"shipping_method_id,omitempty"`
+	ShippingMethodName string                            `json:"shipping_method_name,omitempty"`
+	AppliedDiscounts   []pricing.AppliedDiscountSnapshot `json:"applied_discounts,omitempty"`
+	AppliedTaxes       []pricing.AppliedTaxSnapshot      `json:"applied_taxes,omitempty"`
+	OrderStatus        OrderStatus                       `json:"order_status"`
+	PaymentStatus      PaymentStatus                     `json:"payment_status"`
+	FulfillmentStatus  FulfillmentStatus                 `json:"fulfillment_status"`
+	RefundRequired     bool                              `json:"refund_required"`
+	CustomerNote       string                            `json:"customer_note,omitempty"`
+	TrackingNumber     *string                           `json:"tracking_number,omitempty"`
+	ShippingCarrier    *string                           `json:"shipping_carrier,omitempty"`
+	FulfillmentNote    string                            `json:"fulfillment_note,omitempty"`
+	Items              []OrderItem                       `json:"items,omitempty"`
+	Addresses          []OrderAddress                    `json:"addresses,omitempty"`
+	History            []OrderStatusEvent                `json:"history,omitempty"`
+	CreatedAt          time.Time                         `json:"created_at"`
+	UpdatedAt          time.Time                         `json:"updated_at"`
 }
 
 // PublicStatusEvent represents a sanitized timeline entry for guest order visibility.
@@ -167,27 +184,32 @@ type PublicStatusEvent struct {
 // PublicOrder exposes safe customer-facing order confirmation and lookup fields
 // without tenant_id, cart_id, staff user IDs, or token hashes.
 type PublicOrder struct {
-	StoreID           string              `json:"store_id"`
-	OrderNumber       string              `json:"order_number"`
-	CustomerName      string              `json:"customer_name"`
-	CurrencyCode      string              `json:"currency_code"`
-	Subtotal          string              `json:"subtotal"`
-	DiscountTotal     string              `json:"discount_total"`
-	TaxTotal          string              `json:"tax_total"`
-	ShippingTotal     string              `json:"shipping_total"`
-	GrandTotal        string              `json:"grand_total"`
-	OrderStatus       OrderStatus         `json:"order_status"`
-	PaymentStatus     PaymentStatus       `json:"payment_status"`
-	FulfillmentStatus FulfillmentStatus   `json:"fulfillment_status"`
-	RefundRequired    bool                `json:"refund_required"`
-	CustomerNote      string              `json:"customer_note,omitempty"`
-	TrackingNumber    *string             `json:"tracking_number,omitempty"`
-	ShippingCarrier   *string             `json:"shipping_carrier,omitempty"`
-	Items             []OrderItem         `json:"items"`
-	Addresses         []OrderAddress      `json:"addresses"`
-	Timeline          []PublicStatusEvent `json:"timeline,omitempty"`
-	CreatedAt         time.Time           `json:"created_at"`
-	UpdatedAt         time.Time           `json:"updated_at"`
+	StoreID            string                            `json:"store_id"`
+	OrderNumber        string                            `json:"order_number"`
+	CustomerName       string                            `json:"customer_name"`
+	CurrencyCode       string                            `json:"currency_code"`
+	Subtotal           string                            `json:"subtotal"`
+	DiscountTotal      string                            `json:"discount_total"`
+	TaxTotal           string                            `json:"tax_total"`
+	ShippingTotal      string                            `json:"shipping_total"`
+	GrandTotal         string                            `json:"grand_total"`
+	TaxInclusive       bool                              `json:"tax_inclusive"`
+	ShippingMethodID   *string                           `json:"shipping_method_id,omitempty"`
+	ShippingMethodName string                            `json:"shipping_method_name,omitempty"`
+	AppliedDiscounts   []pricing.AppliedDiscountSnapshot `json:"applied_discounts,omitempty"`
+	AppliedTaxes       []pricing.AppliedTaxSnapshot      `json:"applied_taxes,omitempty"`
+	OrderStatus        OrderStatus                       `json:"order_status"`
+	PaymentStatus      PaymentStatus                     `json:"payment_status"`
+	FulfillmentStatus  FulfillmentStatus                 `json:"fulfillment_status"`
+	RefundRequired     bool                              `json:"refund_required"`
+	CustomerNote       string                            `json:"customer_note,omitempty"`
+	TrackingNumber     *string                           `json:"tracking_number,omitempty"`
+	ShippingCarrier    *string                           `json:"shipping_carrier,omitempty"`
+	Items              []OrderItem                       `json:"items"`
+	Addresses          []OrderAddress                    `json:"addresses"`
+	Timeline           []PublicStatusEvent               `json:"timeline,omitempty"`
+	CreatedAt          time.Time                         `json:"created_at"`
+	UpdatedAt          time.Time                         `json:"updated_at"`
 }
 
 // PublicOrderStatusView exposes lightweight customer order status tracking information.
@@ -223,6 +245,8 @@ type CreatePublicOrderInput struct {
 	CustomerPhone         string
 	CustomerNote          string
 	PaymentMethod         string
+	ShippingMethodID      *string
+	DiscountCode          *string
 	ShippingAddress       AddressInput
 	BillingSameAsShipping bool
 	BillingAddress        *AddressInput

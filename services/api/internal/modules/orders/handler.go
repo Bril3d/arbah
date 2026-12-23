@@ -21,6 +21,8 @@ type createPublicOrderRequest struct {
 	CustomerPhone         string        `json:"customer_phone"`
 	CustomerNote          string        `json:"customer_note"`
 	PaymentMethod         string        `json:"payment_method"`
+	ShippingMethodID      *string       `json:"shipping_method_id"`
+	DiscountCode          *string       `json:"discount_code"`
 	ShippingAddress       AddressInput  `json:"shipping_address"`
 	BillingSameAsShipping bool          `json:"billing_same_as_shipping"`
 	BillingAddress        *AddressInput `json:"billing_address"`
@@ -165,6 +167,8 @@ func (h *Handler) handleCreatePublicOrder(c *gin.Context) {
 		CustomerPhone:         req.CustomerPhone,
 		CustomerNote:          req.CustomerNote,
 		PaymentMethod:         req.PaymentMethod,
+		ShippingMethodID:      req.ShippingMethodID,
+		DiscountCode:          req.DiscountCode,
 		ShippingAddress:       req.ShippingAddress,
 		BillingSameAsShipping: req.BillingSameAsShipping,
 		BillingAddress:        req.BillingAddress,
@@ -439,6 +443,14 @@ func handleError(c *gin.Context, err error) {
 		middleware.WriteError(c, http.StatusNotFound, "not_found", "requested resource not found")
 	case errors.Is(err, ErrInsufficientStock):
 		middleware.WriteError(c, http.StatusConflict, "insufficient_stock", err.Error())
+	case errors.Is(err, ErrShippingUnavailable):
+		middleware.WriteError(c, http.StatusUnprocessableEntity, "shipping_unavailable", err.Error())
+	case errors.Is(err, ErrMissingProductWeight):
+		middleware.WriteError(c, http.StatusUnprocessableEntity, "missing_product_weight", err.Error())
+	case errors.Is(err, ErrDiscountInvalid):
+		middleware.WriteError(c, http.StatusUnprocessableEntity, "discount_invalid", err.Error())
+	case errors.Is(err, ErrDiscountUsageExceeded):
+		middleware.WriteError(c, http.StatusConflict, "discount_usage_exceeded", err.Error())
 	case errors.Is(err, ErrInvalidTransition):
 		middleware.WriteError(c, http.StatusConflict, "invalid_transition", err.Error())
 	case errors.Is(err, ErrIdempotencyConflict):
