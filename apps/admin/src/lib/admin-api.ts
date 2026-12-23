@@ -1,0 +1,436 @@
+import { apiRequest } from './api-client';
+import type {
+  Category,
+  Discount,
+  DomainChallenge,
+  InventoryItem,
+  InventoryMovement,
+  MediaAsset,
+  MembershipSummary,
+  Order,
+  OrderStatusEvent,
+  PageMeta,
+  Payment,
+  PaymentMethodConfig,
+  PresignedUpload,
+  Product,
+  ProductVariant,
+  ShippingMethod,
+  ShippingZone,
+  Store,
+  StoreDomain,
+  StoreMember,
+  StorePricingSettings,
+  TaxRule,
+  Tenant,
+  User,
+} from './types';
+
+export const adminApi = {
+  // Auth
+  me: () => apiRequest<{ user: User }>('/auth/me', { skipAuthRedirect: true }),
+  login: (payload: { email: string; password: string }) =>
+    apiRequest<{ user: User; csrf_token: string }>('/auth/login', {
+      method: 'POST',
+      body: payload,
+      skipAuthRedirect: true,
+    }),
+  register: (payload: { email: string; name: string; password: string }) =>
+    apiRequest<{ user: User }>('/auth/register', {
+      method: 'POST',
+      body: payload,
+      skipAuthRedirect: true,
+    }),
+  logout: () => apiRequest<{ status: string }>('/auth/logout', { method: 'POST', skipAuthRedirect: true }),
+
+  // Tenants & Stores
+  onboardTenant: (payload: {
+    tenant_name: string;
+    tenant_slug: string;
+    store_name: string;
+    store_slug: string;
+    currency_code: string;
+    time_zone: string;
+  }) =>
+    apiRequest<{ tenant: Tenant; store: Store; membership: MembershipSummary }>('/tenants', {
+      method: 'POST',
+      body: payload,
+    }),
+  listTenantStores: (tenantId: string) =>
+    apiRequest<{ stores: Store[] }>(`/tenants/${encodeURIComponent(tenantId)}/stores`),
+  createStoreInTenant: (
+    tenantId: string,
+    payload: { name: string; slug: string; currency_code: string; time_zone: string },
+  ) =>
+    apiRequest<{ store: Store }>(`/tenants/${encodeURIComponent(tenantId)}/stores`, {
+      method: 'POST',
+      body: payload,
+    }),
+  getStore: (storeId: string) =>
+    apiRequest<{ store: Store }>(`/stores/${encodeURIComponent(storeId)}`, { storeId }),
+  updateStore: (
+    storeId: string,
+    payload: { name?: string; slug?: string; currency_code?: string; time_zone?: string },
+  ) =>
+    apiRequest<{ store: Store }>(`/stores/${encodeURIComponent(storeId)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+
+  // Memberships
+  listMembers: (storeId: string) =>
+    apiRequest<{ members: StoreMember[] }>(`/stores/${encodeURIComponent(storeId)}/members`, { storeId }),
+  addMember: (storeId: string, payload: { email: string; role: string }) =>
+    apiRequest<{ member: StoreMember }>(`/stores/${encodeURIComponent(storeId)}/members`, {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  updateMemberRole: (storeId: string, userId: string, payload: { role: string }) =>
+    apiRequest<{ member: StoreMember }>(
+      `/stores/${encodeURIComponent(storeId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'PATCH', storeId, body: payload },
+    ),
+  removeMember: (storeId: string, userId: string) =>
+    apiRequest<{ status: string }>(
+      `/stores/${encodeURIComponent(storeId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'DELETE', storeId },
+    ),
+
+  // Domains
+  listDomains: (storeId: string) =>
+    apiRequest<{ domains: StoreDomain[] }>(`/stores/${encodeURIComponent(storeId)}/domains`, { storeId }),
+  registerDomain: (storeId: string, domain: string) =>
+    apiRequest<{ domain: StoreDomain; challenge: DomainChallenge }>(
+      `/stores/${encodeURIComponent(storeId)}/domains`,
+      { method: 'POST', storeId, body: { domain } },
+    ),
+  updateDomain: (
+    storeId: string,
+    domainId: string,
+    payload: { is_primary?: boolean; regenerate_verification?: boolean },
+  ) =>
+    apiRequest<{ domain: StoreDomain; challenge?: DomainChallenge }>(
+      `/stores/${encodeURIComponent(storeId)}/domains/${encodeURIComponent(domainId)}`,
+      { method: 'PATCH', storeId, body: payload },
+    ),
+  deleteDomain: (storeId: string, domainId: string) =>
+    apiRequest<{ status: string }>(
+      `/stores/${encodeURIComponent(storeId)}/domains/${encodeURIComponent(domainId)}`,
+      { method: 'DELETE', storeId },
+    ),
+  verifyDomain: (storeId: string, domainId: string) =>
+    apiRequest<{ domain: StoreDomain }>(
+      `/stores/${encodeURIComponent(storeId)}/domains/${encodeURIComponent(domainId)}/verify`,
+      { method: 'POST', storeId },
+    ),
+
+  // Categories
+  listCategories: (storeId: string) =>
+    apiRequest<{ categories: Category[] }>('/categories', { storeId }),
+  createCategory: (
+    storeId: string,
+    payload: {
+      parent_id?: string | null;
+      name: string;
+      slug: string;
+      description?: string;
+      image_url?: string | null;
+      sort_order?: number;
+      is_active?: boolean;
+    },
+  ) => apiRequest<{ category: Category }>('/categories', { method: 'POST', storeId, body: payload }),
+  updateCategory: (
+    storeId: string,
+    id: string,
+    payload: {
+      parent_id?: string | null;
+      clear_parent?: boolean;
+      name?: string;
+      slug?: string;
+      description?: string;
+      image_url?: string | null;
+      clear_image?: boolean;
+      sort_order?: number;
+      is_active?: boolean;
+    },
+  ) =>
+    apiRequest<{ category: Category }>(`/categories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  archiveCategory: (storeId: string, id: string) =>
+    apiRequest<{ status: string }>(`/categories/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+
+  // Products & Variants
+  listProducts: (
+    storeId: string,
+    params: { page?: number; limit?: number; q?: string; status?: string; category?: string; sort?: string } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.q) qs.set('q', params.q);
+    if (params.status) qs.set('status', params.status);
+    if (params.category) qs.set('category', params.category);
+    if (params.sort) qs.set('sort', params.sort);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ products: Product[]; pagination: PageMeta }>(`/products${suffix}`, { storeId });
+  },
+  getProduct: (storeId: string, id: string) =>
+    apiRequest<{ product: Product }>(`/products/${encodeURIComponent(id)}`, { storeId }),
+  createProduct: (storeId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ product: Product }>('/products', { method: 'POST', storeId, body: payload }),
+  updateProduct: (storeId: string, id: string, payload: Record<string, unknown>) =>
+    apiRequest<{ product: Product }>(`/products/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  archiveProduct: (storeId: string, id: string) =>
+    apiRequest<{ status: string }>(`/products/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+  createVariant: (storeId: string, productId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ variant: ProductVariant }>(`/products/${encodeURIComponent(productId)}/variants`, {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  updateVariant: (storeId: string, productId: string, variantId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ variant: ProductVariant }>(
+      `/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
+      { method: 'PATCH', storeId, body: payload },
+    ),
+  archiveVariant: (storeId: string, productId: string, variantId: string) =>
+    apiRequest<{ status: string }>(
+      `/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
+      { method: 'DELETE', storeId },
+    ),
+
+  // Inventory
+  getInventory: (storeId: string, productId: string) =>
+    apiRequest<{ items: InventoryItem[] }>(`/products/${encodeURIComponent(productId)}/inventory`, { storeId }),
+  updateInventoryConfig: (
+    storeId: string,
+    productId: string,
+    payload: { variant_id?: string | null; track_inventory?: boolean; allow_negative?: boolean },
+  ) =>
+    apiRequest<{ item: InventoryItem }>(`/products/${encodeURIComponent(productId)}/inventory`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  adjustInventory: (
+    storeId: string,
+    productId: string,
+    payload: { variant_id?: string | null; delta: number; reason: string },
+  ) =>
+    apiRequest<{ item: InventoryItem; movement: InventoryMovement }>(
+      `/products/${encodeURIComponent(productId)}/inventory/adjustments`,
+      { method: 'POST', storeId, body: payload },
+    ),
+  listInventoryMovements: (storeId: string, productId: string, page = 1, limit = 20) =>
+    apiRequest<{ movements: InventoryMovement[]; pagination: PageMeta }>(
+      `/products/${encodeURIComponent(productId)}/inventory/movements?page=${page}&limit=${limit}`,
+      { storeId },
+    ),
+
+  // Media
+  listMedia: (storeId: string, params: { status?: string; page?: number; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ media: MediaAsset[]; pagination: PageMeta }>(`/media${suffix}`, { storeId });
+  },
+  authorizeUpload: (
+    storeId: string,
+    payload: { filename: string; mime_type: string; file_size_bytes: number; alt_text?: string },
+  ) =>
+    apiRequest<{ media: MediaAsset; upload: PresignedUpload }>('/media/upload-authorizations', {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  completeUpload: (storeId: string, id: string) =>
+    apiRequest<{ media: MediaAsset }>(`/media/${encodeURIComponent(id)}/complete`, {
+      method: 'POST',
+      storeId,
+    }),
+  updateMedia: (storeId: string, id: string, altText: string) =>
+    apiRequest<{ media: MediaAsset }>(`/media/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: { alt_text: altText },
+    }),
+  deleteMedia: (storeId: string, id: string) =>
+    apiRequest<{ status: string }>(`/media/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+
+  // Orders
+  listOrders: (
+    storeId: string,
+    params: {
+      page?: number;
+      limit?: number;
+      order_status?: string;
+      payment_status?: string;
+      fulfillment_status?: string;
+      q?: string;
+    } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.order_status) qs.set('order_status', params.order_status);
+    if (params.payment_status) qs.set('payment_status', params.payment_status);
+    if (params.fulfillment_status) qs.set('fulfillment_status', params.fulfillment_status);
+    if (params.q) qs.set('q', params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ orders: Order[]; pagination: PageMeta }>(`/orders${suffix}`, { storeId });
+  },
+  getOrder: (storeId: string, id: string) =>
+    apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}`, { storeId }),
+  getOrderHistory: (storeId: string, id: string) =>
+    apiRequest<{ history: OrderStatusEvent[] }>(`/orders/${encodeURIComponent(id)}/history`, { storeId }),
+  updateOrderStatus: (storeId: string, id: string, payload: Record<string, unknown>) =>
+    apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  cancelOrder: (storeId: string, id: string, reason: string) =>
+    apiRequest<{ order: Order }>(`/orders/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      storeId,
+      body: { reason },
+    }),
+
+  // Payments
+  listPaymentMethods: (storeId: string) =>
+    apiRequest<{ payment_methods: PaymentMethodConfig[] }>('/payment-methods', { storeId }),
+  createPaymentMethod: (storeId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ payment_method: PaymentMethodConfig }>('/payment-methods', {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  updatePaymentMethod: (storeId: string, id: string, payload: Record<string, unknown>) =>
+    apiRequest<{ payment_method: PaymentMethodConfig }>(`/payment-methods/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  listPayments: (
+    storeId: string,
+    params: { page?: number; limit?: number; status?: string; order_id?: string } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.status) qs.set('status', params.status);
+    if (params.order_id) qs.set('order_id', params.order_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ payments: Payment[]; pagination: PageMeta }>(`/payments${suffix}`, { storeId });
+  },
+  confirmCOD: (storeId: string, paymentId: string, note: string) =>
+    apiRequest<{ payment: Payment }>(`/payments/${encodeURIComponent(paymentId)}/confirm-cod`, {
+      method: 'POST',
+      storeId,
+      body: { note },
+    }),
+  refundPayment: (storeId: string, paymentId: string, amount: string, reason: string) =>
+    apiRequest<{ payment: Payment }>(`/payments/${encodeURIComponent(paymentId)}/refund`, {
+      method: 'POST',
+      storeId,
+      body: { amount, reason },
+    }),
+
+  // Shipping, Taxes & Discounts
+  getPricingSettings: (storeId: string) =>
+    apiRequest<{ settings: StorePricingSettings }>('/shipping/settings', { storeId }),
+  updatePricingSettings: (storeId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ settings: StorePricingSettings }>('/shipping/settings', {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  listShippingZones: (storeId: string) =>
+    apiRequest<{ zones: ShippingZone[] }>('/shipping/zones', { storeId }),
+  createShippingZone: (storeId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ zone: ShippingZone }>('/shipping/zones', { method: 'POST', storeId, body: payload }),
+  updateShippingZone: (storeId: string, id: string, payload: Record<string, unknown>) =>
+    apiRequest<{ zone: ShippingZone }>(`/shipping/zones/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  deleteShippingZone: (storeId: string, id: string) =>
+    apiRequest<{ deleted: boolean }>(`/shipping/zones/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+  listShippingMethods: (storeId: string, zoneId?: string) => {
+    const suffix = zoneId ? `?zone_id=${encodeURIComponent(zoneId)}` : '';
+    return apiRequest<{ methods: ShippingMethod[] }>(`/shipping/methods${suffix}`, { storeId });
+  },
+  createShippingMethod: (storeId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ method: ShippingMethod }>('/shipping/methods', {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  updateShippingMethod: (storeId: string, id: string, payload: Record<string, unknown>) =>
+    apiRequest<{ method: ShippingMethod }>(`/shipping/methods/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  deleteShippingMethod: (storeId: string, id: string) =>
+    apiRequest<{ deleted: boolean }>(`/shipping/methods/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+
+  listTaxRules: (storeId: string) =>
+    apiRequest<{ tax_rules: TaxRule[] }>('/tax/rules', { storeId }),
+  createTaxRule: (storeId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ tax_rule: TaxRule }>('/tax/rules', { method: 'POST', storeId, body: payload }),
+  updateTaxRule: (storeId: string, id: string, payload: Record<string, unknown>) =>
+    apiRequest<{ tax_rule: TaxRule }>(`/tax/rules/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  deleteTaxRule: (storeId: string, id: string) =>
+    apiRequest<{ deleted: boolean }>(`/tax/rules/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+
+  listDiscounts: (storeId: string) =>
+    apiRequest<{ discounts: Discount[] }>('/discounts', { storeId }),
+  createDiscount: (storeId: string, payload: Record<string, unknown>) =>
+    apiRequest<{ discount: Discount }>('/discounts', { method: 'POST', storeId, body: payload }),
+  updateDiscount: (storeId: string, id: string, payload: Record<string, unknown>) =>
+    apiRequest<{ discount: Discount }>(`/discounts/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  deleteDiscount: (storeId: string, id: string) =>
+    apiRequest<{ deleted: boolean }>(`/discounts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+};
