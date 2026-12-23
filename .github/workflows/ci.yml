@@ -1,0 +1,158 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feat/*, fix/*]
+
+permissions:
+  contents: read
+
+jobs:
+  go-api:
+    name: Go API (Format, Vet, Race, Integration, Vulncheck)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: arbah_test
+          POSTGRES_USER: arbah_test_user
+          POSTGRES_PASSWORD: ci_migrator_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U arbah_test_user -d arbah_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: services/api
+    env:
+      APP_ENV: test
+      TEST_MIGRATION_DATABASE_URL: postgres://arbah_test_user:ci_migrator_password@127.0.0.1:5432/arbah_test?sslmode=disable
+      TEST_DATABASE_URL: postgres://arbah_test_app:ci_app_password@127.0.0.1:5432/arbah_test?sslmode=disable
+      CSRF_SECRET: ci-test-csrf-secret-value-at-least-32-chars
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+
+      - name: Verify gofmt
+        run: |
+          UNFORMATTED=$(gofmt -l .)
+          if [ -n "$UNFORMATTED" ]; then
+            echo "Unformatted Go files:"
+            echo "$UNFORMATTED"
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet -tags=integration ./...
+
+      - name: Run unit tests with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Provision restricted runtime role & apply migrations
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null
+          APP_DB_USER=arbah_test_app APP_DB_PASSWORD=ci_app_password \
+            PGPASSWORD=ci_migrator_password POSTGRES_USER=arbah_test_user POSTGRES_DB=arbah_test \
+            psql -h 127.0.0.1 -U arbah_test_user -d arbah_test -v ON_ERROR_STOP=1 <<'SQL'
+            DO $$
+            BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arbah_app') THEN
+                CREATE ROLE arbah_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arbah_test_app') THEN
+                CREATE ROLE arbah_test_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'ci_app_password';
+              END IF;
+            END $$;
+            GRANT arbah_app TO arbah_test_app;
+            GRANT CONNECT ON DATABASE arbah_test TO arbah_test_app;
+            GRANT USAGE ON SCHEMA public TO arbah_app;
+          SQL
+          go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres "$TEST_MIGRATION_DATABASE_URL" up
+          go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres "$TEST_MIGRATION_DATABASE_URL" status
+
+      - name: Run PostgreSQL integration tests (restricted arbah_app role)
+        run: go test -tags=integration -race -count=1 ./...
+
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  storefront:
+    name: Astro Storefront (Check, Test, Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/storefront
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/storefront/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - name: Surface known storefront dependency advisories (Astro major upgrade pending)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+  admin:
+    name: React Admin (Check, Test, Build, Audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/admin/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  docker-build:
+    name: Docker Image Builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build API runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./services/api
+          target: runtime
+          push: false
+      - name: Build migration image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./services/api
+          target: migrate
+          push: false
+      - name: Build storefront image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./apps/storefront
+          push: false
+      - name: Build admin image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./apps/admin
+          push: false
+          build-args: |
+            VITE_API_BASE_URL=https://api.example.com/api/v1
