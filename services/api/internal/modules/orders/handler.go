@@ -180,9 +180,9 @@ func (h *Handler) handleCreatePublicOrder(c *gin.Context) {
 
 	if res.IdempotencyReplayed {
 		c.JSON(http.StatusOK, gin.H{
-			"order":               res.Order,
+			"order":                res.Order,
 			"idempotency_replayed": true,
-			"request_id":          middleware.RequestIDFromGin(c),
+			"request_id":           middleware.RequestIDFromGin(c),
 		})
 		return
 	}
