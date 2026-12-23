@@ -43,6 +43,11 @@ const (
 	defaultPublicResolutionCacheTTL       = time.Minute
 	defaultDomainVerifyRateLimitPerMinute = 10
 	defaultDomainVerifyRateLimitBurst     = 5
+
+	defaultS3Provider        = "minio"
+	defaultS3Region          = "us-east-1"
+	defaultS3PresignTTL      = 5 * time.Minute
+	defaultMediaMaxFileBytes = int64(10 * 1024 * 1024)
 )
 
 var defaultCORSAllowedOrigins = []string{
@@ -88,6 +93,26 @@ type DomainConfig struct {
 	VerifyRateLimitBurst     int
 }
 
+// StorageConfig holds provider-independent S3-compatible object storage configuration.
+type StorageConfig struct {
+	Provider         string
+	Endpoint         string
+	PresignEndpoint  string
+	PublicBaseURL    string
+	Bucket           string
+	Region           string
+	AccessKeyID      string
+	SecretAccessKey  string
+	UsePathStyle     bool
+	PresignTTL       time.Duration
+	MaxFileSizeBytes int64
+}
+
+// IsConfigured reports whether an object-storage endpoint, bucket, and credentials are configured.
+func (s StorageConfig) IsConfigured() bool {
+	return s.Endpoint != "" && s.Bucket != "" && s.AccessKeyID != "" && s.SecretAccessKey != ""
+}
+
 // Config holds validated runtime settings for the API server.
 type Config struct {
 	Env                 string
@@ -102,6 +127,7 @@ type Config struct {
 	Auth                AuthConfig
 	CORS                CORSConfig
 	Domains             DomainConfig
+	Storage             StorageConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -146,6 +172,13 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			PublicResolutionCacheTTL: defaultPublicResolutionCacheTTL,
 			VerifyRateLimitPerMinute: defaultDomainVerifyRateLimitPerMinute,
 			VerifyRateLimitBurst:     defaultDomainVerifyRateLimitBurst,
+		},
+		Storage: StorageConfig{
+			Provider:         defaultS3Provider,
+			Region:           defaultS3Region,
+			UsePathStyle:     true,
+			PresignTTL:       defaultS3PresignTTL,
+			MaxFileSizeBytes: defaultMediaMaxFileBytes,
 		},
 	}
 
@@ -411,6 +444,112 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		}
 	}
 
+	if raw, ok := lookup("S3_PROVIDER"); ok {
+		prov := strings.ToLower(strings.TrimSpace(raw))
+		switch prov {
+		case "minio", "r2", "s3":
+			cfg.Storage.Provider = prov
+			if prov == "r2" {
+				cfg.Storage.Region = "auto"
+				cfg.Storage.UsePathStyle = false
+			}
+		default:
+			errs = append(errs, errors.New("S3_PROVIDER must be one of minio, r2, s3"))
+		}
+	}
+
+	if raw, ok := lookup("S3_ENDPOINT"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("S3_ENDPOINT", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.Endpoint = u
+		}
+	}
+
+	if raw, ok := lookup("S3_PRESIGN_ENDPOINT"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("S3_PRESIGN_ENDPOINT", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.PresignEndpoint = u
+		}
+	}
+
+	if raw, ok := lookup("S3_PUBLIC_BASE_URL"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("S3_PUBLIC_BASE_URL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.PublicBaseURL = strings.TrimSuffix(u, "/")
+		}
+	}
+
+	if raw, ok := lookup("S3_BUCKET"); ok && strings.TrimSpace(raw) != "" {
+		bucket := strings.TrimSpace(raw)
+		if strings.ContainsAny(bucket, " /\\?#") || len(bucket) < 3 || len(bucket) > 63 {
+			errs = append(errs, errors.New("S3_BUCKET must be a valid bucket name between 3 and 63 characters"))
+		} else {
+			cfg.Storage.Bucket = bucket
+		}
+	}
+
+	if raw, ok := lookup("S3_REGION"); ok && strings.TrimSpace(raw) != "" {
+		cfg.Storage.Region = strings.TrimSpace(raw)
+	}
+
+	if raw, ok := lookup("S3_ACCESS_KEY_ID"); ok {
+		cfg.Storage.AccessKeyID = strings.TrimSpace(raw)
+	}
+	if raw, ok := lookup("S3_SECRET_ACCESS_KEY"); ok {
+		cfg.Storage.SecretAccessKey = strings.TrimSpace(raw)
+	}
+
+	if raw, ok := lookup("S3_USE_PATH_STYLE"); ok {
+		b, err := parseBool("S3_USE_PATH_STYLE", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.UsePathStyle = b
+		}
+	}
+
+	if raw, ok := lookup("S3_PRESIGN_TTL"); ok {
+		d, err := parsePositiveDuration("S3_PRESIGN_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else if d < 10*time.Second || d > time.Hour {
+			errs = append(errs, errors.New("S3_PRESIGN_TTL must be between 10s and 1h"))
+		} else {
+			cfg.Storage.PresignTTL = d
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_MAX_FILE_SIZE_BYTES"); ok {
+		n, err := parseInt32Range("MEDIA_MAX_FILE_SIZE_BYTES", raw, 1024, 100*1024*1024)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.MaxFileSizeBytes = int64(n)
+		}
+	}
+
+	anyS3Set := cfg.Storage.Endpoint != "" || cfg.Storage.Bucket != "" || cfg.Storage.AccessKeyID != "" || cfg.Storage.SecretAccessKey != ""
+	if isDeployed || anyS3Set {
+		if cfg.Storage.Endpoint == "" {
+			errs = append(errs, errors.New("S3_ENDPOINT is required when object storage is enabled"))
+		}
+		if cfg.Storage.Bucket == "" {
+			errs = append(errs, errors.New("S3_BUCKET is required when object storage is enabled"))
+		}
+		if cfg.Storage.AccessKeyID == "" {
+			errs = append(errs, errors.New("S3_ACCESS_KEY_ID is required when object storage is enabled"))
+		}
+		if cfg.Storage.SecretAccessKey == "" {
+			errs = append(errs, errors.New("S3_SECRET_ACCESS_KEY is required when object storage is enabled"))
+		}
+	}
+
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
@@ -581,4 +720,13 @@ func parseTrustedProxies(raw string) ([]string, error) {
 		return nil, nil
 	}
 	return proxies, nil
+}
+
+func parseHTTPURL(name, raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", fmt.Errorf("%s must be a valid http:// or https:// URL", name)
+	}
+	return strings.TrimSuffix(v, "/"), nil
 }

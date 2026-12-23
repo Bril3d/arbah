@@ -108,6 +108,11 @@ func TestLoadFromLookupOverrides(t *testing.T) {
 		"API_CORS_ALLOWED_ORIGINS":         "https://shop.example.com, https://admin.example.com",
 		"AUTH_RATE_LIMIT_PER_MINUTE":       "20",
 		"AUTH_RATE_LIMIT_BURST":            "8",
+		"S3_PROVIDER":                      "r2",
+		"S3_ENDPOINT":                      "https://acct.r2.cloudflarestorage.com",
+		"S3_BUCKET":                        "arbah-prod-media",
+		"S3_ACCESS_KEY_ID":                 "prod-key",
+		"S3_SECRET_ACCESS_KEY":             "prod-secret",
 	}))
 	if err != nil {
 		t.Fatalf("LoadFromLookup() unexpected error: %v", err)
@@ -367,6 +372,47 @@ func TestLoadTrustedProxiesAndDomains(t *testing.T) {
 
 		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil {
 			t.Fatal("expected error for invalid TRUSTED_PROXIES")
+		}
+	})
+}
+
+func TestLoadStorageConfig(t *testing.T) {
+	t.Run("loads MinIO and Cloudflare R2 storage settings", func(t *testing.T) {
+		env := baseEnv()
+		env["S3_PROVIDER"] = "r2"
+		env["S3_ENDPOINT"] = "https://acct.r2.cloudflarestorage.com/"
+		env["S3_BUCKET"] = "arbah-media"
+		env["S3_ACCESS_KEY_ID"] = "key"
+		env["S3_SECRET_ACCESS_KEY"] = "secret"
+		env["S3_PRESIGN_TTL"] = "10m"
+		env["MEDIA_MAX_FILE_SIZE_BYTES"] = "5242880"
+
+		cfg, err := config.LoadFromLookup(mapLookup(env))
+		if err != nil {
+			t.Fatalf("LoadFromLookup() error: %v", err)
+		}
+		if !cfg.Storage.IsConfigured() {
+			t.Fatal("expected Storage.IsConfigured() to be true")
+		}
+		if cfg.Storage.Region != "auto" || cfg.Storage.UsePathStyle {
+			t.Errorf("expected R2 defaults (region=auto, pathStyle=false), got (%q, %v)", cfg.Storage.Region, cfg.Storage.UsePathStyle)
+		}
+		if cfg.Storage.Endpoint != "https://acct.r2.cloudflarestorage.com" {
+			t.Errorf("Endpoint = %q", cfg.Storage.Endpoint)
+		}
+		if cfg.Storage.PresignTTL != 10*time.Minute || cfg.Storage.MaxFileSizeBytes != 5242880 {
+			t.Errorf("unexpected PresignTTL/MaxFileSizeBytes: %+v", cfg.Storage)
+		}
+	})
+
+	t.Run("requires S3 storage credentials in production", func(t *testing.T) {
+		env := baseEnv()
+		env["APP_ENV"] = "production"
+		env["SESSION_COOKIE_SECURE"] = "true"
+		env["CSRF_SECRET"] = strings.Repeat("a", 32)
+
+		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "S3_ENDPOINT") {
+			t.Fatalf("expected S3_ENDPOINT error in production, got %v", err)
 		}
 	})
 }
