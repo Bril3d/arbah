@@ -2,7 +2,7 @@
 
 Arbah is a commercial, multi-tenant, white-label e-commerce platform designed to power multiple independent merchants and custom-domain storefronts from a single maintainable codebase.
 
-> **Repository Status:** Go API foundation (`services/api`), multi-stage Dockerized API + PostgreSQL 18 Compose environment, multi-tenant RLS, authentication/RBAC, tenant onboarding, and verified custom-domain resolution are implemented. Storefront (`apps/storefront`), merchant admin (`apps/admin`), and commerce catalog/order modules will be added incrementally per verified milestone. Empty placeholder modules are intentionally omitted.
+> **Repository Status:** Go API foundation (`services/api`), multi-stage Dockerized API + PostgreSQL 18 + MinIO Compose environment, multi-tenant RLS, authentication/RBAC, tenant onboarding, custom domains, catalog/inventory/media/cart/orders/payments/pricing modules, Astro storefront (`apps/storefront`), and React merchant admin dashboard (`apps/admin`) are implemented incrementally per verified milestone. Empty placeholder modules are intentionally omitted.
 
 ## Core Capabilities (Planned)
 
@@ -129,6 +129,7 @@ See [Docker Development Guide](docs/docker-development.md) for `Makefile` target
 - [Tax Engine & Decimal Calculations](docs/tax-engine.md)
 - [Discount & Promotion Engine](docs/discount-engine.md)
 - [Public Storefront (Astro)](docs/storefront.md)
+- [Store Admin Dashboard (React)](docs/admin-dashboard.md)
 - [Tenant Onboarding & Custom Domains](docs/tenant-onboarding-and-domains.md)
 - [API Service Guide](services/api/README.md)
 - [Git & GitHub Workflow](docs/development/git-workflow.md)
