@@ -41,6 +41,7 @@ See [ADR-0001: Initial Technology Stack](docs/architecture/decisions/0001-initia
 │   ├── docker-development.md         # Dockerized Go API, dev/prod Compose & workflows
 │   ├── media-storage.md              # S3-compatible media uploads (MinIO dev / R2 prod)
 │   ├── orders-lifecycle.md           # Order creation, reservations, lifecycle & guest lookup
+│   ├── payments-and-cod.md           # Provider-independent payments, COD & webhook boundary
 │   ├── shopping-cart.md              # Guest shopping cart, server pricing & RLS isolation
 │   └── tenant-onboarding-and-domains.md
 ├── infra/
@@ -123,6 +124,7 @@ See [Docker Development Guide](docs/docker-development.md) for `Makefile` target
 - [Database Development Workflow](docs/development/database.md)
 - [Shopping Cart System](docs/shopping-cart.md)
 - [Orders & Order Lifecycle](docs/orders-lifecycle.md)
+- [Payments & Cash on Delivery](docs/payments-and-cod.md)
 - [Tenant Onboarding & Custom Domains](docs/tenant-onboarding-and-domains.md)
 - [API Service Guide](services/api/README.md)
 - [Git & GitHub Workflow](docs/development/git-workflow.md)

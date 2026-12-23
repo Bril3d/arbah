@@ -2,7 +2,7 @@
 
 Go + Gin modular monolith backend for the Arbah multi-tenant white-label e-commerce platform.
 
-> **Current Milestone (`feat/orders-lifecycle`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), authentication/store-RBAC (`/api/v1/auth/*`), tenant onboarding (`/api/v1/tenants`), store & membership management, custom domains with DNS TXT verification, public storefront resolution, multi-tenant product catalog & inventory, MinIO/R2 media uploads, guest shopping cart (`/api/v1/public/cart*`), and multi-tenant orders, reservations & lifecycle management (`/api/v1/public/orders*`, `/api/v1/orders*`). Payment gateways and shipping/tax calculators will be added in upcoming milestones.
+> **Current Milestone (`feat/payment-foundation`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), authentication/store-RBAC (`/api/v1/auth/*`), tenant onboarding (`/api/v1/tenants`), store & membership management, custom domains with DNS TXT verification, public storefront resolution, multi-tenant product catalog & inventory, MinIO/R2 media uploads, guest shopping cart (`/api/v1/public/cart*`), multi-tenant orders & lifecycle (`/api/v1/public/orders*`, `/api/v1/orders*`), and provider-independent payment architecture with Cash on Delivery (`/api/v1/public/payment-methods`, `/api/v1/payment-methods*`, `/api/v1/payments*`). Live payment gateway adapters and shipping/tax calculators will be added in upcoming milestones.
 
 ## Requirements
 
@@ -29,6 +29,7 @@ services/api/
 │   │   ├── inventory/          # Row-locked stock items, adjustments & immutable movement history
 │   │   ├── media/              # Presigned image upload authorization, verification & CRUD
 │   │   ├── orders/             # Atomic checkout, snapshots, reservations, lifecycle & guest lookup
+│   │   ├── payments/           # Provider-independent payments, COD collection, refunds & webhooks
 │   │   ├── stores/             # Store management, memberships, custom domains, DNS verification, public resolution
 │   │   └── tenants/            # Atomic multi-tenant onboarding
 │   ├── platform/
@@ -82,7 +83,7 @@ Configuration is loaded from process environment variables at startup and valida
 | `ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE` | `20` | Integer `1`–`10000` | Sustained per-IP rate limit for guest order lookups |
 | `ORDERS_LOOKUP_RATE_LIMIT_BURST` | `10` | Integer `1`–`1000` | Burst allowance for guest order lookups |
 
-See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md), [Catalog & Inventory](../../docs/catalog-and-inventory.md), [Media & Object Storage](../../docs/media-storage.md), [Shopping Cart](../../docs/shopping-cart.md), and [Orders & Lifecycle](../../docs/orders-lifecycle.md).
+See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md), [Catalog & Inventory](../../docs/catalog-and-inventory.md), [Media & Object Storage](../../docs/media-storage.md), [Shopping Cart](../../docs/shopping-cart.md), [Orders & Lifecycle](../../docs/orders-lifecycle.md), and [Payments & COD](../../docs/payments-and-cod.md).
 
 ## Running Locally (Windows PowerShell)
 
