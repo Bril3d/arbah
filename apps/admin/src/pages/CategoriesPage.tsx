@@ -1,0 +1,392 @@
+import React, { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Archive } from 'lucide-react';
+import { adminApi } from '@/lib/admin-api';
+import { slugify } from '@/lib/format';
+import { useStoreSession } from '@/lib/store-context';
+import type { Category } from '@/lib/types';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  ConfirmActionDialog,
+  EmptyState,
+  InlineBanner,
+  LoadingRows,
+  PageHeader,
+} from '@/components/shared/ui-states';
+
+export function CategoriesPage() {
+  const { store, canManage } = useStoreSession();
+  const qc = useQueryClient();
+
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<Category | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<Category | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
+
+  const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [parentId, setParentId] = useState('none');
+  const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [sortOrder, setSortOrder] = useState('0');
+  const [isActive, setIsActive] = useState(true);
+  const [formError, setFormError] = useState('');
+
+  const query = useQuery({
+    queryKey: ['store', store.id, 'categories'],
+    queryFn: () => adminApi.listCategories(store.id),
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: ({ id, payload }: { id?: string; payload: Record<string, unknown> }) =>
+      id
+        ? adminApi.updateCategory(store.id, id, payload)
+        : adminApi.createCategory(store.id, payload as Parameters<typeof adminApi.createCategory>[1]),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'categories'] });
+      setDialogOpen(false);
+      setEditing(null);
+      setFeedback({ tone: 'success', msg: 'Category saved.' });
+    },
+    onError: (err) => setFormError(err instanceof Error ? err.message : 'Unable to save category.'),
+  });
+
+  const archiveMutation = useMutation({
+    mutationFn: (id: string) => adminApi.archiveCategory(store.id, id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'categories'] });
+      setArchiveTarget(null);
+      setFeedback({ tone: 'success', msg: 'Category archived.' });
+    },
+    onError: (err) => {
+      setArchiveTarget(null);
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to archive category.' });
+    },
+  });
+
+  const categories = query.data?.categories ?? [];
+
+  const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+
+  // Order top-level categories then nested children visually
+  const ordered = useMemo(() => {
+    const result: Array<{ category: Category; depth: number }> = [];
+    const byParent = new Map<string, Category[]>();
+    for (const cat of categories) {
+      const key = cat.parent_id ?? 'root';
+      const arr = byParent.get(key) ?? [];
+      arr.push(cat);
+      byParent.set(key, arr);
+    }
+    const visited = new Set<string>();
+    function visit(key: string, depth: number) {
+      const list = [...(byParent.get(key) ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+      for (const item of list) {
+        if (visited.has(item.id)) continue;
+        visited.add(item.id);
+        result.push({ category: item, depth });
+        visit(item.id, Math.min(depth + 1, 4));
+      }
+    }
+    visit('root', 0);
+    for (const cat of categories) {
+      if (!visited.has(cat.id)) result.push({ category: cat, depth: 0 });
+    }
+    return result;
+  }, [categories]);
+
+  function openCreate() {
+    setEditing(null);
+    setName('');
+    setSlug('');
+    setSlugTouched(false);
+    setParentId('none');
+    setDescription('');
+    setImageUrl('');
+    setSortOrder('0');
+    setIsActive(true);
+    setFormError('');
+    setDialogOpen(true);
+  }
+
+  function openEdit(cat: Category) {
+    setEditing(cat);
+    setName(cat.name);
+    setSlug(cat.slug);
+    setSlugTouched(true);
+    setParentId(cat.parent_id ?? 'none');
+    setDescription(cat.description ?? '');
+    setImageUrl(cat.image_url ?? '');
+    setSortOrder(String(cat.sort_order));
+    setIsActive(cat.is_active);
+    setFormError('');
+    setDialogOpen(true);
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError('');
+    if (!name.trim() || !slug.trim()) {
+      setFormError('Name and slug are required.');
+      return;
+    }
+
+    const sortNum = Number.parseInt(sortOrder || '0', 10) || 0;
+    if (editing) {
+      const payload: Record<string, unknown> = {
+        name: name.trim(),
+        slug: slug.trim(),
+        description: description.trim(),
+        sort_order: sortNum,
+        is_active: isActive,
+      };
+      if (parentId === 'none') {
+        payload.clear_parent = true;
+      } else {
+        payload.parent_id = parentId;
+      }
+      if (imageUrl.trim()) {
+        payload.image_url = imageUrl.trim();
+      } else {
+        payload.clear_image = true;
+      }
+      saveMutation.mutate({ id: editing.id, payload });
+    } else {
+      const payload: Record<string, unknown> = {
+        name: name.trim(),
+        slug: slug.trim(),
+        description: description.trim(),
+        sort_order: sortNum,
+        is_active: isActive,
+      };
+      if (parentId !== 'none') payload.parent_id = parentId;
+      if (imageUrl.trim()) payload.image_url = imageUrl.trim();
+      saveMutation.mutate({ payload });
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Categories"
+        description="Organize your storefront navigation hierarchy, parent-child groups, and display order."
+        actions={
+          canManage ? (
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              New category
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
+
+      {query.isLoading ? (
+        <LoadingRows rows={5} />
+      ) : query.isError ? (
+        <InlineBanner tone="error" message={query.error instanceof Error ? query.error.message : 'Unable to load categories.'} />
+      ) : ordered.length === 0 ? (
+        <EmptyState
+          title="No categories yet"
+          description="Create categories to group products and expose clean collection links on the storefront."
+          action={
+            canManage ? (
+              <Button size="sm" onClick={openCreate}>
+                <Plus className="h-4 w-4" />
+                Create category
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <Card>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Category</TableHead>
+                <TableHead>Parent</TableHead>
+                <TableHead>Slug</TableHead>
+                <TableHead>Sort</TableHead>
+                <TableHead>Status</TableHead>
+                {canManage && <TableHead className="text-right">Actions</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {ordered.map(({ category, depth }) => (
+                <TableRow key={category.id}>
+                  <TableCell>
+                    <div className="font-medium flex items-center gap-2" style={{ paddingLeft: `${depth * 18}px` }}>
+                      {depth > 0 && <span className="text-muted-foreground">└</span>}
+                      <span>{category.name}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {category.parent_id ? categoryById.get(category.parent_id)?.name ?? 'Parent' : 'Top level'}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">/{category.slug}</TableCell>
+                  <TableCell className="tabular-nums text-xs">{category.sort_order}</TableCell>
+                  <TableCell>
+                    <Badge variant={category.is_active ? 'success' : 'outline'}>
+                      {category.is_active ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </TableCell>
+                  {canManage && (
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <Button size="sm" variant="ghost" onClick={() => openEdit(category)}>
+                          Edit
+                        </Button>
+                        {category.is_active && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Archive ${category.name}`}
+                            onClick={() => setArchiveTarget(category)}
+                          >
+                            <Archive className="h-3.5 w-3.5 text-muted-foreground" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? `Edit ${editing.name}` : 'New category'}</DialogTitle>
+            <DialogDescription>Slugs are unique within this store. Circular parent links are rejected by the API.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {formError && <InlineBanner tone="error" message={formError} />}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="cat-name">Name</Label>
+                <Input
+                  id="cat-name"
+                  required
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (!slugTouched) setSlug(slugify(e.target.value));
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cat-slug">Slug</Label>
+                <Input
+                  id="cat-slug"
+                  required
+                  className="font-mono text-xs"
+                  value={slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(slugify(e.target.value));
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="cat-parent">Parent category</Label>
+                <Select value={parentId} onValueChange={setParentId}>
+                  <SelectTrigger id="cat-parent">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">None (top level)</SelectItem>
+                    {categories
+                      .filter((c) => c.id !== editing?.id)
+                      .map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cat-sort">Sort order</Label>
+                <Input
+                  id="cat-sort"
+                  type="number"
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="cat-desc">Description</Label>
+              <Textarea
+                id="cat-desc"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="cat-img">Image URL (optional)</Label>
+              <Input
+                id="cat-img"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <Switch checked={isActive} onCheckedChange={setIsActive} />
+              Visible on storefront
+            </label>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saveMutation.isPending}>
+                {saveMutation.isPending ? 'Saving…' : 'Save category'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmActionDialog
+        open={Boolean(archiveTarget)}
+        onOpenChange={(open) => !open && setArchiveTarget(null)}
+        title={`Archive ${archiveTarget?.name ?? 'category'}?`}
+        description="This sets the category inactive so it is hidden from public catalog listings."
+        confirmLabel="Archive category"
+        busy={archiveMutation.isPending}
+        onConfirm={() => archiveTarget && archiveMutation.mutate(archiveTarget.id)}
+      />
+    </div>
+  );
+}

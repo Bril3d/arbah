@@ -1,0 +1,197 @@
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { useAuth } from '@/lib/auth-context';
+import { ApiError } from '@/lib/api-client';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { InlineBanner } from '@/components/shared/ui-states';
+
+const loginSchema = z.object({
+  email: z.string().email('Enter a valid email address'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+const registerSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters').max(120),
+  email: z.string().email('Enter a valid email address'),
+  password: z.string().min(12, 'Password must be at least 12 characters').max(128),
+});
+
+type LoginValues = z.infer<typeof loginSchema>;
+type RegisterValues = z.infer<typeof registerSchema>;
+
+export function LoginPage() {
+  const { login, register: registerAccount, sessionExpired, clearSessionExpired } = useAuth();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { redirect?: string };
+
+  const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const loginForm = useForm<LoginValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: '', password: '' },
+  });
+
+  const registerForm = useForm<RegisterValues>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: { name: '', email: '', password: '' },
+  });
+
+  async function onLogin(values: LoginValues) {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    clearSessionExpired();
+    try {
+      await login(values.email, values.password);
+      const target =
+        search.redirect && search.redirect.startsWith('/') && !search.redirect.startsWith('//')
+          ? search.redirect
+          : '/stores';
+      await navigate({ to: target });
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Unable to sign in right now.');
+    }
+  }
+
+  async function onRegister(values: RegisterValues) {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await registerAccount(values.email, values.name, values.password);
+      await login(values.email, values.password);
+      await navigate({ to: '/stores' });
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Registration failed.');
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md space-y-5">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <div className="h-7 w-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold">
+              A
+            </div>
+            <span className="text-base font-semibold tracking-tight text-foreground">
+              Arbah Merchant Console
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Server-side HttpOnly session authentication with tenant-isolated store access.
+          </p>
+        </div>
+
+        {sessionExpired && (
+          <InlineBanner
+            tone="warning"
+            title="Session expired"
+            message="Your session ended or was revoked. Sign in again to continue."
+          />
+        )}
+        {errorMsg && <InlineBanner tone="error" message={errorMsg} />}
+        {successMsg && <InlineBanner tone="success" message={successMsg} />}
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{tab === 'login' ? 'Sign in to your account' : 'Create merchant account'}</CardTitle>
+            <CardDescription>
+              {tab === 'login'
+                ? 'Access stores where you hold owner, admin, or staff membership.'
+                : 'Register a platform user to create a new business tenant or accept store membership.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Tabs value={tab} onValueChange={(v) => setTab(v as 'login' | 'register')}>
+              <TabsList className="grid grid-cols-2 w-full mb-4">
+                <TabsTrigger value="login">Sign in</TabsTrigger>
+                <TabsTrigger value="register">Register</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="login">
+                <form onSubmit={loginForm.handleSubmit(onLogin)} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-email">Email</Label>
+                    <Input
+                      id="login-email"
+                      type="email"
+                      autoComplete="email"
+                      {...loginForm.register('email')}
+                    />
+                    {loginForm.formState.errors.email && (
+                      <p className="text-xs text-destructive">{loginForm.formState.errors.email.message}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-password">Password</Label>
+                    <Input
+                      id="login-password"
+                      type="password"
+                      autoComplete="current-password"
+                      {...loginForm.register('password')}
+                    />
+                    {loginForm.formState.errors.password && (
+                      <p className="text-xs text-destructive">{loginForm.formState.errors.password.message}</p>
+                    )}
+                  </div>
+
+                  <Button type="submit" className="w-full" disabled={loginForm.formState.isSubmitting}>
+                    {loginForm.formState.isSubmitting ? 'Signing in…' : 'Sign in'}
+                  </Button>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="register">
+                <form onSubmit={registerForm.handleSubmit(onRegister)} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reg-name">Full name</Label>
+                    <Input id="reg-name" type="text" autoComplete="name" {...registerForm.register('name')} />
+                    {registerForm.formState.errors.name && (
+                      <p className="text-xs text-destructive">{registerForm.formState.errors.name.message}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reg-email">Email</Label>
+                    <Input id="reg-email" type="email" autoComplete="email" {...registerForm.register('email')} />
+                    {registerForm.formState.errors.email && (
+                      <p className="text-xs text-destructive">{registerForm.formState.errors.email.message}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reg-password">Password (12+ chars)</Label>
+                    <Input
+                      id="reg-password"
+                      type="password"
+                      autoComplete="new-password"
+                      {...registerForm.register('password')}
+                    />
+                    {registerForm.formState.errors.password && (
+                      <p className="text-xs text-destructive">
+                        {registerForm.formState.errors.password.message}
+                      </p>
+                    )}
+                  </div>
+
+                  <Button type="submit" className="w-full" disabled={registerForm.formState.isSubmitting}>
+                    {registerForm.formState.isSubmitting ? 'Creating account…' : 'Create account'}
+                  </Button>
+                </form>
+              </TabsContent>
+            </Tabs>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
