@@ -17,6 +17,7 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/config"
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/Bril3d/arbah/services/api/internal/modules/cart"
 	"github.com/Bril3d/arbah/services/api/internal/modules/catalog"
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
 	"github.com/Bril3d/arbah/services/api/internal/modules/inventory"
@@ -40,6 +41,8 @@ type dbOpener func(ctx context.Context, cfg config.DatabaseConfig) (dbResource, 
 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "run HTTP readiness probe against local API server and exit")
+	cleanupCarts := flag.Bool("cleanup-carts", false, "delete expired guest shopping carts and exit")
+	cleanupBatch := flag.Int("cleanup-batch", 1000, "maximum expired carts deleted per batch")
 	flag.Parse()
 
 	if *healthcheck {
@@ -47,6 +50,16 @@ func main() {
 		defer cancel()
 		if err := runHealthcheck(ctx, os.Getenv("HTTP_ADDR")); err != nil {
 			fmt.Fprintf(os.Stderr, "healthcheck failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if *cleanupCarts {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := runCartCleanup(ctx, os.Stdout, *cleanupBatch); err != nil {
+			fmt.Fprintf(os.Stderr, "cart cleanup failed: %v\n", err)
 			os.Exit(1)
 		}
 		return
@@ -248,12 +261,37 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
+		cartRepo, err := cart.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize cart repository", slog.Any("error", err))
+			return err
+		}
+		cartSvc, err := cart.NewService(cartRepo, storesSvc, cart.ServiceConfig{
+			CartTTL:          cfg.Cart.TTL,
+			CleanupRetention: cfg.Cart.CleanupRetention,
+		})
+		if err != nil {
+			logger.Error("failed to initialize cart service", slog.Any("error", err))
+			return err
+		}
+		cartHandler, err := cart.NewHandler(cartSvc, cart.HandlerConfig{
+			CartCookieName:   cfg.Cart.CookieName,
+			CartCookieSecure: cfg.Cart.CookieSecure,
+			CartTTL:          cfg.Cart.TTL,
+			TrustedProxies:   cfg.TrustedProxies,
+		})
+		if err != nil {
+			logger.Error("failed to initialize cart handler", slog.Any("error", err))
+			return err
+		}
+
 		serverOpts = append(serverOpts,
 			server.WithV1Routes(authHandler),
 			server.WithV1Routes(tenantsHandler),
 			server.WithV1Routes(storesHandler),
 			server.WithV1Routes(catalogHandler),
 			server.WithV1Routes(inventoryHandler),
+			server.WithV1Routes(cartHandler),
 		)
 
 		if cfg.Storage.IsConfigured() {
@@ -323,4 +361,33 @@ func openPostgresPool(ctx context.Context, cfg config.DatabaseConfig) (dbResourc
 		MaxConnIdleTime:   cfg.MaxConnIdleTime,
 		HealthCheckPeriod: cfg.HealthCheckPeriod,
 	})
+}
+
+func runCartCleanup(ctx context.Context, out io.Writer, batchLimit int) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	logger := logging.New(out, cfg.LogLevel, cfg.Env)
+
+	dbRes, err := openPostgresPool(ctx, cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer dbRes.Close()
+
+	pgDB, ok := dbRes.(*database.DB)
+	if !ok {
+		return fmt.Errorf("unexpected database resource type %T", dbRes)
+	}
+	repo, err := cart.NewPostgresRepository(pgDB)
+	if err != nil {
+		return err
+	}
+	deleted, err := repo.CleanupExpiredCartsGlobal(ctx, cfg.Cart.CleanupRetention, batchLimit)
+	if err != nil {
+		return err
+	}
+	logger.Info("expired guest carts cleaned up", slog.Int64("deleted_count", deleted))
+	return nil
 }
