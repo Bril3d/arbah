@@ -20,10 +20,12 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/catalog"
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
 	"github.com/Bril3d/arbah/services/api/internal/modules/inventory"
+	"github.com/Bril3d/arbah/services/api/internal/modules/media"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
+	"github.com/Bril3d/arbah/services/api/internal/platform/storage"
 	"github.com/Bril3d/arbah/services/api/internal/server"
 )
 
@@ -253,6 +255,49 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			server.WithV1Routes(catalogHandler),
 			server.WithV1Routes(inventoryHandler),
 		)
+
+		if cfg.Storage.IsConfigured() {
+			objectStore, err := storage.NewS3Storage(ctx, storage.S3Config{
+				Endpoint:        cfg.Storage.Endpoint,
+				PresignEndpoint: cfg.Storage.PresignEndpoint,
+				PublicBaseURL:   cfg.Storage.PublicBaseURL,
+				Bucket:          cfg.Storage.Bucket,
+				Region:          cfg.Storage.Region,
+				AccessKeyID:     cfg.Storage.AccessKeyID,
+				SecretAccessKey: cfg.Storage.SecretAccessKey,
+				UsePathStyle:    cfg.Storage.UsePathStyle,
+				PresignTTL:      cfg.Storage.PresignTTL,
+			})
+			if err != nil {
+				logger.Error("failed to initialize object storage", slog.Any("error", err))
+				return err
+			}
+			mediaRepo, err := media.NewPostgresRepository(pgDB)
+			if err != nil {
+				logger.Error("failed to initialize media repository", slog.Any("error", err))
+				return err
+			}
+			mediaSvc, err := media.NewService(mediaRepo, objectStore, media.ServiceConfig{
+				PresignTTL:       cfg.Storage.PresignTTL,
+				MaxFileSizeBytes: cfg.Storage.MaxFileSizeBytes,
+			})
+			if err != nil {
+				logger.Error("failed to initialize media service", slog.Any("error", err))
+				return err
+			}
+			mediaHandler, err := media.NewHandler(
+				mediaSvc,
+				identitySvc,
+				identitySvc,
+				csrfMgr,
+				cfg.Auth.SessionCookieName,
+			)
+			if err != nil {
+				logger.Error("failed to initialize media handler", slog.Any("error", err))
+				return err
+			}
+			serverOpts = append(serverOpts, server.WithV1Routes(mediaHandler))
+		}
 	}
 
 	srv, err := server.New(cfg, logger, dbRes, serverOpts...)
