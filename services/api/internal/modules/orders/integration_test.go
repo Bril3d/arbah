@@ -657,8 +657,15 @@ func TestOrdersCreationSnapshotsIdempotencyPriceAndCancellationIntegration(t *te
 		Order orders.Order `json:"order"`
 	}
 	_ = json.Unmarshal(snapRec.Body.Bytes(), &snapOut)
-	if snapOut.Order.Items[0].ProductName != "Heavy Canvas Tote" || snapOut.Order.Items[0].UnitPrice != "25.00" || snapOut.Order.Items[0].ProductID != nil {
-		t.Fatalf("expected immutable snapshot with nulled product_id, got %+v", snapOut.Order.Items[0])
+	var simpleSnap *orders.OrderItem
+	for i := range snapOut.Order.Items {
+		if snapOut.Order.Items[i].SKU == "TOTE-1" {
+			simpleSnap = &snapOut.Order.Items[i]
+			break
+		}
+	}
+	if simpleSnap == nil || simpleSnap.ProductName != "Heavy Canvas Tote" || simpleSnap.UnitPrice != "25.00" || simpleSnap.ProductID != nil {
+		t.Fatalf("expected immutable snapshot with nulled product_id, got %+v", snapOut.Order.Items)
 	}
 
 	// 7. Lifecycle transitions + RBAC + Payment/Order separation + Cancellation & exact-once reservation release.

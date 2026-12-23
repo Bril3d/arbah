@@ -994,7 +994,7 @@ func fetchOrderItems(ctx context.Context, tx pgx.Tx, orderID string) ([]OrderIte
 		       unit_price::text, currency_code, quantity, line_subtotal::text, created_at
 		FROM public.order_items
 		WHERE order_id = $1::uuid
-		ORDER BY created_at ASC, id ASC`,
+		ORDER BY created_at ASC, sku ASC, id ASC`,
 		orderID,
 	)
 	if err != nil {
