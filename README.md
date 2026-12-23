@@ -128,6 +128,7 @@ See [Docker Development Guide](docs/docker-development.md) for `Makefile` target
 - [Shipping Configuration](docs/shipping.md)
 - [Tax Engine & Decimal Calculations](docs/tax-engine.md)
 - [Discount & Promotion Engine](docs/discount-engine.md)
+- [Public Storefront (Astro)](docs/storefront.md)
 - [Tenant Onboarding & Custom Domains](docs/tenant-onboarding-and-domains.md)
 - [API Service Guide](services/api/README.md)
 - [Git & GitHub Workflow](docs/development/git-workflow.md)
