@@ -22,11 +22,20 @@ const CSRFHeader = "X-CSRF-Token"
 
 // SecurityHeaders sets baseline HTTP hardening headers on responses.
 func SecurityHeaders() gin.HandlerFunc {
+	return SecurityHeadersWithOptions(false)
+}
+
+// SecurityHeadersWithOptions sets baseline HTTP hardening headers and optional HSTS for TLS deployments.
+func SecurityHeadersWithOptions(enableHSTS bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		h := c.Writer.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if enableHSTS {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		if strings.HasPrefix(c.Request.URL.Path, "/api/v1/auth/") {
 			h.Set("Cache-Control", "no-store")
 		}
@@ -151,6 +160,9 @@ func (m *CSRFManager) RequireValidCSRF() gin.HandlerFunc {
 				abortError(c, http.StatusForbidden, "csrf_failed", "origin not allowed")
 				return
 			}
+		} else if strings.EqualFold(strings.TrimSpace(c.GetHeader("Sec-Fetch-Site")), "cross-site") {
+			abortError(c, http.StatusForbidden, "csrf_failed", "cross-site request rejected")
+			return
 		}
 
 		cookieToken, err := c.Cookie(m.cookieName)

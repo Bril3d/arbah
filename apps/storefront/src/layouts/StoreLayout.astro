@@ -24,7 +24,12 @@ const {
 
 const topCategories = ctx.categories.filter((c) => !c.parent_id).slice(0, 5);
 const currentPath = Astro.url.pathname;
-const jsonLdText = jsonLd ? JSON.stringify(jsonLd) : null;
+const jsonLdText = jsonLd
+  ? JSON.stringify(jsonLd)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029')
+  : null;
 ---
 
 <!doctype html>

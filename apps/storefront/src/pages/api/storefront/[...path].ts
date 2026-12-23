@@ -17,6 +17,7 @@ const ALLOWED_EXACT_PATHS = new Set([
   'POST:public/orders/lookup',
 ]);
 
+const MAX_PROXY_BODY_BYTES = 64 * 1024; // 64 KiB cap prevents memory exhaustion in Node proxy.
 const CART_ITEM_ID_RE = /^public\/cart\/items\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isAllowedStorefrontProxyRoute(method: string, relPath: string): boolean {
@@ -56,8 +57,14 @@ export const ALL: APIRoute = async ({ params, request }) => {
     return jsonError(400, 'invalid_host', 'Valid storefront hostname is required.');
   }
 
-  if (method !== 'GET' && method !== 'HEAD' && !verifyRequestOrigin(request, host)) {
-    return jsonError(403, 'csrf_origin_mismatch', 'Cross-origin mutation rejected.');
+  if (method !== 'GET' && method !== 'HEAD') {
+    const fetchSite = (request.headers.get('sec-fetch-site') ?? '').trim().toLowerCase();
+    if (!request.headers.get('origin') && fetchSite === 'cross-site') {
+      return jsonError(403, 'csrf_origin_mismatch', 'Cross-origin mutation rejected.');
+    }
+    if (!verifyRequestOrigin(request, host)) {
+      return jsonError(403, 'csrf_origin_mismatch', 'Cross-origin mutation rejected.');
+    }
   }
 
   const reqUrl = new URL(request.url);
@@ -67,6 +74,15 @@ export const ALL: APIRoute = async ({ params, request }) => {
     Accept: 'application/json',
     'X-Forwarded-Host': host,
   };
+
+  const trustForwarded =
+    (process.env['STOREFRONT_TRUST_FORWARDED_HOST'] ?? import.meta.env?.STOREFRONT_TRUST_FORWARDED_HOST) === 'true';
+  if (trustForwarded) {
+    const xff = request.headers.get('x-forwarded-for');
+    if (xff && xff.trim()) {
+      upstreamHeaders['X-Forwarded-For'] = xff.trim();
+    }
+  }
 
   const cookie = request.headers.get('cookie');
   if (cookie) {
@@ -79,7 +95,14 @@ export const ALL: APIRoute = async ({ params, request }) => {
 
   let bodyText: string | undefined;
   if (method !== 'GET' && method !== 'HEAD') {
+    const declaredLen = Number.parseInt(request.headers.get('content-length') ?? '', 10);
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_PROXY_BODY_BYTES) {
+      return jsonError(413, 'payload_too_large', 'Request body exceeds maximum allowed size.');
+    }
     bodyText = await request.text();
+    if (Buffer.byteLength(bodyText, 'utf8') > MAX_PROXY_BODY_BYTES) {
+      return jsonError(413, 'payload_too_large', 'Request body exceeds maximum allowed size.');
+    }
     if (bodyText) {
       upstreamHeaders['Content-Type'] = 'application/json';
     }
