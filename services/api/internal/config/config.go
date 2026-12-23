@@ -48,6 +48,10 @@ const (
 	defaultS3Region          = "us-east-1"
 	defaultS3PresignTTL      = 5 * time.Minute
 	defaultMediaMaxFileBytes = int64(10 * 1024 * 1024)
+
+	defaultCartCookieName       = "arbah_cart"
+	defaultCartTTL              = 168 * time.Hour // 7 days
+	defaultCartCleanupRetention = time.Duration(0)
 )
 
 var defaultCORSAllowedOrigins = []string{
@@ -113,6 +117,14 @@ func (s StorageConfig) IsConfigured() bool {
 	return s.Endpoint != "" && s.Bucket != "" && s.AccessKeyID != "" && s.SecretAccessKey != ""
 }
 
+// CartConfig holds guest shopping cart cookie and expiration settings.
+type CartConfig struct {
+	CookieName       string
+	CookieSecure     bool
+	TTL              time.Duration
+	CleanupRetention time.Duration
+}
+
 // Config holds validated runtime settings for the API server.
 type Config struct {
 	Env                 string
@@ -128,6 +140,7 @@ type Config struct {
 	CORS                CORSConfig
 	Domains             DomainConfig
 	Storage             StorageConfig
+	Cart                CartConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -179,6 +192,11 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			UsePathStyle:     true,
 			PresignTTL:       defaultS3PresignTTL,
 			MaxFileSizeBytes: defaultMediaMaxFileBytes,
+		},
+		Cart: CartConfig{
+			CookieName:       defaultCartCookieName,
+			TTL:              defaultCartTTL,
+			CleanupRetention: defaultCartCleanupRetention,
 		},
 	}
 
@@ -306,6 +324,7 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 
 	isDeployed := cfg.Env == "production" || cfg.Env == "staging"
 	cfg.Auth.SessionCookieSecure = isDeployed
+	cfg.Cart.CookieSecure = isDeployed
 
 	if raw, ok := lookup("SESSION_COOKIE_NAME"); ok {
 		name, err := parseCookieName("SESSION_COOKIE_NAME", raw)
@@ -324,6 +343,47 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			errs = append(errs, errors.New("SESSION_COOKIE_SECURE must be true in deployed environments"))
 		} else {
 			cfg.Auth.SessionCookieSecure = b
+			cfg.Cart.CookieSecure = b
+		}
+	}
+
+	if raw, ok := lookup("CART_COOKIE_NAME"); ok {
+		name, err := parseCookieName("CART_COOKIE_NAME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Cart.CookieName = name
+		}
+	}
+
+	if raw, ok := lookup("CART_COOKIE_SECURE"); ok {
+		b, err := parseBool("CART_COOKIE_SECURE", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else if isDeployed && !b {
+			errs = append(errs, errors.New("CART_COOKIE_SECURE must be true in deployed environments"))
+		} else {
+			cfg.Cart.CookieSecure = b
+		}
+	}
+
+	if raw, ok := lookup("CART_TTL"); ok {
+		d, err := parsePositiveDuration("CART_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else if d < time.Minute || d > 90*24*time.Hour {
+			errs = append(errs, errors.New("CART_TTL must be between 1m and 2160h"))
+		} else {
+			cfg.Cart.TTL = d
+		}
+	}
+
+	if raw, ok := lookup("CART_CLEANUP_RETENTION"); ok {
+		d, err := time.ParseDuration(strings.TrimSpace(raw))
+		if err != nil || d < 0 || d > 90*24*time.Hour {
+			errs = append(errs, errors.New("CART_CLEANUP_RETENTION must be a non-negative duration up to 2160h"))
+		} else {
+			cfg.Cart.CleanupRetention = d
 		}
 	}
 

@@ -416,3 +416,48 @@ func TestLoadStorageConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadCartConfig(t *testing.T) {
+	t.Run("loads defaults and overrides for cart cookie and expiration", func(t *testing.T) {
+		env := baseEnv()
+		env["CART_COOKIE_NAME"] = "custom_cart"
+		env["CART_TTL"] = "72h"
+		env["CART_CLEANUP_RETENTION"] = "24h"
+
+		cfg, err := config.LoadFromLookup(mapLookup(env))
+		if err != nil {
+			t.Fatalf("LoadFromLookup() error: %v", err)
+		}
+		if cfg.Cart.CookieName != "custom_cart" {
+			t.Errorf("CookieName = %q, want custom_cart", cfg.Cart.CookieName)
+		}
+		if cfg.Cart.TTL != 72*time.Hour {
+			t.Errorf("TTL = %v, want 72h", cfg.Cart.TTL)
+		}
+		if cfg.Cart.CleanupRetention != 24*time.Hour {
+			t.Errorf("CleanupRetention = %v, want 24h", cfg.Cart.CleanupRetention)
+		}
+	})
+
+	t.Run("requires CART_COOKIE_SECURE in production and validates CART_TTL", func(t *testing.T) {
+		env := baseEnv()
+		env["APP_ENV"] = "production"
+		env["SESSION_COOKIE_SECURE"] = "true"
+		env["CART_COOKIE_SECURE"] = "false"
+		env["CSRF_SECRET"] = strings.Repeat("a", 32)
+		env["S3_ENDPOINT"] = "https://acct.r2.cloudflarestorage.com"
+		env["S3_BUCKET"] = "arbah-media"
+		env["S3_ACCESS_KEY_ID"] = "key"
+		env["S3_SECRET_ACCESS_KEY"] = "secret"
+
+		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "CART_COOKIE_SECURE") {
+			t.Fatalf("expected CART_COOKIE_SECURE error, got %v", err)
+		}
+
+		env["CART_COOKIE_SECURE"] = "true"
+		env["CART_TTL"] = "10s"
+		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "CART_TTL") {
+			t.Fatalf("expected CART_TTL error, got %v", err)
+		}
+	})
+}
