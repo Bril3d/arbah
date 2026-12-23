@@ -1,0 +1,148 @@
+---
+import ProductPurchaseIsland from '@/components/ProductPurchaseIsland';
+import UnavailableView from '@/components/UnavailableView.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { fetchPublicProduct } from '@/lib/api-server';
+import { buildCanonicalUrl, buildProductImageFallback, buildProductJsonLd } from '@/lib/format';
+import { loadStorefrontContext } from '@/lib/store-context';
+import type { PublicProduct } from '@/lib/types';
+
+const ctx = await loadStorefrontContext(Astro);
+const slug = Astro.params['slug'] ?? '';
+
+let product: PublicProduct | null = null;
+let notFound = false;
+
+if (ctx.ok) {
+  const res = await fetchPublicProduct(ctx.host, slug);
+  if (res.ok && res.data?.product) {
+    product = res.data.product;
+  } else {
+    notFound = true;
+    Astro.response.status = res.status === 503 ? 503 : 404;
+  }
+}
+
+const canonical =
+  ctx.ok && product
+    ? buildCanonicalUrl(ctx.store.domain, `/products/${encodeURIComponent(product.slug)}`)
+    : undefined;
+const jsonLd =
+  ctx.ok && product && canonical
+    ? buildProductJsonLd(ctx.store, product, canonical)
+    : undefined;
+const categoryImage = product ? buildProductImageFallback(product) : null;
+---
+
+{!ctx.ok ? (
+  <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
+) : notFound || !product ? (
+  <StoreLayout ctx={ctx} title={`Product not found — ${ctx.theme.brandName}`}>
+    <section class="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
+      <h1 class="font-editorial text-4xl text-ink">Product not found</h1>
+      <p class="text-sm text-ink-muted">This product is unavailable or no longer active in this storefront.</p>
+      <div>
+        <a
+          href="/products"
+          class="inline-block bg-accent text-accent-ink px-5 py-2.5 text-sm font-medium control-radius"
+        >
+          Browse all products
+        </a>
+      </div>
+    </section>
+  </StoreLayout>
+) : (
+  <StoreLayout
+    ctx={ctx}
+    title={product.seo_title || `${product.name} — ${ctx.theme.brandName}`}
+    description={product.seo_description || product.short_description || ctx.theme.seoDescription}
+    canonicalUrl={canonical}
+    ogType="product"
+    jsonLd={jsonLd}
+  >
+    <article class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+      <nav aria-label="Breadcrumb" class="mb-8 text-xs text-ink-muted flex flex-wrap items-center gap-2">
+        <a href="/" class="hover:text-ink">Home</a>
+        <span>/</span>
+        <a href="/products" class="hover:text-ink">Products</a>
+        {product.categories && product.categories[0] && (
+          <>
+            <span>/</span>
+            <a
+              href={`/categories/${encodeURIComponent(product.categories[0].slug)}`}
+              class="hover:text-ink"
+            >
+              {product.categories[0].name}
+            </a>
+          </>
+        )}
+        <span>/</span>
+        <span class="text-ink font-medium">{product.name}</span>
+      </nav>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
+        <div class="lg:col-span-7">
+          <div class="aspect-[5/4] sm:aspect-[4/3] lg:aspect-[5/4] border border-hairline bg-muted overflow-hidden card-radius">
+            {categoryImage ? (
+              <img
+                src={categoryImage}
+                alt={product.name}
+                class="w-full h-full object-cover"
+              />
+            ) : (
+              <div class="w-full h-full p-7 sm:p-12 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-xs text-ink-muted border-b border-hairline pb-4">
+                  <span>{product.brand || ctx.theme.brandName}</span>
+                  <span>{product.product_type === 'variable' ? 'Variable edition' : 'Standard edition'}</span>
+                </div>
+                <div class="font-editorial text-3xl sm:text-5xl text-ink tracking-tight leading-tight max-w-lg">
+                  {product.name}
+                </div>
+                <div class="flex items-center justify-between text-xs text-ink-muted border-t border-hairline pt-4">
+                  <span>{product.categories?.map((c) => c.name).join(', ') || 'Store catalog'}</span>
+                  <span class="tabular-nums">{product.currency_code}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 lg:row-span-2 lg:sticky lg:top-24 bg-surface border border-hairline p-6 sm:p-8 space-y-6 card-radius">
+          <div class="space-y-2">
+            {product.brand && <div class="text-xs font-medium text-ink-muted">{product.brand}</div>}
+            <h1 class="font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-ink leading-tight">
+              {product.name}
+            </h1>
+            {product.short_description && (
+              <p class="text-sm text-ink-muted leading-relaxed">{product.short_description}</p>
+            )}
+          </div>
+
+          <ProductPurchaseIsland client:load product={product} />
+
+          {product.categories && product.categories.length > 0 && (
+            <div class="pt-4 border-t border-hairline flex flex-wrap gap-2">
+              {product.categories.map((cat) => (
+                <a
+                  href={`/categories/${encodeURIComponent(cat.slug)}`}
+                  class="px-2.5 py-1 text-xs border border-hairline bg-canvas text-ink-muted hover:text-ink hover:border-ink control-radius"
+                >
+                  {cat.name}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {product.description && (
+          <div class="lg:col-span-7 bg-surface border border-hairline p-6 sm:p-8 space-y-3 card-radius">
+            <h2 class="text-sm font-semibold text-ink">Product details</h2>
+            <p class="text-sm sm:text-base text-ink-muted leading-relaxed whitespace-pre-line max-w-[70ch]">
+              {product.description}
+            </p>
+          </div>
+        )}
+      </div>
+    </article>
+  </StoreLayout>
+)}

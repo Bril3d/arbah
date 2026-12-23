@@ -1,0 +1,91 @@
+---
+import { buildProductImageFallback, formatPriceRange, formatMoney } from '@/lib/format';
+import type { PublicProduct } from '@/lib/types';
+
+interface Props {
+  product: PublicProduct;
+  featured?: boolean;
+}
+
+const { product, featured = false } = Astro.props;
+const categoryImage = buildProductImageFallback(product);
+const primaryCategory = product.categories?.[0];
+const compareEligible =
+  product.product_type === 'simple' &&
+  product.compare_at_price &&
+  product.price &&
+  Number(product.compare_at_price) > Number(product.price);
+---
+
+<article class={`group flex flex-col border border-hairline bg-surface card-radius overflow-hidden transition-colors hover:border-ink ${featured ? 'md:flex-row' : ''}`}>
+  <a
+    href={`/products/${encodeURIComponent(product.slug)}`}
+    class={`block bg-muted relative overflow-hidden shrink-0 ${featured ? 'md:w-1/2 aspect-[4/3] md:aspect-auto' : 'aspect-[4/5]'}`}
+  >
+    {categoryImage ? (
+      <img
+        src={categoryImage}
+        alt={product.name}
+        loading="lazy"
+        class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+      />
+    ) : (
+      <div class="w-full h-full flex flex-col justify-between p-6 text-ink">
+        <div class="flex items-center justify-between text-xs text-ink-muted">
+          <span>{product.brand || primaryCategory?.name || 'Catalog'}</span>
+          {product.sku && <span class="tabular-nums">{product.sku}</span>}
+        </div>
+        <div class="font-editorial text-3xl sm:text-4xl text-ink/80 tracking-tight leading-tight">
+          {product.name}
+        </div>
+        <div class="flex items-center justify-between text-xs text-ink-muted border-t border-hairline pt-3">
+          <span>{product.product_type === 'variable' && product.variants ? `${product.variants.length} options` : 'Single edition'}</span>
+          <span>{product.in_stock ? 'Ready to ship' : 'Sold out'}</span>
+        </div>
+      </div>
+    )}
+
+    {!product.in_stock && (
+      <span class="absolute top-3 left-3 bg-surface/95 border border-hairline px-2.5 py-1 text-xs font-medium text-ink">
+        Out of stock
+      </span>
+    )}
+  </a>
+
+  <div class={`p-5 flex flex-col justify-between gap-4 flex-1 ${featured ? 'md:p-8' : ''}`}>
+    <div class="space-y-1.5">
+      {(product.brand || primaryCategory) && (
+        <div class="text-xs text-ink-muted">
+          {[product.brand, primaryCategory?.name].filter(Boolean).join(' / ')}
+        </div>
+      )}
+      <h3 class={`font-editorial text-ink leading-snug ${featured ? 'text-2xl sm:text-3xl' : 'text-lg'}`}>
+        <a href={`/products/${encodeURIComponent(product.slug)}`} class="hover:underline underline-offset-4">
+          {product.name}
+        </a>
+      </h3>
+      {product.short_description && (
+        <p class="text-sm text-ink-muted line-clamp-2 leading-relaxed">
+          {product.short_description}
+        </p>
+      )}
+    </div>
+
+    <div class="pt-3 border-t border-hairline flex items-baseline justify-between gap-3">
+      <div class="flex items-baseline gap-2 tabular-nums">
+        <span class="text-base font-semibold text-ink">{formatPriceRange(product)}</span>
+        {compareEligible && (
+          <span class="text-xs text-ink-muted line-through">
+            {formatMoney(product.compare_at_price, product.currency_code)}
+          </span>
+        )}
+      </div>
+      <a
+        href={`/products/${encodeURIComponent(product.slug)}`}
+        class="text-xs font-medium text-ink hover:text-accent underline underline-offset-4"
+      >
+        View details
+      </a>
+    </div>
+  </div>
+</article>

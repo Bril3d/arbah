@@ -1,0 +1,218 @@
+---
+import ProductCard from '@/components/ProductCard.astro';
+import UnavailableView from '@/components/UnavailableView.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { fetchPublicProducts } from '@/lib/api-server';
+import { buildCanonicalUrl, formatPriceRange } from '@/lib/format';
+import { loadStorefrontContext } from '@/lib/store-context';
+
+const ctx = await loadStorefrontContext(Astro);
+
+let products = [] as Awaited<ReturnType<typeof fetchPublicProducts>>['data'] extends infer D
+  ? D extends { products: infer P }
+    ? P
+    : never
+  : never;
+
+if (ctx.ok) {
+  const prodRes = await fetchPublicProducts(ctx.host, { limit: 8, sort: 'newest' });
+  if (prodRes.ok && prodRes.data?.products) {
+    products = prodRes.data.products;
+  }
+}
+
+const leadProduct = products[0] ?? null;
+const heroUsesLeadCard = ctx.ok && !ctx.theme.heroImageUrl && Boolean(leadProduct);
+const catalogProducts = heroUsesLeadCard && products.length > 1 ? products.slice(1, 7) : products.slice(0, 6);
+const topCategories = ctx.ok ? ctx.categories.slice(0, 6) : [];
+const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/') : undefined;
+---
+
+{!ctx.ok ? (
+  <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
+) : (
+  <StoreLayout ctx={ctx} canonicalUrl={canonical}>
+    <section class="border-b border-hairline bg-surface">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <div class="lg:col-span-7 space-y-6">
+          <h1 class="font-editorial text-4xl sm:text-5xl lg:text-6xl font-medium tracking-tight text-ink leading-[1.08] max-w-2xl">
+            {ctx.theme.heroTitle}
+          </h1>
+          <p class="text-base sm:text-lg text-ink-muted leading-relaxed max-w-xl">
+            {ctx.theme.heroSubtitle}
+          </p>
+
+          <form method="get" action="/products" class="max-w-md flex border border-hairline bg-canvas control-radius overflow-hidden">
+            <label for="hero-search" class="sr-only">Search catalog</label>
+            <input
+              id="hero-search"
+              type="search"
+              name="q"
+              placeholder="Search products, SKUs, or brands"
+              class="flex-1 h-11 px-4 bg-transparent text-sm text-ink focus:outline-none"
+            />
+            <button
+              type="submit"
+              class="px-4 text-xs font-semibold text-ink hover:bg-muted border-l border-hairline transition-colors cursor-pointer"
+            >
+              Search
+            </button>
+          </form>
+
+          <div class="flex flex-wrap items-center gap-4 pt-1">
+            <a
+              href={ctx.theme.heroCtaHref}
+              class="inline-flex items-center justify-center bg-accent text-accent-ink px-6 py-3 text-sm font-semibold control-radius hover:opacity-90 transition-opacity"
+            >
+              {ctx.theme.heroCtaLabel}
+            </a>
+            {topCategories.slice(0, 3).map((cat) => (
+              <a
+                href={`/categories/${encodeURIComponent(cat.slug)}`}
+                class="text-sm text-ink-muted hover:text-ink underline underline-offset-4 transition-colors"
+              >
+                {cat.name}
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <div class="lg:col-span-5">
+          {ctx.theme.heroImageUrl ? (
+            <div class="aspect-[4/5] border border-hairline bg-muted overflow-hidden card-radius">
+              <img
+                src={ctx.theme.heroImageUrl}
+                alt={ctx.theme.brandName}
+                class="w-full h-full object-cover"
+              />
+            </div>
+          ) : leadProduct ? (
+            <div class="border border-hairline bg-canvas p-6 sm:p-8 space-y-5 card-radius">
+              <div class="flex items-center justify-between text-xs text-ink-muted border-b border-hairline pb-3">
+                <span>Featured in catalog</span>
+                <span class="tabular-nums">{formatPriceRange(leadProduct)}</span>
+              </div>
+              <div class="space-y-2">
+                <h2 class="font-editorial text-3xl text-ink tracking-tight">
+                  <a href={`/products/${encodeURIComponent(leadProduct.slug)}`} class="hover:underline underline-offset-4">
+                    {leadProduct.name}
+                  </a>
+                </h2>
+                {leadProduct.short_description && (
+                  <p class="text-sm text-ink-muted leading-relaxed">
+                    {leadProduct.short_description}
+                  </p>
+                )}
+              </div>
+              <div class="pt-3 flex items-center justify-between border-t border-hairline text-sm">
+                <span class={leadProduct.in_stock ? 'text-success font-medium' : 'text-danger font-medium'}>
+                  {leadProduct.in_stock ? 'Available now' : 'Out of stock'}
+                </span>
+                <a
+                  href={`/products/${encodeURIComponent(leadProduct.slug)}`}
+                  class="font-semibold text-ink hover:text-accent underline underline-offset-4"
+                >
+                  Inspect item
+                </a>
+              </div>
+            </div>
+          ) : (
+            <div class="border border-hairline bg-muted p-8 aspect-[4/3] flex flex-col justify-between card-radius">
+              <div class="text-xs text-ink-muted">{ctx.store.domain}</div>
+              <div class="font-editorial text-3xl text-ink">{ctx.theme.brandName}</div>
+              <div class="text-xs text-ink-muted">Verified storefront</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+
+    {topCategories.length > 0 && (
+      <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-b border-hairline">
+        <div class="flex items-baseline justify-between mb-6">
+          <h2 class="font-editorial text-2xl sm:text-3xl font-medium text-ink">Browse by category</h2>
+          <a href="/products" class="text-sm text-ink-muted hover:text-ink underline underline-offset-4">
+            View full catalog
+          </a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {topCategories.map((cat) => (
+            <a
+              href={`/categories/${encodeURIComponent(cat.slug)}`}
+              class="group border border-hairline bg-surface p-5 flex items-center justify-between gap-4 hover:border-ink transition-colors card-radius"
+            >
+              <div class="min-w-0 space-y-1">
+                <div class="font-editorial text-xl text-ink group-hover:underline underline-offset-4 truncate">
+                  {cat.name}
+                </div>
+                {cat.description && (
+                  <p class="text-xs text-ink-muted line-clamp-1">{cat.description}</p>
+                )}
+              </div>
+              {cat.image_url && (
+                <img
+                  src={cat.image_url}
+                  alt={cat.name}
+                  loading="lazy"
+                  class="w-14 h-14 object-cover border border-hairline shrink-0"
+                />
+              )}
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-8">
+      <div class="flex items-baseline justify-between gap-4">
+        <div>
+          <h2 class="font-editorial text-2xl sm:text-3xl font-medium text-ink">Selected catalog</h2>
+          <p class="text-sm text-ink-muted mt-1">
+            Live availability and pricing in {ctx.store.currency_code}.
+          </p>
+        </div>
+        <a
+          href="/products"
+          class="text-sm font-medium text-ink hover:text-accent underline underline-offset-4 shrink-0"
+        >
+          See all products
+        </a>
+      </div>
+
+      {catalogProducts.length === 0 ? (
+        <div class="border border-hairline bg-surface p-10 text-center space-y-3">
+          <h3 class="font-editorial text-2xl text-ink">Catalog opening soon</h3>
+          <p class="text-sm text-ink-muted max-w-md mx-auto">
+            No active products have been published to this storefront yet.
+          </p>
+        </div>
+      ) : (
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {catalogProducts.map((product) => (
+            <ProductCard product={product} />
+          ))}
+        </div>
+      )}
+    </section>
+
+    {ctx.theme.promoBanner && (
+      <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
+        <div class="bg-accent text-accent-ink p-8 sm:p-12 grid grid-cols-1 md:grid-cols-12 gap-6 items-center card-radius">
+          <div class="md:col-span-8 space-y-2">
+            <div class="text-xs opacity-80">{ctx.theme.promoBanner.label}</div>
+            <h2 class="font-editorial text-3xl sm:text-4xl font-medium">{ctx.theme.promoBanner.title}</h2>
+            <p class="text-sm opacity-90 max-w-2xl leading-relaxed">{ctx.theme.promoBanner.description}</p>
+          </div>
+          <div class="md:col-span-4 md:text-right">
+            <a
+              href={ctx.theme.promoBanner.ctaHref}
+              class="inline-block bg-surface text-ink px-6 py-3 text-sm font-semibold control-radius hover:opacity-90 transition-opacity"
+            >
+              {ctx.theme.promoBanner.ctaLabel}
+            </a>
+          </div>
+        </div>
+      </section>
+    )}
+  </StoreLayout>
+)}

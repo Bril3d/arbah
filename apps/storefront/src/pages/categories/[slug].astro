@@ -1,0 +1,92 @@
+---
+import CatalogBrowser from '@/components/CatalogBrowser.astro';
+import UnavailableView from '@/components/UnavailableView.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { fetchPublicCategoryProducts } from '@/lib/api-server';
+import { buildCanonicalUrl } from '@/lib/format';
+import { loadStorefrontContext } from '@/lib/store-context';
+import type { PageMeta, PublicProduct } from '@/lib/types';
+
+const ctx = await loadStorefrontContext(Astro);
+const slug = Astro.params['slug'] ?? '';
+
+const url = Astro.url;
+const q = (url.searchParams.get('q') ?? '').trim();
+const sort = (url.searchParams.get('sort') ?? 'newest').trim();
+const minPrice = (url.searchParams.get('min_price') ?? '').trim();
+const maxPrice = (url.searchParams.get('max_price') ?? '').trim();
+const rawPage = parseInt(url.searchParams.get('page') ?? '1', 10);
+const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+
+const matchedCategory = ctx.ok ? ctx.categories.find((c) => c.slug === slug) : undefined;
+let products: PublicProduct[] = [];
+let pagination: PageMeta = { page, limit: 20, total: 0 };
+let errorMsg: string | null = null;
+let notFound = false;
+
+if (ctx.ok) {
+  const res = await fetchPublicCategoryProducts(ctx.host, slug, {
+    page,
+    limit: 20,
+    q,
+    sort,
+    min_price: minPrice,
+    max_price: maxPrice,
+  });
+  if (res.ok && res.data) {
+    products = res.data.products ?? [];
+    pagination = res.data.pagination ?? pagination;
+  } else if (res.status === 404) {
+    notFound = true;
+    Astro.response.status = 404;
+  } else {
+    errorMsg = res.errorMessage ?? 'Unable to load category items right now.';
+  }
+}
+
+const heading = matchedCategory?.name ?? slug;
+const canonical = ctx.ok
+  ? buildCanonicalUrl(ctx.store.domain, `/categories/${encodeURIComponent(slug)}`)
+  : undefined;
+---
+
+{!ctx.ok ? (
+  <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
+) : (
+  <StoreLayout
+    ctx={ctx}
+    title={`${heading} — ${ctx.theme.brandName}`}
+    description={matchedCategory?.description || `Browse ${heading} at ${ctx.theme.brandName}.`}
+    canonicalUrl={canonical}
+  >
+    {notFound ? (
+      <section class="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
+        <h1 class="font-editorial text-4xl text-ink">Category not found</h1>
+        <p class="text-sm text-ink-muted">The requested category is unavailable in this store.</p>
+        <div>
+          <a
+            href="/products"
+            class="inline-block bg-accent text-accent-ink px-5 py-2.5 text-sm font-medium control-radius"
+          >
+            Return to catalog
+          </a>
+        </div>
+      </section>
+    ) : (
+      <CatalogBrowser
+        heading={heading}
+        description={matchedCategory?.description}
+        products={products}
+        pagination={pagination}
+        categories={ctx.categories}
+        basePath={`/categories/${encodeURIComponent(slug)}`}
+        activeCategorySlug={slug}
+        q={q}
+        sort={sort}
+        minPrice={minPrice}
+        maxPrice={maxPrice}
+        errorMsg={errorMsg}
+      />
+    )}
+  </StoreLayout>
+)}

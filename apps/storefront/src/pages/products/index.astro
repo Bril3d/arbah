@@ -1,0 +1,70 @@
+---
+import CatalogBrowser from '@/components/CatalogBrowser.astro';
+import UnavailableView from '@/components/UnavailableView.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { fetchPublicProducts } from '@/lib/api-server';
+import { buildCanonicalUrl } from '@/lib/format';
+import { loadStorefrontContext } from '@/lib/store-context';
+import type { PageMeta, PublicProduct } from '@/lib/types';
+
+const ctx = await loadStorefrontContext(Astro);
+
+const url = Astro.url;
+const q = (url.searchParams.get('q') ?? '').trim();
+const category = (url.searchParams.get('category') ?? '').trim();
+const sort = (url.searchParams.get('sort') ?? 'newest').trim();
+const minPrice = (url.searchParams.get('min_price') ?? '').trim();
+const maxPrice = (url.searchParams.get('max_price') ?? '').trim();
+const rawPage = parseInt(url.searchParams.get('page') ?? '1', 10);
+const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+
+let products: PublicProduct[] = [];
+let pagination: PageMeta = { page, limit: 20, total: 0 };
+let errorMsg: string | null = null;
+
+if (ctx.ok) {
+  const res = await fetchPublicProducts(ctx.host, {
+    page,
+    limit: 20,
+    q,
+    category,
+    sort,
+    min_price: minPrice,
+    max_price: maxPrice,
+  });
+  if (res.ok && res.data) {
+    products = res.data.products ?? [];
+    pagination = res.data.pagination ?? pagination;
+  } else {
+    errorMsg = res.errorMessage ?? 'Unable to load catalog items right now.';
+  }
+}
+
+const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/products') : undefined;
+---
+
+{!ctx.ok ? (
+  <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
+) : (
+  <StoreLayout
+    ctx={ctx}
+    title={`Catalog — ${ctx.theme.brandName}`}
+    description={`Browse products at ${ctx.theme.brandName}.`}
+    canonicalUrl={canonical}
+  >
+    <CatalogBrowser
+      heading="All products"
+      description={`Active assortment priced in ${ctx.store.currency_code}.`}
+      products={products}
+      pagination={pagination}
+      categories={ctx.categories}
+      basePath="/products"
+      activeCategorySlug={category || undefined}
+      q={q}
+      sort={sort}
+      minPrice={minPrice}
+      maxPrice={maxPrice}
+      errorMsg={errorMsg}
+    />
+  </StoreLayout>
+)}
