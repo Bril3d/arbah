@@ -1,0 +1,65 @@
+# Arbah Production Reverse Proxy (Caddy 2)
+# Terminates TLS, enforces HTTPS redirects, overwrites forwarded headers safely,
+# and gates on-demand custom merchant domain certificates via Go API verification.
+#
+# Required environment variables:
+#   API_DOMAIN            e.g. api.example.com
+#   ADMIN_DOMAIN          e.g. admin.example.com
+#   PLATFORM_BASE_DOMAIN  e.g. example.com
+#   ACME_EMAIL            operator email for Let's Encrypt notifications
+
+{
+	email {$ACME_EMAIL}
+	admin off
+	on_demand_tls {
+		# Internal-only check (never routed publicly) returns 200 only for verified active store domains.
+		ask http://api:9091/internal/tls-ask
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+# Go API (never exposes internal metrics listener :9091 publicly)
+{$API_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+	reverse_proxy api:8080 {
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# React Merchant Admin Dashboard
+{$ADMIN_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+	reverse_proxy admin:8080 {
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}
+
+# Merchant Custom Domains & Wildcard/Storefront Domains
+# Unknown, unverified, or suspended hostnames are denied by on_demand_tls.ask before TLS issuance.
+https:// {
+	tls {
+		on_demand
+	}
+	import security_headers
+	encode zstd gzip
+	reverse_proxy storefront:4321 {
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+	}
+}
