@@ -160,9 +160,14 @@ go build ./...
 To run PostgreSQL integration tests (requires `postgres-test` running via `docker compose --profile test up -d postgres-test` and `TEST_DATABASE_URL` exported):
 
 ```powershell
-$env:TEST_DATABASE_URL = "postgres://arbah_test_user:changeme-local-test-only@127.0.0.1:5433/arbah_test?sslmode=disable"
+$env:TEST_DATABASE_URL = "postgres://arbah_test_app:changeme-local-test-app-only@127.0.0.1:5433/arbah_test?sslmode=disable"
+$env:TEST_MIGRATION_DATABASE_URL = "postgres://arbah_test_user:changeme-local-test-only@127.0.0.1:5433/arbah_test?sslmode=disable"
 go test -tags=integration ./...
 ```
+
+## Pricing, Shipping, Taxes & Discounts
+
+Store-scoped shipping zones/methods, tax rules (inclusive/exclusive), discount codes/automatic promotions, and cart/order calculation endpoints are implemented under `internal/modules/pricing` and documented in [shipping.md](../../docs/shipping.md), [tax-engine.md](../../docs/tax-engine.md), and [discount-engine.md](../../docs/discount-engine.md).
 
 ## Building
 
