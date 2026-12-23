@@ -8,13 +8,32 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/config"
 )
 
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 type fakeDBResource struct {
+	mu     sync.Mutex
 	closed bool
 }
 
@@ -23,7 +42,15 @@ func (f *fakeDBResource) Ping(context.Context) error {
 }
 
 func (f *fakeDBResource) Close() {
+	f.mu.Lock()
 	f.closed = true
+	f.mu.Unlock()
+}
+
+func (f *fakeDBResource) isClosed() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.closed
 }
 
 func TestRunRejectsInvalidConfiguration(t *testing.T) {
@@ -74,7 +101,7 @@ func TestRunStartsAndClosesDatabaseOnShutdown(t *testing.T) {
 
 	fakeDB := &fakeDBResource{}
 	ctx, cancel := context.WithCancel(context.Background())
-	var out bytes.Buffer
+	var out syncBuffer
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- runWithDBOpener(ctx, &out, func(context.Context, config.DatabaseConfig) (dbResource, error) {
@@ -105,7 +132,7 @@ func TestRunStartsAndClosesDatabaseOnShutdown(t *testing.T) {
 		t.Fatal("timed out waiting for runWithDBOpener() to exit")
 	}
 
-	if !fakeDB.closed {
+	if !fakeDB.isClosed() {
 		t.Error("expected database pool Close() to be called during graceful shutdown")
 	}
 	if !strings.Contains(out.String(), "http server stopped") {
