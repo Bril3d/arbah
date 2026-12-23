@@ -222,6 +222,7 @@ type CreatePublicOrderInput struct {
 	CustomerEmail         string
 	CustomerPhone         string
 	CustomerNote          string
+	PaymentMethod         string
 	ShippingAddress       AddressInput
 	BillingSameAsShipping bool
 	BillingAddress        *AddressInput

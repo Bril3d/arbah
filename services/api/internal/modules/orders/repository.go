@@ -50,17 +50,41 @@ type Repository interface {
 	CancelOrder(ctx context.Context, sc middleware.StoreContext, orderID, reason string) (Order, OrderStatus, error)
 }
 
+// CheckoutPaymentHook integrates optional atomic payment initiation during order creation
+// and uncollected payment cancellation without creating a circular dependency on payments.
+type CheckoutPaymentHook interface {
+	InitiateCheckoutPaymentInTx(ctx context.Context, tx pgx.Tx, tenantID, storeID, orderID, orderNumber, methodType, amount, currency string, now time.Time) (PaymentStatus, error)
+	HandleOrderCancelledInTx(ctx context.Context, tx pgx.Tx, tenantID, storeID, orderID, userID string) error
+}
+
+// RepoOption customizes PostgresRepository construction.
+type RepoOption func(*PostgresRepository)
+
+// WithPaymentHook attaches a CheckoutPaymentHook for atomic checkout payment creation & cancellation sync.
+func WithPaymentHook(hook CheckoutPaymentHook) RepoOption {
+	return func(r *PostgresRepository) {
+		r.paymentHook = hook
+	}
+}
+
 // PostgresRepository implements Repository using transaction-local PostgreSQL RLS.
 type PostgresRepository struct {
-	db *database.DB
+	db          *database.DB
+	paymentHook CheckoutPaymentHook
 }
 
 // NewPostgresRepository constructs an orders PostgresRepository.
-func NewPostgresRepository(db *database.DB) (*PostgresRepository, error) {
+func NewPostgresRepository(db *database.DB, opts ...RepoOption) (*PostgresRepository, error) {
 	if db == nil {
 		return nil, errors.New("orders: database must not be nil")
 	}
-	return &PostgresRepository{db: db}, nil
+	repo := &PostgresRepository{db: db}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(repo)
+		}
+	}
+	return repo, nil
 }
 
 // CreateOrderFromCart atomically validates a guest cart, revalidates catalog/pricing/stock,
@@ -366,6 +390,28 @@ func (r *PostgresRepository) CreateOrderFromCart(
 		))
 		if err != nil {
 			return mapOrderPGError(err)
+		}
+
+		if input.PaymentMethod != "" {
+			if r.paymentHook == nil {
+				return fmt.Errorf("%w: payment method %q is not supported", ErrConflict, input.PaymentMethod)
+			}
+			payStatus, err := r.paymentHook.InitiateCheckoutPaymentInTx(
+				ctx, tx, tc.TenantID, tc.StoreID, orderRec.ID, orderRec.OrderNumber,
+				input.PaymentMethod, orderRec.GrandTotal, storeCurrency, now,
+			)
+			if err != nil {
+				return err
+			}
+			if payStatus != "" && payStatus != orderRec.PaymentStatus {
+				if _, err := tx.Exec(ctx, `
+					UPDATE public.orders SET payment_status = $2, updated_at = $3 WHERE id = $1::uuid`,
+					orderRec.ID, string(payStatus), now,
+				); err != nil {
+					return err
+				}
+				orderRec.PaymentStatus = payStatus
+			}
 		}
 
 		for _, addr := range []OrderAddress{input.ShippingAddress, input.BillingAddress} {
@@ -784,6 +830,11 @@ func (r *PostgresRepository) CancelOrder(ctx context.Context, sc middleware.Stor
 
 		if err := releaseReservationsForOrderLocked(ctx, tx, sc, current.ID, current.OrderNumber); err != nil {
 			return err
+		}
+		if r.paymentHook != nil {
+			if err := r.paymentHook.HandleOrderCancelledInTx(ctx, tx, sc.TenantID, sc.StoreID, current.ID, sc.UserID); err != nil {
+				return err
+			}
 		}
 
 		refundReq := current.RefundRequired ||

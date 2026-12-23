@@ -114,6 +114,7 @@ func ComputeCheckoutRequestHash(cartTokenHash string, in sanitizedCreateOrderInp
 		Email         string        `json:"email"`
 		Phone         string        `json:"phone"`
 		Note          string        `json:"note"`
+		PaymentMethod string        `json:"payment_method"`
 		Shipping      canonicalAddr `json:"shipping"`
 		Billing       canonicalAddr `json:"billing"`
 	}{
@@ -122,6 +123,7 @@ func ComputeCheckoutRequestHash(cartTokenHash string, in sanitizedCreateOrderInp
 		Email:         in.CustomerEmail,
 		Phone:         in.CustomerPhone,
 		Note:          in.CustomerNote,
+		PaymentMethod: in.PaymentMethod,
 		Shipping:      toCanon(in.ShippingAddress),
 		Billing:       toCanon(in.BillingAddress),
 	}
@@ -161,6 +163,7 @@ type sanitizedCreateOrderInput struct {
 	CustomerEmail   string
 	CustomerPhone   string
 	CustomerNote    string
+	PaymentMethod   string
 	ShippingAddress OrderAddress
 	BillingAddress  OrderAddress
 }
@@ -181,6 +184,10 @@ func validateCreateOrderInput(in CreatePublicOrderInput) (sanitizedCreateOrderIn
 	note, err := normalizeOptionalText(in.CustomerNote, "customer_note", maxNoteLength)
 	if err != nil {
 		return sanitizedCreateOrderInput{}, err
+	}
+	payMethod := strings.ToLower(strings.TrimSpace(in.PaymentMethod))
+	if len(payMethod) > 50 {
+		return sanitizedCreateOrderInput{}, fmt.Errorf("%w: payment_method must not exceed 50 characters", ErrInvalidInput)
 	}
 
 	shipping, err := normalizeAddress("shipping", in.ShippingAddress)
@@ -204,6 +211,7 @@ func validateCreateOrderInput(in CreatePublicOrderInput) (sanitizedCreateOrderIn
 		CustomerEmail:   email,
 		CustomerPhone:   phone,
 		CustomerNote:    note,
+		PaymentMethod:   payMethod,
 		ShippingAddress: shipping,
 		BillingAddress:  billing,
 	}, nil

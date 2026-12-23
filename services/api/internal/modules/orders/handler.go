@@ -20,6 +20,7 @@ type createPublicOrderRequest struct {
 	CustomerEmail         string        `json:"customer_email"`
 	CustomerPhone         string        `json:"customer_phone"`
 	CustomerNote          string        `json:"customer_note"`
+	PaymentMethod         string        `json:"payment_method"`
 	ShippingAddress       AddressInput  `json:"shipping_address"`
 	BillingSameAsShipping bool          `json:"billing_same_as_shipping"`
 	BillingAddress        *AddressInput `json:"billing_address"`
@@ -163,6 +164,7 @@ func (h *Handler) handleCreatePublicOrder(c *gin.Context) {
 		CustomerEmail:         req.CustomerEmail,
 		CustomerPhone:         req.CustomerPhone,
 		CustomerNote:          req.CustomerNote,
+		PaymentMethod:         req.PaymentMethod,
 		ShippingAddress:       req.ShippingAddress,
 		BillingSameAsShipping: req.BillingSameAsShipping,
 		BillingAddress:        req.BillingAddress,

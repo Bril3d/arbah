@@ -23,6 +23,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/inventory"
 	"github.com/Bril3d/arbah/services/api/internal/modules/media"
 	"github.com/Bril3d/arbah/services/api/internal/modules/orders"
+	"github.com/Bril3d/arbah/services/api/internal/modules/payments"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
@@ -286,7 +287,37 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
-		ordersRepo, err := orders.NewPostgresRepository(pgDB)
+		paymentsRepo, err := payments.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize payments repository", slog.Any("error", err))
+			return err
+		}
+		paymentsReg, err := payments.NewProviderRegistry(payments.NewCODProvider())
+		if err != nil {
+			logger.Error("failed to initialize payments registry", slog.Any("error", err))
+			return err
+		}
+		paymentsSvc, err := payments.NewService(paymentsRepo, storesSvc, paymentsReg)
+		if err != nil {
+			logger.Error("failed to initialize payments service", slog.Any("error", err))
+			return err
+		}
+		paymentsHandler, err := payments.NewHandler(
+			paymentsSvc,
+			identitySvc,
+			identitySvc,
+			csrfMgr,
+			payments.HandlerConfig{
+				SessionCookieName: cfg.Auth.SessionCookieName,
+				TrustedProxies:    cfg.TrustedProxies,
+			},
+		)
+		if err != nil {
+			logger.Error("failed to initialize payments handler", slog.Any("error", err))
+			return err
+		}
+
+		ordersRepo, err := orders.NewPostgresRepository(pgDB, orders.WithPaymentHook(paymentsSvc))
 		if err != nil {
 			logger.Error("failed to initialize orders repository", slog.Any("error", err))
 			return err
@@ -325,6 +356,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			server.WithV1Routes(inventoryHandler),
 			server.WithV1Routes(cartHandler),
 			server.WithV1Routes(ordersHandler),
+			server.WithV1Routes(paymentsHandler),
 		)
 
 		if cfg.Storage.IsConfigured() {
