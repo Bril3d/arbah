@@ -100,6 +100,7 @@ type Product struct {
 	Price            *string          `json:"price,omitempty"`
 	CompareAtPrice   *string          `json:"compare_at_price,omitempty"`
 	CurrencyCode     string           `json:"currency_code"`
+	WeightGrams      *int             `json:"weight_grams,omitempty"`
 	SEOTitle         string           `json:"seo_title"`
 	SEODescription   string           `json:"seo_description"`
 	Categories       []Category       `json:"categories,omitempty"`
@@ -211,6 +212,7 @@ type CreateProductInput struct {
 	SKU              *string
 	Price            *string
 	CompareAtPrice   *string
+	WeightGrams      *int
 	SEOTitle         string
 	SEODescription   string
 	CategoryIDs      []string
@@ -232,6 +234,8 @@ type UpdateProductInput struct {
 	Price               *string
 	CompareAtPrice      *string
 	ClearCompareAtPrice bool
+	WeightGrams         *int
+	ClearWeight         bool
 	SEOTitle            *string
 	SEODescription      *string
 	CategoryIDs         []string

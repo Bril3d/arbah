@@ -299,15 +299,15 @@ func (r *PostgresRepository) CreateProduct(ctx context.Context, sc middleware.St
 			INSERT INTO public.products (
 				tenant_id, store_id, name, slug, description, short_description,
 				status, product_type, brand, sku, price, compare_at_price,
-				currency_code, seo_title, seo_description
+				currency_code, weight_grams, seo_title, seo_description
 			)
-			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11::numeric(12,2), $12::numeric(12,2), $13, $14, $15)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11::numeric(12,2), $12::numeric(12,2), $13, $14, $15, $16)
 			RETURNING id::text, tenant_id::text, store_id::text, name, slug, description, short_description,
 			          status, product_type, brand, sku, price::text, compare_at_price::text,
-			          currency_code, seo_title, seo_description, created_at, updated_at`,
+			          currency_code, weight_grams, seo_title, seo_description, created_at, updated_at`,
 			sc.TenantID, sc.StoreID, input.Name, input.Slug, input.Description, input.ShortDescription,
 			input.Status, input.ProductType, input.Brand, input.SKU, input.Price, input.CompareAtPrice,
-			currencyCode, input.SEOTitle, input.SEODescription,
+			currencyCode, input.WeightGrams, input.SEOTitle, input.SEODescription,
 		))
 		if err != nil {
 			return mapProductPGError(err)
@@ -416,7 +416,7 @@ func (r *PostgresRepository) ListProducts(ctx context.Context, sc middleware.Sto
 			)
 			SELECT p.id::text, p.tenant_id::text, p.store_id::text, p.name, p.slug, p.description, p.short_description,
 			       p.status, p.product_type, p.brand, p.sku, p.price::text, p.compare_at_price::text,
-			       p.currency_code, p.seo_title, p.seo_description, p.created_at, p.updated_at
+			       p.currency_code, p.weight_grams, p.seo_title, p.seo_description, p.created_at, p.updated_at
 			FROM public.products p
 			INNER JOIN product_pricing pp ON pp.id = p.id
 			WHERE ($1::text IS NULL OR p.status = $1)
@@ -462,7 +462,7 @@ func (r *PostgresRepository) GetProduct(ctx context.Context, sc middleware.Store
 		p, err := scanProduct(tx.QueryRow(ctx, `
 			SELECT id::text, tenant_id::text, store_id::text, name, slug, description, short_description,
 			       status, product_type, brand, sku, price::text, compare_at_price::text,
-			       currency_code, seo_title, seo_description, created_at, updated_at
+			       currency_code, weight_grams, seo_title, seo_description, created_at, updated_at
 			FROM public.products
 			WHERE id = $1::uuid`, productID))
 		if err != nil {
@@ -502,7 +502,7 @@ func (r *PostgresRepository) UpdateProduct(ctx context.Context, sc middleware.St
 		current, err := scanProduct(tx.QueryRow(ctx, `
 			SELECT id::text, tenant_id::text, store_id::text, name, slug, description, short_description,
 			       status, product_type, brand, sku, price::text, compare_at_price::text,
-			       currency_code, seo_title, seo_description, created_at, updated_at
+			       currency_code, weight_grams, seo_title, seo_description, created_at, updated_at
 			FROM public.products
 			WHERE id = $1::uuid
 			FOR UPDATE`, productID))
@@ -567,6 +567,16 @@ func (r *PostgresRepository) UpdateProduct(ctx context.Context, sc middleware.St
 			}
 		}
 
+		weightGrams := current.WeightGrams
+		if input.ClearWeight {
+			weightGrams = nil
+		} else if input.WeightGrams != nil {
+			if current.ProductType == ProductTypeVariable {
+				return fmt.Errorf("%w: variable product weight must be managed through variants", ErrConflict)
+			}
+			weightGrams = input.WeightGrams
+		}
+
 		seoTitle := current.SEOTitle
 		if input.SEOTitle != nil {
 			seoTitle = *input.SEOTitle
@@ -587,14 +597,15 @@ func (r *PostgresRepository) UpdateProduct(ctx context.Context, sc middleware.St
 			    sku = $8,
 			    price = $9::numeric(12,2),
 			    compare_at_price = $10::numeric(12,2),
-			    seo_title = $11,
-			    seo_description = $12,
+			    weight_grams = $11,
+			    seo_title = $12,
+			    seo_description = $13,
 			    updated_at = NOW()
 			WHERE id = $1::uuid
 			RETURNING id::text, tenant_id::text, store_id::text, name, slug, description, short_description,
 			          status, product_type, brand, sku, price::text, compare_at_price::text,
-			          currency_code, seo_title, seo_description, created_at, updated_at`,
-			productID, name, slug, desc, shortDesc, status, brand, sku, price, compareAt, seoTitle, seoDesc,
+			          currency_code, weight_grams, seo_title, seo_description, created_at, updated_at`,
+			productID, name, slug, desc, shortDesc, status, brand, sku, price, compareAt, weightGrams, seoTitle, seoDesc,
 		))
 		if err != nil {
 			return mapProductPGError(err)
@@ -1367,7 +1378,7 @@ func scanProduct(row pgx.Row) (Product, error) {
 	err := row.Scan(
 		&p.ID, &p.TenantID, &p.StoreID, &p.Name, &p.Slug, &p.Description, &p.ShortDescription,
 		&statusStr, &typeStr, &p.Brand, &p.SKU, &p.Price, &p.CompareAtPrice,
-		&p.CurrencyCode, &p.SEOTitle, &p.SEODescription, &p.CreatedAt, &p.UpdatedAt,
+		&p.CurrencyCode, &p.WeightGrams, &p.SEOTitle, &p.SEODescription, &p.CreatedAt, &p.UpdatedAt,
 	)
 	if err != nil {
 		return Product{}, err

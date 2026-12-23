@@ -233,12 +233,16 @@ func (s *Service) CreateProduct(ctx context.Context, sc middleware.StoreContext,
 		if !allowNeg && input.InitialStock < 0 {
 			return Product{}, fmt.Errorf("%w: initial_stock cannot be negative unless allow_negative is enabled", ErrInvalidInput)
 		}
+		if input.WeightGrams != nil && *input.WeightGrams < 0 {
+			return Product{}, fmt.Errorf("%w: weight_grams must be non-negative", ErrInvalidInput)
+		}
 
 	case ProductTypeVariable:
 		if (input.SKU != nil && strings.TrimSpace(*input.SKU) != "") ||
 			(input.Price != nil && strings.TrimSpace(*input.Price) != "") ||
-			(input.CompareAtPrice != nil && strings.TrimSpace(*input.CompareAtPrice) != "") {
-			return Product{}, fmt.Errorf("%w: variable products must define SKU and pricing on variants, not at product level", ErrInvalidInput)
+			(input.CompareAtPrice != nil && strings.TrimSpace(*input.CompareAtPrice) != "") ||
+			input.WeightGrams != nil {
+			return Product{}, fmt.Errorf("%w: variable products must define SKU, pricing, and weight on variants, not at product level", ErrInvalidInput)
 		}
 		if input.InitialStock != 0 {
 			return Product{}, fmt.Errorf("%w: variable products must configure initial_stock per variant", ErrInvalidInput)
@@ -256,6 +260,7 @@ func (s *Service) CreateProduct(ctx context.Context, sc middleware.StoreContext,
 		SKU:              sku,
 		Price:            price,
 		CompareAtPrice:   compareAt,
+		WeightGrams:      input.WeightGrams,
 		SEOTitle:         seoTitle,
 		SEODescription:   seoDesc,
 		CategoryIDs:      categoryIDs,
@@ -291,7 +296,8 @@ func (s *Service) UpdateProduct(ctx context.Context, sc middleware.StoreContext,
 	}
 	if input.Name == nil && input.Slug == nil && input.Description == nil && input.ShortDescription == nil &&
 		input.Status == nil && input.Brand == nil && !input.ClearBrand && input.SKU == nil && input.Price == nil &&
-		input.CompareAtPrice == nil && !input.ClearCompareAtPrice && input.SEOTitle == nil && input.SEODescription == nil &&
+		input.CompareAtPrice == nil && !input.ClearCompareAtPrice && input.WeightGrams == nil && !input.ClearWeight &&
+		input.SEOTitle == nil && input.SEODescription == nil &&
 		!input.ReplaceCategories {
 		return Product{}, fmt.Errorf("%w: at least one updatable field is required", ErrInvalidInput)
 	}
@@ -299,6 +305,7 @@ func (s *Service) UpdateProduct(ctx context.Context, sc middleware.StoreContext,
 	sanitized := UpdateProductInput{
 		ClearBrand:          input.ClearBrand,
 		ClearCompareAtPrice: input.ClearCompareAtPrice,
+		ClearWeight:         input.ClearWeight,
 		ReplaceCategories:   input.ReplaceCategories,
 	}
 
@@ -365,6 +372,12 @@ func (s *Service) UpdateProduct(ctx context.Context, sc middleware.StoreContext,
 			return Product{}, err
 		}
 		sanitized.CompareAtPrice = &v
+	}
+	if !input.ClearWeight && input.WeightGrams != nil {
+		if *input.WeightGrams < 0 {
+			return Product{}, fmt.Errorf("%w: weight_grams must be non-negative", ErrInvalidInput)
+		}
+		sanitized.WeightGrams = input.WeightGrams
 	}
 	if input.SEOTitle != nil {
 		v, err := normalizeOptionalText(*input.SEOTitle, "seo_title", maxSEOTitleLength)

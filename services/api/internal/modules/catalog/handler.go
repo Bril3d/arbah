@@ -46,6 +46,7 @@ type createProductRequest struct {
 	SKU              *string  `json:"sku"`
 	Price            *string  `json:"price"`
 	CompareAtPrice   *string  `json:"compare_at_price"`
+	WeightGrams      *int     `json:"weight_grams"`
 	SEOTitle         string   `json:"seo_title"`
 	SEODescription   string   `json:"seo_description"`
 	CategoryIDs      []string `json:"category_ids"`
@@ -66,6 +67,8 @@ type updateProductRequest struct {
 	Price               *string  `json:"price"`
 	CompareAtPrice      *string  `json:"compare_at_price"`
 	ClearCompareAtPrice bool     `json:"clear_compare_at_price"`
+	WeightGrams         *int     `json:"weight_grams"`
+	ClearWeight         bool     `json:"clear_weight"`
 	SEOTitle            *string  `json:"seo_title"`
 	SEODescription      *string  `json:"seo_description"`
 	CategoryIDs         []string `json:"category_ids"`
@@ -315,6 +318,7 @@ func (h *Handler) handleCreateProduct(c *gin.Context) {
 		SKU:              req.SKU,
 		Price:            req.Price,
 		CompareAtPrice:   req.CompareAtPrice,
+		WeightGrams:      req.WeightGrams,
 		SEOTitle:         req.SEOTitle,
 		SEODescription:   req.SEODescription,
 		CategoryIDs:      req.CategoryIDs,
@@ -383,6 +387,8 @@ func (h *Handler) handleUpdateProduct(c *gin.Context) {
 		Price:               req.Price,
 		CompareAtPrice:      req.CompareAtPrice,
 		ClearCompareAtPrice: req.ClearCompareAtPrice,
+		WeightGrams:         req.WeightGrams,
+		ClearWeight:         req.ClearWeight,
 		SEOTitle:            req.SEOTitle,
 		SEODescription:      req.SEODescription,
 		CategoryIDs:         req.CategoryIDs,
