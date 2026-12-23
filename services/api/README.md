@@ -2,7 +2,7 @@
 
 Go + Gin modular monolith backend for the Arbah multi-tenant white-label e-commerce platform.
 
-> **Current Milestone (`feat/product-catalog-inventory`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), authentication/store-RBAC (`/api/v1/auth/*`), tenant onboarding (`/api/v1/tenants`), store & membership management, custom domains with DNS TXT verification, public storefront resolution, and multi-tenant product catalog & inventory (`/api/v1/products`, `/api/v1/categories`, `/api/v1/public/products`, `/api/v1/public/categories`). Cart/checkout/order modules will be added in upcoming milestones.
+> **Current Milestone (`feat/shopping-cart`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), authentication/store-RBAC (`/api/v1/auth/*`), tenant onboarding (`/api/v1/tenants`), store & membership management, custom domains with DNS TXT verification, public storefront resolution, multi-tenant product catalog & inventory, MinIO/R2 media uploads, and guest shopping cart (`/api/v1/public/cart*`). Checkout/order modules will be added in upcoming milestones.
 
 ## Requirements
 
@@ -23,6 +23,7 @@ services/api/
 │   │   └── config_test.go
 │   ├── middleware/             # RequestID, AccessLog, Recovery, Auth, CSRF, CORS, Rate Limiting
 │   ├── modules/
+│   │   ├── cart/               # Store-scoped guest shopping carts, server pricing & stock validation
 │   │   ├── catalog/            # Products, hierarchical categories, variants, pricing & public catalog
 │   │   ├── identity/           # Authentication, opaque sessions, Argon2id, store RBAC
 │   │   ├── inventory/          # Row-locked stock items, adjustments & immutable movement history
@@ -73,8 +74,12 @@ Configuration is loaded from process environment variables at startup and valida
 | `PUBLIC_RESOLUTION_CACHE_TTL` | `1m` | Positive Go duration | In-memory TTL for verified public storefront resolution lookups |
 | `DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE` | `10` | Integer `1`–`10000` | Sustained per-IP rate limit for domain verification triggers |
 | `DOMAIN_VERIFY_RATE_LIMIT_BURST` | `5` | Integer `1`–`1000` | Burst allowance for domain verification triggers |
+| `CART_COOKIE_NAME` | `arbah_cart` | Valid HTTP cookie name | HttpOnly cookie carrying the guest cart opaque token |
+| `CART_COOKIE_SECURE` | `false` (`true` in prod/staging) | Boolean | Enforce HTTPS-only transmission for the guest cart cookie |
+| `CART_TTL` | `168h` | `1m`–`2160h` | Sliding guest cart expiration window |
+| `CART_CLEANUP_RETENTION` | `0s` | `0s`–`2160h` | Grace duration after expiration before expired cart deletion |
 
-See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md), [Catalog & Inventory](../../docs/catalog-and-inventory.md), and [Media & Object Storage](../../docs/media-storage.md).
+See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md), [Catalog & Inventory](../../docs/catalog-and-inventory.md), [Media & Object Storage](../../docs/media-storage.md), and [Shopping Cart](../../docs/shopping-cart.md).
 
 ## Running Locally (Windows PowerShell)
 

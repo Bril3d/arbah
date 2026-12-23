@@ -39,6 +39,8 @@ See [ADR-0001: Initial Technology Stack](docs/architecture/decisions/0001-initia
 │   │   ├── database.md               # PostgreSQL 18, Compose, Goose, and testing guide
 │   │   └── git-workflow.md
 │   ├── docker-development.md         # Dockerized Go API, dev/prod Compose & workflows
+│   ├── media-storage.md              # S3-compatible media uploads (MinIO dev / R2 prod)
+│   ├── shopping-cart.md              # Guest shopping cart, server pricing & RLS isolation
 │   └── tenant-onboarding-and-domains.md
 ├── infra/
 │   └── postgres/
@@ -118,6 +120,7 @@ See [Docker Development Guide](docs/docker-development.md) for `Makefile` target
 - [ADR-0001: Initial Stack](docs/architecture/decisions/0001-initial-stack.md)
 - [Docker Development Environment](docs/docker-development.md)
 - [Database Development Workflow](docs/development/database.md)
+- [Shopping Cart System](docs/shopping-cart.md)
 - [Tenant Onboarding & Custom Domains](docs/tenant-onboarding-and-domains.md)
 - [API Service Guide](services/api/README.md)
 - [Git & GitHub Workflow](docs/development/git-workflow.md)
