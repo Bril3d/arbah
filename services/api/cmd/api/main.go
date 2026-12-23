@@ -17,7 +17,9 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/config"
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/Bril3d/arbah/services/api/internal/modules/catalog"
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
+	"github.com/Bril3d/arbah/services/api/internal/modules/inventory"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
@@ -197,10 +199,59 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
+		catalogRepo, err := catalog.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize catalog repository", slog.Any("error", err))
+			return err
+		}
+		catalogSvc, err := catalog.NewService(catalogRepo, storesSvc)
+		if err != nil {
+			logger.Error("failed to initialize catalog service", slog.Any("error", err))
+			return err
+		}
+		catalogHandler, err := catalog.NewHandler(
+			catalogSvc,
+			identitySvc,
+			identitySvc,
+			csrfMgr,
+			catalog.HandlerConfig{
+				SessionCookieName: cfg.Auth.SessionCookieName,
+				TrustedProxies:    cfg.TrustedProxies,
+			},
+		)
+		if err != nil {
+			logger.Error("failed to initialize catalog handler", slog.Any("error", err))
+			return err
+		}
+
+		inventoryRepo, err := inventory.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize inventory repository", slog.Any("error", err))
+			return err
+		}
+		inventorySvc, err := inventory.NewService(inventoryRepo)
+		if err != nil {
+			logger.Error("failed to initialize inventory service", slog.Any("error", err))
+			return err
+		}
+		inventoryHandler, err := inventory.NewHandler(
+			inventorySvc,
+			identitySvc,
+			identitySvc,
+			csrfMgr,
+			cfg.Auth.SessionCookieName,
+		)
+		if err != nil {
+			logger.Error("failed to initialize inventory handler", slog.Any("error", err))
+			return err
+		}
+
 		serverOpts = append(serverOpts,
 			server.WithV1Routes(authHandler),
 			server.WithV1Routes(tenantsHandler),
 			server.WithV1Routes(storesHandler),
+			server.WithV1Routes(catalogHandler),
+			server.WithV1Routes(inventoryHandler),
 		)
 	}
 
