@@ -461,3 +461,17 @@ func TestLoadCartConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadOrderConfig(t *testing.T) {
+	env := baseEnv()
+	env["ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE"] = "40"
+	env["ORDERS_LOOKUP_RATE_LIMIT_BURST"] = "15"
+
+	cfg, err := config.LoadFromLookup(mapLookup(env))
+	if err != nil {
+		t.Fatalf("LoadFromLookup() error: %v", err)
+	}
+	if cfg.Orders.LookupRateLimitPerMinute != 40 || cfg.Orders.LookupRateLimitBurst != 15 {
+		t.Errorf("Orders rate limit = (%d, %d), want (40, 15)", cfg.Orders.LookupRateLimitPerMinute, cfg.Orders.LookupRateLimitBurst)
+	}
+}

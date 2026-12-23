@@ -114,18 +114,18 @@ func (r *PostgresRepository) AdjustInventory(ctx context.Context, sc middleware.
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO public.inventory_movements (
 				tenant_id, store_id, inventory_item_id, product_id, variant_id,
-				delta, quantity_before, quantity_after, reason, performed_by
+				delta, quantity_before, quantity_after, movement_type, reason, performed_by
 			)
-			VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, $9, $10::uuid)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, 'adjustment', $9, $10::uuid)
 			RETURNING id::text, tenant_id::text, store_id::text, inventory_item_id::text,
 			          product_id::text, variant_id::text, delta, quantity_before, quantity_after,
-			          reason, performed_by::text, created_at`,
+			          movement_type, order_id::text, reason, COALESCE(performed_by::text, ''), created_at`,
 			sc.TenantID, sc.StoreID, current.ID, productID, input.VariantID,
 			input.Delta, current.StockQuantity, newStock, input.Reason, sc.UserID,
 		).Scan(
 			&mov.ID, &mov.TenantID, &mov.StoreID, &mov.InventoryItemID,
 			&mov.ProductID, &mov.VariantID, &mov.Delta, &mov.QuantityBefore, &mov.QuantityAfter,
-			&mov.Reason, &mov.PerformedBy, &mov.CreatedAt,
+			&mov.MovementType, &mov.OrderID, &mov.Reason, &mov.PerformedBy, &mov.CreatedAt,
 		); err != nil {
 			return err
 		}
@@ -214,7 +214,7 @@ func (r *PostgresRepository) ListMovements(ctx context.Context, sc middleware.St
 		rows, err := tx.Query(ctx, `
 			SELECT id::text, tenant_id::text, store_id::text, inventory_item_id::text,
 			       product_id::text, variant_id::text, delta, quantity_before, quantity_after,
-			       reason, performed_by::text, created_at
+			       movement_type, order_id::text, reason, COALESCE(performed_by::text, ''), created_at
 			FROM public.inventory_movements
 			WHERE product_id = $1::uuid
 			  AND ($2::uuid IS NULL OR variant_id = $2::uuid)
@@ -232,7 +232,7 @@ func (r *PostgresRepository) ListMovements(ctx context.Context, sc middleware.St
 			if err := rows.Scan(
 				&m.ID, &m.TenantID, &m.StoreID, &m.InventoryItemID,
 				&m.ProductID, &m.VariantID, &m.Delta, &m.QuantityBefore, &m.QuantityAfter,
-				&m.Reason, &m.PerformedBy, &m.CreatedAt,
+				&m.MovementType, &m.OrderID, &m.Reason, &m.PerformedBy, &m.CreatedAt,
 			); err != nil {
 				return err
 			}

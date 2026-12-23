@@ -44,8 +44,10 @@ type InventoryMovement struct {
 	Delta           int       `json:"delta"`
 	QuantityBefore  int       `json:"quantity_before"`
 	QuantityAfter   int       `json:"quantity_after"`
+	MovementType    string    `json:"movement_type"`
+	OrderID         *string   `json:"order_id,omitempty"`
 	Reason          string    `json:"reason"`
-	PerformedBy     string    `json:"performed_by"`
+	PerformedBy     string    `json:"performed_by,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 }
 

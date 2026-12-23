@@ -52,6 +52,9 @@ const (
 	defaultCartCookieName       = "arbah_cart"
 	defaultCartTTL              = 168 * time.Hour // 7 days
 	defaultCartCleanupRetention = time.Duration(0)
+
+	defaultOrdersLookupRateLimitPerMinute = 20
+	defaultOrdersLookupRateLimitBurst     = 10
 )
 
 var defaultCORSAllowedOrigins = []string{
@@ -125,6 +128,12 @@ type CartConfig struct {
 	CleanupRetention time.Duration
 }
 
+// OrderConfig holds rate-limiting settings for public guest order access and lookup endpoints.
+type OrderConfig struct {
+	LookupRateLimitPerMinute int
+	LookupRateLimitBurst     int
+}
+
 // Config holds validated runtime settings for the API server.
 type Config struct {
 	Env                 string
@@ -141,6 +150,7 @@ type Config struct {
 	Domains             DomainConfig
 	Storage             StorageConfig
 	Cart                CartConfig
+	Orders              OrderConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -197,6 +207,10 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			CookieName:       defaultCartCookieName,
 			TTL:              defaultCartTTL,
 			CleanupRetention: defaultCartCleanupRetention,
+		},
+		Orders: OrderConfig{
+			LookupRateLimitPerMinute: defaultOrdersLookupRateLimitPerMinute,
+			LookupRateLimitBurst:     defaultOrdersLookupRateLimitBurst,
 		},
 	}
 
@@ -501,6 +515,24 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			errs = append(errs, err)
 		} else {
 			cfg.Domains.VerifyRateLimitBurst = int(n)
+		}
+	}
+
+	if raw, ok := lookup("ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE"); ok {
+		n, err := parseInt32Range("ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE", raw, 1, 10000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Orders.LookupRateLimitPerMinute = int(n)
+		}
+	}
+
+	if raw, ok := lookup("ORDERS_LOOKUP_RATE_LIMIT_BURST"); ok {
+		n, err := parseInt32Range("ORDERS_LOOKUP_RATE_LIMIT_BURST", raw, 1, 1000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Orders.LookupRateLimitBurst = int(n)
 		}
 	}
 

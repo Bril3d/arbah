@@ -68,7 +68,7 @@ func CORS(allowedOrigins []string) gin.HandlerFunc {
 	return cors.New(cors.Config{
 		AllowOrigins:     cleaned,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", CSRFHeader, StoreIDHeader},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", CSRFHeader, StoreIDHeader, "Idempotency-Key", "X-Order-Access-Token"},
 		ExposeHeaders:    []string{RequestIDHeader},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,

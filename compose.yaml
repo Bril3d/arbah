@@ -75,6 +75,8 @@ services:
       CART_COOKIE_SECURE: ${CART_COOKIE_SECURE:-true}
       CART_TTL: ${CART_TTL:-168h}
       CART_CLEANUP_RETENTION: ${CART_CLEANUP_RETENTION:-0s}
+      ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE: ${ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE:-20}
+      ORDERS_LOOKUP_RATE_LIMIT_BURST: ${ORDERS_LOOKUP_RATE_LIMIT_BURST:-10}
     healthcheck:
       test: ["CMD", "/usr/local/bin/api", "-healthcheck"]
       interval: 10s
