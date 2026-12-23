@@ -6,7 +6,56 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
 
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/bin/bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /minio/health/live HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && IFS= read -r status <&3 && [[ \"$$status\" == *\"200 OK\"* ]]",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  minio-init:
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      S3_BUCKET: ${S3_BUCKET:-arbah-media}
+    entrypoint:
+      [
+        "/bin/sh",
+        "-ec",
+        "mc --config-dir /tmp/mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" && mc --config-dir /tmp/mc mb --ignore-existing \"local/$$S3_BUCKET\" && mc --config-dir /tmp/mc anonymous set none \"local/$$S3_BUCKET\"",
+      ]
+
   api:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     environment:
@@ -15,6 +64,15 @@ services:
       SESSION_COOKIE_SECURE: "false"
       API_CORS_ALLOWED_ORIGINS: ${API_CORS_ALLOWED_ORIGINS:-http://localhost:4321,http://localhost:5173}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,::1}
+      S3_PROVIDER: minio
+      S3_ENDPOINT: http://minio:9000
+      S3_PRESIGN_ENDPOINT: http://127.0.0.1:${MINIO_PORT:-9000}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://127.0.0.1:${MINIO_PORT:-9000}/arbah-media}
+      S3_BUCKET: ${S3_BUCKET:-arbah-media}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
+      S3_USE_PATH_STYLE: "true"
     develop:
       watch:
         - action: rebuild
@@ -23,3 +81,6 @@ services:
             - bin/
             - "*_test.go"
             - "*.md"
+
+volumes:
+  minio_data:
