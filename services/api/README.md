@@ -2,7 +2,7 @@
 
 Go + Gin modular monolith backend for the Arbah multi-tenant white-label e-commerce platform.
 
-> **Current Milestone (`feat/tenant-onboarding`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), authentication/store-RBAC (`/api/v1/auth/*`), tenant onboarding (`/api/v1/tenants`), store & membership management (`/api/v1/tenants/:tenantID/stores`, `/api/v1/stores/:storeID/*`), custom domains with DNS TXT verification, and public storefront host resolution (`/api/v1/public/store-resolution`). Business catalog/order modules will be added in upcoming milestones.
+> **Current Milestone (`feat/product-catalog-inventory`):** Foundational HTTP server, typed environment configuration, structured JSON logging (`log/slog`), core middleware (`RequestID`, `AccessLog`, `Recovery`), security controls (CORS, CSRF, rate limiting, body size limits), PostgreSQL 18 `pgxpool` + transaction-local RLS (`WithTenantTx`, `WithAuthUserTx`), authentication/store-RBAC (`/api/v1/auth/*`), tenant onboarding (`/api/v1/tenants`), store & membership management, custom domains with DNS TXT verification, public storefront resolution, and multi-tenant product catalog & inventory (`/api/v1/products`, `/api/v1/categories`, `/api/v1/public/products`, `/api/v1/public/categories`). Cart/checkout/order modules will be added in upcoming milestones.
 
 ## Requirements
 
@@ -23,7 +23,9 @@ services/api/
 │   │   └── config_test.go
 │   ├── middleware/             # RequestID, AccessLog, Recovery, Auth, CSRF, CORS, Rate Limiting
 │   ├── modules/
+│   │   ├── catalog/            # Products, hierarchical categories, variants, pricing & public catalog
 │   │   ├── identity/           # Authentication, opaque sessions, Argon2id, store RBAC
+│   │   ├── inventory/          # Row-locked stock items, adjustments & immutable movement history
 │   │   ├── stores/             # Store management, memberships, custom domains, DNS verification, public resolution
 │   │   └── tenants/            # Atomic multi-tenant onboarding
 │   ├── platform/
@@ -70,7 +72,7 @@ Configuration is loaded from process environment variables at startup and valida
 | `DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE` | `10` | Integer `1`–`10000` | Sustained per-IP rate limit for domain verification triggers |
 | `DOMAIN_VERIFY_RATE_LIMIT_BURST` | `5` | Integer `1`–`1000` | Burst allowance for domain verification triggers |
 
-See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, and [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md) for onboarding, membership RBAC, and custom-domain architecture.
+See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md), and [Catalog & Inventory](../../docs/catalog-and-inventory.md).
 
 ## Running Locally (Windows PowerShell)
 
