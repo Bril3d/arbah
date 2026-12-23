@@ -1,25 +1,31 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22.14.0-alpine AS deps
+# Astro 7.5.x requires Node >=22.23.4; Node 24 LTS Alpine is used for build and runtime.
+FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:22.14.0-alpine AS build
+FROM node:24-alpine AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NODE_ENV=production
 RUN npm run build
 
-FROM node:22.14.0-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=4321
 
 COPY --from=build --chown=node:node /app/dist ./dist
-COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json ./
 
 USER node
