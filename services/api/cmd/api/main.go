@@ -22,6 +22,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
 	"github.com/Bril3d/arbah/services/api/internal/modules/inventory"
 	"github.com/Bril3d/arbah/services/api/internal/modules/media"
+	"github.com/Bril3d/arbah/services/api/internal/modules/orders"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
@@ -285,6 +286,37 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
+		ordersRepo, err := orders.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize orders repository", slog.Any("error", err))
+			return err
+		}
+		ordersSvc, err := orders.NewService(ordersRepo, storesSvc, orders.ServiceConfig{
+			Publisher: orders.NewLoggingEventPublisher(logger),
+		})
+		if err != nil {
+			logger.Error("failed to initialize orders service", slog.Any("error", err))
+			return err
+		}
+		ordersLookupLimiter := middleware.NewRateLimiter(cfg.Orders.LookupRateLimitPerMinute, cfg.Orders.LookupRateLimitBurst)
+		ordersHandler, err := orders.NewHandler(
+			ordersSvc,
+			identitySvc,
+			identitySvc,
+			csrfMgr,
+			ordersLookupLimiter,
+			orders.HandlerConfig{
+				SessionCookieName: cfg.Auth.SessionCookieName,
+				CartCookieName:    cfg.Cart.CookieName,
+				CartCookieSecure:  cfg.Cart.CookieSecure,
+				TrustedProxies:    cfg.TrustedProxies,
+			},
+		)
+		if err != nil {
+			logger.Error("failed to initialize orders handler", slog.Any("error", err))
+			return err
+		}
+
 		serverOpts = append(serverOpts,
 			server.WithV1Routes(authHandler),
 			server.WithV1Routes(tenantsHandler),
@@ -292,6 +324,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			server.WithV1Routes(catalogHandler),
 			server.WithV1Routes(inventoryHandler),
 			server.WithV1Routes(cartHandler),
+			server.WithV1Routes(ordersHandler),
 		)
 
 		if cfg.Storage.IsConfigured() {
