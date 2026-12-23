@@ -22,6 +22,17 @@ type updateItemRequest struct {
 	Quantity int `json:"quantity"`
 }
 
+type applyDiscountRequest struct {
+	Code string `json:"code"`
+}
+
+type estimateShippingRequest struct {
+	CountryCode      string  `json:"country_code"`
+	RegionCode       string  `json:"region_code"`
+	PostalCode       string  `json:"postal_code"`
+	ShippingMethodID *string `json:"shipping_method_id"`
+}
+
 // HandlerConfig configures guest cart cookies and trusted proxy resolution.
 type HandlerConfig struct {
 	CartCookieName   string
@@ -75,6 +86,9 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		pub.PATCH("/items/:id", h.handleUpdateItem)
 		pub.DELETE("/items/:id", h.handleRemoveItem)
 		pub.DELETE("", h.handleClearCart)
+		pub.POST("/discounts", h.handleApplyDiscount)
+		pub.DELETE("/discounts", h.handleRemoveDiscount)
+		pub.POST("/shipping-estimate", h.handleEstimateShipping)
 	}
 }
 
@@ -194,6 +208,90 @@ func (h *Handler) handleClearCart(c *gin.Context) {
 	})
 }
 
+func (h *Handler) handleApplyDiscount(c *gin.Context) {
+	host, ok := h.preparePublicCartRequest(c)
+	if !ok {
+		return
+	}
+
+	var req applyDiscountRequest
+	if !middleware.DecodeStrictJSON(c, &req) {
+		return
+	}
+
+	rawToken := h.readCartCookie(c)
+	res, err := h.svc.ApplyDiscount(c.Request.Context(), host, rawToken, ApplyDiscountInput{Code: req.Code})
+	h.applyCookieDirective(c, res)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"cart":       res.Cart,
+		"request_id": middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleRemoveDiscount(c *gin.Context) {
+	host, ok := h.preparePublicCartRequest(c)
+	if !ok {
+		return
+	}
+
+	rawToken := h.readCartCookie(c)
+	res, err := h.svc.RemoveDiscount(c.Request.Context(), host, rawToken)
+	h.applyCookieDirective(c, res)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"cart":       res.Cart,
+		"request_id": middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleEstimateShipping(c *gin.Context) {
+	host, ok := h.preparePublicCartRequest(c)
+	if !ok {
+		return
+	}
+
+	var req estimateShippingRequest
+	if !middleware.DecodeStrictJSON(c, &req) {
+		return
+	}
+
+	rawToken := h.readCartCookie(c)
+	res, err := h.svc.EstimateShipping(c.Request.Context(), host, rawToken, EstimateShippingInput{
+		CountryCode:      req.CountryCode,
+		RegionCode:       req.RegionCode,
+		PostalCode:       req.PostalCode,
+		ShippingMethodID: req.ShippingMethodID,
+	})
+	if res.ClearToken {
+		h.applyCookieDirective(c, MutationResult{ClearToken: true})
+	}
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	var pubZone any
+	if res.Zone != nil {
+		pubZone = gin.H{"id": res.Zone.ID, "name": res.Zone.Name}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"cart":             res.Cart,
+		"zone":             pubZone,
+		"shipping_methods": res.ShippingMethods,
+		"request_id":       middleware.RequestIDFromGin(c),
+	})
+}
+
 func (h *Handler) preparePublicCartRequest(c *gin.Context) (string, bool) {
 	c.Header("Cache-Control", "no-store")
 	c.Header("Vary", "Host, X-Forwarded-Host, Cookie")
@@ -245,6 +343,14 @@ func handleError(c *gin.Context, err error) {
 		middleware.WriteError(c, http.StatusNotFound, "not_found", "requested resource not found")
 	case errors.Is(err, ErrInsufficientStock):
 		middleware.WriteError(c, http.StatusConflict, "insufficient_stock", err.Error())
+	case errors.Is(err, ErrShippingUnavailable):
+		middleware.WriteError(c, http.StatusUnprocessableEntity, "shipping_unavailable", err.Error())
+	case errors.Is(err, ErrMissingProductWeight):
+		middleware.WriteError(c, http.StatusUnprocessableEntity, "missing_product_weight", err.Error())
+	case errors.Is(err, ErrDiscountInvalid):
+		middleware.WriteError(c, http.StatusUnprocessableEntity, "discount_invalid", err.Error())
+	case errors.Is(err, ErrDiscountUsageExceeded):
+		middleware.WriteError(c, http.StatusConflict, "discount_usage_exceeded", err.Error())
 	case errors.Is(err, ErrConflict):
 		middleware.WriteError(c, http.StatusConflict, "conflict", err.Error())
 	default:

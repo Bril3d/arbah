@@ -41,6 +41,8 @@ type Repository interface {
 	DeleteDiscount(ctx context.Context, sc middleware.StoreContext, discountID string) error
 
 	ListPublicShippingMethods(ctx context.Context, tc database.TenantContext, dest Destination, merchSubtotalMinor int64, weightLines []LineItemInput) (*ShippingZone, []PublicShippingMethod, error)
+	ListShippingMethodsInTx(ctx context.Context, tx pgx.Tx, storeID string, dest Destination, merchSubtotalMinor int64, weightLines []LineItemInput) (*ShippingZone, []PublicShippingMethod, error)
+	HasEnabledShippingZonesInTx(ctx context.Context, tx pgx.Tx) (bool, error)
 
 	EvaluateInTx(ctx context.Context, tx pgx.Tx, req EvaluateRequest, lockDiscountsForOrder bool) (PriceBreakdown, error)
 	RecordOrderDiscountRedemptionsInTx(ctx context.Context, tx pgx.Tx, tenantID, storeID, orderID, customerEmail string, applied []AppliedDiscountSnapshot) error
@@ -811,29 +813,56 @@ func (r *PostgresRepository) ListPublicShippingMethods(
 	var methods []PublicShippingMethod
 
 	err := r.db.WithTenantTx(ctx, tc, func(ctx context.Context, tx pgx.Tx) error {
-		settings, err := loadSettingsInTx(ctx, tx, tc.StoreID)
+		z, m, err := r.ListShippingMethodsInTx(ctx, tx, tc.StoreID, dest, merchSubtotalMinor, weightLines)
 		if err != nil {
 			return err
 		}
-		zones, err := loadZonesInTx(ctx, tx, true)
-		if err != nil {
-			return err
-		}
-		methodsByZone, err := loadMethodsByZoneInTx(ctx, tx, true)
-		if err != nil {
-			return err
-		}
-		totalWeight, err := computeTotalWeightGrams(linesInputWeight(weightLines), settings, false)
-		if err != nil {
-			return err
-		}
-		zone, methods = ResolveZoneAndEvaluateMethods(dest, zones, methodsByZone, merchSubtotalMinor, totalWeight)
+		zone = z
+		methods = m
 		return nil
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 	return zone, methods, nil
+}
+
+// ListShippingMethodsInTx resolves zone & evaluated methods inside an active RLS transaction.
+func (r *PostgresRepository) ListShippingMethodsInTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	storeID string,
+	dest Destination,
+	merchSubtotalMinor int64,
+	weightLines []LineItemInput,
+) (*ShippingZone, []PublicShippingMethod, error) {
+	settings, err := loadSettingsInTx(ctx, tx, storeID)
+	if err != nil {
+		return nil, nil, err
+	}
+	zones, err := loadZonesInTx(ctx, tx, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	methodsByZone, err := loadMethodsByZoneInTx(ctx, tx, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	totalWeight, err := computeTotalWeightGrams(linesInputWeight(weightLines), settings, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	zone, methods := ResolveZoneAndEvaluateMethods(dest, zones, methodsByZone, merchSubtotalMinor, totalWeight)
+	return zone, methods, nil
+}
+
+// HasEnabledShippingZonesInTx reports whether the active store has any enabled shipping zones.
+func (r *PostgresRepository) HasEnabledShippingZonesInTx(ctx context.Context, tx pgx.Tx) (bool, error) {
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.shipping_zones WHERE enabled = TRUE)`).Scan(&exists); err != nil {
+		return false, err
+	}
+	return exists, nil
 }
 
 // EvaluateInTx runs the centralized pricing engine inside an active RLS transaction.

@@ -7,7 +7,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
+	"github.com/jackc/pgx/v5"
 )
 
 var (
@@ -23,6 +25,14 @@ var (
 	ErrInsufficientStock = errors.New("insufficient stock")
 	// ErrConflict indicates a concurrency or uniqueness state conflict.
 	ErrConflict = errors.New("conflict")
+	// ErrShippingUnavailable indicates no enabled shipping zone/method applies to the destination or cart.
+	ErrShippingUnavailable = errors.New("shipping method unavailable for destination or cart")
+	// ErrMissingProductWeight indicates weight-based shipping rejected items missing product weight.
+	ErrMissingProductWeight = errors.New("product weight is required for selected shipping method")
+	// ErrDiscountInvalid indicates a supplied discount code is unknown, inactive, expired, or ineligible.
+	ErrDiscountInvalid = errors.New("discount is not applicable")
+	// ErrDiscountUsageExceeded indicates a discount's usage limit has been reached.
+	ErrDiscountUsageExceeded = errors.New("discount usage limit exceeded")
 )
 
 // CartStatus represents the lifecycle state of a shopping cart.
@@ -37,6 +47,12 @@ const (
 // StoreResolver resolves an incoming verified storefront host to its store & tenant context.
 type StoreResolver interface {
 	ResolvePublicStore(ctx context.Context, host string) (stores.PublicStoreResolution, error)
+}
+
+// PricingEvaluator calculates server-side discounts, shipping estimates, and taxes inside a cart transaction.
+type PricingEvaluator interface {
+	EvaluateInTx(ctx context.Context, tx pgx.Tx, req pricing.EvaluateRequest, lockDiscounts bool) (pricing.PriceBreakdown, error)
+	ListShippingMethodsInTx(ctx context.Context, tx pgx.Tx, storeID string, dest pricing.Destination, merchSubtotalMinor int64, weightLines []pricing.LineItemInput) (*pricing.ShippingZone, []pricing.PublicShippingMethod, error)
 }
 
 // CartItem represents a server-priced line item in a guest shopping cart.
@@ -63,16 +79,26 @@ type CartItem struct {
 
 // Cart represents the public shopping cart view without tenant IDs or token secrets.
 type Cart struct {
-	ID           string     `json:"id"`
-	StoreID      string     `json:"store_id"`
-	Status       CartStatus `json:"status"`
-	CurrencyCode string     `json:"currency_code"`
-	ItemCount    int        `json:"item_count"`
-	Subtotal     string     `json:"subtotal"`
-	Items        []CartItem `json:"items"`
-	ExpiresAt    time.Time  `json:"expires_at"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID                        string                  `json:"id"`
+	StoreID                   string                  `json:"store_id"`
+	Status                    CartStatus              `json:"status"`
+	CurrencyCode              string                  `json:"currency_code"`
+	ItemCount                 int                     `json:"item_count"`
+	Subtotal                  string                  `json:"subtotal"`
+	DiscountTotal             string                  `json:"discount_total"`
+	ShippingTotal             string                  `json:"shipping_total"`
+	TaxTotal                  string                  `json:"tax_total"`
+	TaxInclusive              bool                    `json:"tax_inclusive"`
+	GrandTotal                string                  `json:"grand_total"`
+	AppliedDiscountCode       *string                 `json:"applied_discount_code,omitempty"`
+	DiscountFeedback          string                  `json:"discount_feedback,omitempty"`
+	EstimatedDestination      *pricing.Destination    `json:"estimated_destination,omitempty"`
+	EstimatedShippingMethodID *string                 `json:"estimated_shipping_method_id,omitempty"`
+	Pricing                   *pricing.PriceBreakdown `json:"pricing,omitempty"`
+	Items                     []CartItem              `json:"items"`
+	ExpiresAt                 time.Time               `json:"expires_at"`
+	CreatedAt                 time.Time               `json:"created_at"`
+	UpdatedAt                 time.Time               `json:"updated_at"`
 }
 
 // AddItemInput specifies a product (and optional variant) plus quantity to add to cart.
@@ -87,6 +113,29 @@ type UpdateItemInput struct {
 	Quantity int
 }
 
+// ApplyDiscountInput specifies a discount code to validate against the current cart.
+type ApplyDiscountInput struct {
+	Code string
+}
+
+// EstimateShippingInput specifies shipping destination and optional method selection for cart estimates.
+type EstimateShippingInput struct {
+	CountryCode      string
+	RegionCode       string
+	PostalCode       string
+	ShippingMethodID *string
+}
+
+// EstimateShippingResult pairs the updated Cart with applicable public shipping options for the destination.
+type EstimateShippingResult struct {
+	Cart            Cart
+	Zone            *pricing.ShippingZone
+	ShippingMethods []pricing.PublicShippingMethod
+	RawToken        string
+	SetToken        bool
+	ClearToken      bool
+}
+
 // MutationResult wraps the updated public Cart together with cookie directives handled at HTTP boundaries.
 type MutationResult struct {
 	Cart       Cart
@@ -96,14 +145,21 @@ type MutationResult struct {
 }
 
 type cartRecord struct {
-	ID           string
-	TenantID     string
-	StoreID      string
-	Status       CartStatus
-	CurrencyCode string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	ExpiresAt    time.Time
+	ID                        string
+	TenantID                  string
+	StoreID                   string
+	Status                    CartStatus
+	CurrencyCode              string
+	AppliedDiscountCode       *string
+	EstimatedShippingMethodID *string
+	EstimatedCountryCode      *string
+	EstimatedRegionCode       string
+	EstimatedPostalCode       string
+	Breakdown                 *pricing.PriceBreakdown
+	DiscountFeedback          string
+	CreatedAt                 time.Time
+	UpdatedAt                 time.Time
+	ExpiresAt                 time.Time
 }
 
 type cartLineRecord struct {
@@ -120,11 +176,14 @@ type cartLineRecord struct {
 	ProductSKU          *string
 	ProductPrice        *string
 	ProductCurrency     string
+	ProductWeightGrams  *int
 	VariantSKU          *string
 	VariantPrice        *string
 	VariantCurrency     *string
+	VariantWeightGrams  *int
 	VariantStatus       *string
 	VariantOptions      map[string]string
+	CategoryIDs         []string
 	TrackInventory      bool
 	AvailableQuantity   int
 	HasInventoryRecord  bool

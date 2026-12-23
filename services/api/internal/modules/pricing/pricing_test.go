@@ -465,6 +465,12 @@ func (nopPricingRepo) DeleteDiscount(context.Context, middleware.StoreContext, s
 func (nopPricingRepo) ListPublicShippingMethods(context.Context, database.TenantContext, Destination, int64, []LineItemInput) (*ShippingZone, []PublicShippingMethod, error) {
 	return &ShippingZone{ID: "z1", Name: "US"}, []PublicShippingMethod{{ID: "m1", ZoneID: "z1", ZoneName: "US", Name: "Flat", MethodType: MethodFlatRate, BasePrice: "5.00", EstimatedCost: "5.00", CurrencyCode: "USD"}}, nil
 }
+func (nopPricingRepo) ListShippingMethodsInTx(context.Context, pgx.Tx, string, Destination, int64, []LineItemInput) (*ShippingZone, []PublicShippingMethod, error) {
+	return &ShippingZone{ID: "z1", Name: "US"}, []PublicShippingMethod{{ID: "m1", ZoneID: "z1", ZoneName: "US", Name: "Flat", MethodType: MethodFlatRate, BasePrice: "5.00", EstimatedCost: "5.00", CurrencyCode: "USD"}}, nil
+}
+func (nopPricingRepo) HasEnabledShippingZonesInTx(context.Context, pgx.Tx) (bool, error) {
+	return false, nil
+}
 func (nopPricingRepo) EvaluateInTx(context.Context, pgx.Tx, EvaluateRequest, bool) (PriceBreakdown, error) {
 	return PriceBreakdown{}, nil
 }

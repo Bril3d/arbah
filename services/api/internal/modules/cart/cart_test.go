@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/config"
+	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
@@ -253,6 +254,22 @@ func (m *memoryCartRepo) RemoveItem(context.Context, database.TenantContext, str
 
 func (m *memoryCartRepo) ClearCart(context.Context, database.TenantContext, string, string, time.Time, time.Time) (cartRecord, error) {
 	return cartRecord{}, ErrNotFound
+}
+
+func (m *memoryCartRepo) ApplyDiscountCode(context.Context, database.TenantContext, string, string, time.Time, time.Time) (cartRecord, []cartLineRecord, error) {
+	return cartRecord{}, nil, ErrNotFound
+}
+
+func (m *memoryCartRepo) RemoveDiscountCode(context.Context, database.TenantContext, string, time.Time, time.Time) (cartRecord, []cartLineRecord, error) {
+	return cartRecord{}, nil, ErrNotFound
+}
+
+func (m *memoryCartRepo) EstimateShipping(context.Context, database.TenantContext, string, pricing.Destination, *string, time.Time, time.Time) (cartRecord, []cartLineRecord, *pricing.ShippingZone, []pricing.PublicShippingMethod, error) {
+	return cartRecord{}, nil, nil, nil, ErrNotFound
+}
+
+func (m *memoryCartRepo) GetShippingMethodsForCart(context.Context, database.TenantContext, *string, pricing.Destination, time.Time) (*pricing.ShippingZone, []pricing.PublicShippingMethod, error) {
+	return nil, nil, ErrNotFound
 }
 
 func (m *memoryCartRepo) CleanupExpiredCartsForStore(context.Context, database.TenantContext, time.Duration) (int64, error) {

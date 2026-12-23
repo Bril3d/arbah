@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 )
@@ -320,6 +321,140 @@ func (s *Service) ClearCart(ctx context.Context, host string, rawToken *string) 
 		RawToken: newRaw,
 		SetToken: true,
 	}, nil
+}
+
+// ApplyDiscount validates and applies a discount code to the guest's cart without consuming usage.
+func (s *Service) ApplyDiscount(ctx context.Context, host string, rawToken *string, input ApplyDiscountInput) (MutationResult, error) {
+	storeRes, err := s.resolveStore(ctx, host)
+	if err != nil {
+		return MutationResult{}, err
+	}
+	if rawToken == nil || strings.TrimSpace(*rawToken) == "" {
+		return MutationResult{}, ErrCartTokenInvalid
+	}
+	tokenHash, valid := HashCartToken(*rawToken)
+	if !valid {
+		return MutationResult{ClearToken: true}, ErrCartTokenInvalid
+	}
+
+	code, err := pricing.NormalizeDiscountCode(input.Code)
+	if err != nil {
+		return MutationResult{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+
+	now := s.now()
+	expiresAt := now.Add(s.cartTTL)
+	rec, lines, err := s.repo.ApplyDiscountCode(ctx, storeTenantContext(storeRes), tokenHash, code, now, expiresAt)
+	if err != nil {
+		return MutationResult{ClearToken: errors.Is(err, ErrCartTokenInvalid) || errors.Is(err, ErrCartExpired)}, err
+	}
+
+	cartView, err := BuildCartResponse(rec, lines)
+	if err != nil {
+		return MutationResult{}, err
+	}
+	return MutationResult{Cart: cartView}, nil
+}
+
+// RemoveDiscount clears any coupon code applied to the guest's cart and recalculates totals.
+func (s *Service) RemoveDiscount(ctx context.Context, host string, rawToken *string) (MutationResult, error) {
+	storeRes, err := s.resolveStore(ctx, host)
+	if err != nil {
+		return MutationResult{}, err
+	}
+	if rawToken == nil || strings.TrimSpace(*rawToken) == "" {
+		return MutationResult{}, ErrCartTokenInvalid
+	}
+	tokenHash, valid := HashCartToken(*rawToken)
+	if !valid {
+		return MutationResult{ClearToken: true}, ErrCartTokenInvalid
+	}
+
+	now := s.now()
+	expiresAt := now.Add(s.cartTTL)
+	rec, lines, err := s.repo.RemoveDiscountCode(ctx, storeTenantContext(storeRes), tokenHash, now, expiresAt)
+	if err != nil {
+		return MutationResult{ClearToken: errors.Is(err, ErrCartTokenInvalid) || errors.Is(err, ErrCartExpired)}, err
+	}
+
+	cartView, err := BuildCartResponse(rec, lines)
+	if err != nil {
+		return MutationResult{}, err
+	}
+	return MutationResult{Cart: cartView}, nil
+}
+
+// EstimateShipping resolves shipping rates for the destination, validates method selection,
+// updates cart shipping estimates, and returns recalculated tax & totals.
+func (s *Service) EstimateShipping(ctx context.Context, host string, rawToken *string, input EstimateShippingInput) (EstimateShippingResult, error) {
+	storeRes, err := s.resolveStore(ctx, host)
+	if err != nil {
+		return EstimateShippingResult{}, err
+	}
+	if rawToken == nil || strings.TrimSpace(*rawToken) == "" {
+		return EstimateShippingResult{}, ErrCartTokenInvalid
+	}
+	tokenHash, valid := HashCartToken(*rawToken)
+	if !valid {
+		return EstimateShippingResult{ClearToken: true}, ErrCartTokenInvalid
+	}
+
+	dest, err := pricing.NormalizeDestination(pricing.Destination{
+		CountryCode: input.CountryCode,
+		RegionCode:  input.RegionCode,
+		PostalCode:  input.PostalCode,
+	})
+	if err != nil {
+		return EstimateShippingResult{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+
+	var methodIDPtr *string
+	if input.ShippingMethodID != nil && strings.TrimSpace(*input.ShippingMethodID) != "" {
+		mid, ok := stores.NormalizeUUID(*input.ShippingMethodID)
+		if !ok {
+			return EstimateShippingResult{}, fmt.Errorf("%w: valid shipping_method_id is required", ErrInvalidInput)
+		}
+		methodIDPtr = &mid
+	}
+
+	now := s.now()
+	expiresAt := now.Add(s.cartTTL)
+	rec, lines, zone, methods, err := s.repo.EstimateShipping(ctx, storeTenantContext(storeRes), tokenHash, dest, methodIDPtr, now, expiresAt)
+	if err != nil {
+		return EstimateShippingResult{ClearToken: errors.Is(err, ErrCartTokenInvalid) || errors.Is(err, ErrCartExpired)}, err
+	}
+
+	cartView, err := BuildCartResponse(rec, lines)
+	if err != nil {
+		return EstimateShippingResult{}, err
+	}
+	return EstimateShippingResult{
+		Cart:            cartView,
+		Zone:            zone,
+		ShippingMethods: methods,
+	}, nil
+}
+
+// ListCartAwareShippingMethods implements pricing.CartShippingMethodLookup so GET /public/shipping-methods
+// reflects live cart subtotal and weights when a valid guest cart cookie is provided.
+func (s *Service) ListCartAwareShippingMethods(
+	ctx context.Context,
+	host, rawCartToken string,
+	dest pricing.Destination,
+) (*pricing.ShippingZone, []pricing.PublicShippingMethod, error) {
+	storeRes, err := s.resolveStore(ctx, host)
+	if err != nil {
+		return nil, nil, err
+	}
+	normDest, err := pricing.NormalizeDestination(dest)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	var tokenHashPtr *string
+	if h, ok := HashCartToken(rawCartToken); ok {
+		tokenHashPtr = &h
+	}
+	return s.repo.GetShippingMethodsForCart(ctx, storeTenantContext(storeRes), tokenHashPtr, normDest, s.now())
 }
 
 // CleanupExpiredCarts deletes batches of expired carts safely without touching active carts.

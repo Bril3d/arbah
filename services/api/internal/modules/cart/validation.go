@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Bril3d/arbah/services/api/internal/modules/catalog"
+	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
 )
 
 const (
@@ -91,17 +92,50 @@ func BuildCartResponse(rec cartRecord, lines []cartLineRecord) (Cart, error) {
 		return Cart{}, err
 	}
 
+	var estDest *pricing.Destination
+	if rec.EstimatedCountryCode != nil && strings.TrimSpace(*rec.EstimatedCountryCode) != "" {
+		d := pricing.Destination{
+			CountryCode: strings.TrimSpace(*rec.EstimatedCountryCode),
+			RegionCode:  strings.TrimSpace(rec.EstimatedRegionCode),
+			PostalCode:  strings.TrimSpace(rec.EstimatedPostalCode),
+		}
+		estDest = &d
+	}
+
+	discTotal := "0.00"
+	shipTotal := "0.00"
+	taxTotal := "0.00"
+	taxIncl := false
+	grandTotal := subtotalStr
+	if rec.Breakdown != nil {
+		discTotal = rec.Breakdown.DiscountTotal
+		shipTotal = rec.Breakdown.ShippingTotal
+		taxTotal = rec.Breakdown.TaxTotal
+		taxIncl = rec.Breakdown.TaxInclusive
+		grandTotal = rec.Breakdown.GrandTotal
+	}
+
 	return Cart{
-		ID:           rec.ID,
-		StoreID:      rec.StoreID,
-		Status:       rec.Status,
-		CurrencyCode: currency,
-		ItemCount:    totalItemCount,
-		Subtotal:     subtotalStr,
-		Items:        items,
-		ExpiresAt:    rec.ExpiresAt,
-		CreatedAt:    rec.CreatedAt,
-		UpdatedAt:    rec.UpdatedAt,
+		ID:                        rec.ID,
+		StoreID:                   rec.StoreID,
+		Status:                    rec.Status,
+		CurrencyCode:              currency,
+		ItemCount:                 totalItemCount,
+		Subtotal:                  subtotalStr,
+		DiscountTotal:             discTotal,
+		ShippingTotal:             shipTotal,
+		TaxTotal:                  taxTotal,
+		TaxInclusive:              taxIncl,
+		GrandTotal:                grandTotal,
+		AppliedDiscountCode:       rec.AppliedDiscountCode,
+		DiscountFeedback:          rec.DiscountFeedback,
+		EstimatedDestination:      estDest,
+		EstimatedShippingMethodID: rec.EstimatedShippingMethodID,
+		Pricing:                   rec.Breakdown,
+		Items:                     items,
+		ExpiresAt:                 rec.ExpiresAt,
+		CreatedAt:                 rec.CreatedAt,
+		UpdatedAt:                 rec.UpdatedAt,
 	}, nil
 }
 

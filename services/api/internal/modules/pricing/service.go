@@ -519,6 +519,27 @@ func (s *Service) ListPublicShippingMethods(ctx context.Context, host string, de
 	)
 }
 
+// ListShippingMethodsInTx exposes destination zone & rate listing inside an active RLS transaction.
+func (s *Service) ListShippingMethodsInTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	storeID string,
+	dest Destination,
+	merchSubtotalMinor int64,
+	weightLines []LineItemInput,
+) (*ShippingZone, []PublicShippingMethod, error) {
+	normDest, err := NormalizeDestination(dest)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.repo.ListShippingMethodsInTx(ctx, tx, storeID, normDest, merchSubtotalMinor, weightLines)
+}
+
+// HasEnabledShippingZonesInTx reports whether the active store has configured shipping zones.
+func (s *Service) HasEnabledShippingZonesInTx(ctx context.Context, tx pgx.Tx) (bool, error) {
+	return s.repo.HasEnabledShippingZonesInTx(ctx, tx)
+}
+
 // EvaluateInTx exposes the centralized pricing service inside an existing cart/order transaction.
 func (s *Service) EvaluateInTx(ctx context.Context, tx pgx.Tx, req EvaluateRequest, lockDiscounts bool) (PriceBreakdown, error) {
 	return s.repo.EvaluateInTx(ctx, tx, req, lockDiscounts)
