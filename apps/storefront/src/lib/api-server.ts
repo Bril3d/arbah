@@ -22,7 +22,9 @@ export interface BackendResponse<T> {
 export function getApiBaseUrl(): string {
   const raw =
     process.env['API_BASE_URL'] ??
+    import.meta.env?.API_BASE_URL ??
     process.env['PUBLIC_API_BASE_URL'] ??
+    import.meta.env?.PUBLIC_API_BASE_URL ??
     'http://127.0.0.1:8080/api/v1';
   return raw.replace(/\/+$/, '');
 }

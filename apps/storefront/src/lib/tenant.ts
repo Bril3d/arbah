@@ -71,9 +71,12 @@ export function resolveRequestHostname(input: HostResolutionInput): string | nul
 }
 
 export function extractValidatedHost(request: Request): string | null {
-  const trustForwarded = process.env['STOREFRONT_TRUST_FORWARDED_HOST'] === 'true';
-  const isDev = process.env['NODE_ENV'] === 'development';
-  const fallback = process.env['STOREFRONT_DEV_FALLBACK_HOST'] ?? null;
+  const trustForwarded =
+    (process.env['STOREFRONT_TRUST_FORWARDED_HOST'] ?? import.meta.env?.STOREFRONT_TRUST_FORWARDED_HOST) === 'true';
+  const isDev =
+    process.env['NODE_ENV'] === 'development' || Boolean(import.meta.env?.DEV);
+  const fallback =
+    process.env['STOREFRONT_DEV_FALLBACK_HOST'] ?? import.meta.env?.STOREFRONT_DEV_FALLBACK_HOST ?? null;
 
   return resolveRequestHostname({
     hostHeader: request.headers.get('host'),
