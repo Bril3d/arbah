@@ -66,12 +66,12 @@ type RefundRequest struct {
 
 // RefundResult describes provider refund execution or authorized manual refund recording.
 type RefundResult struct {
-	Status              PaymentStatus
-	OrderPaymentStatus  orders.PaymentStatus
-	NewRefundedTotal    string
-	ProviderRefundRef   *string
-	EventType           string
-	SafeMetadata        map[string]any
+	Status             PaymentStatus
+	OrderPaymentStatus orders.PaymentStatus
+	NewRefundedTotal   string
+	ProviderRefundRef  *string
+	EventType          string
+	SafeMetadata       map[string]any
 }
 
 // NormalizedWebhookEvent captures verified, provider-neutral webhook payload data.
