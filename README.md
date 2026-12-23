@@ -130,6 +130,7 @@ See [Docker Development Guide](docs/docker-development.md) for `Makefile` target
 - [Discount & Promotion Engine](docs/discount-engine.md)
 - [Public Storefront (Astro)](docs/storefront.md)
 - [Store Admin Dashboard (React)](docs/admin-dashboard.md)
+- [Production Hardening & VPS Deployment](docs/production-deployment.md)
 - [Tenant Onboarding & Custom Domains](docs/tenant-onboarding-and-domains.md)
 - [API Service Guide](services/api/README.md)
 - [Git & GitHub Workflow](docs/development/git-workflow.md)
