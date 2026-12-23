@@ -26,6 +26,7 @@ services/api/
 │   │   ├── catalog/            # Products, hierarchical categories, variants, pricing & public catalog
 │   │   ├── identity/           # Authentication, opaque sessions, Argon2id, store RBAC
 │   │   ├── inventory/          # Row-locked stock items, adjustments & immutable movement history
+│   │   ├── media/              # Presigned image upload authorization, verification & CRUD
 │   │   ├── stores/             # Store management, memberships, custom domains, DNS verification, public resolution
 │   │   └── tenants/            # Atomic multi-tenant onboarding
 │   ├── platform/
@@ -33,7 +34,8 @@ services/api/
 │   │   │   ├── database.go
 │   │   │   ├── database_test.go
 │   │   │   └── integration_test.go
-│   │   └── logging/            # Structured JSON logger (log/slog)
+│   │   ├── logging/            # Structured JSON logger (log/slog)
+│   │   └── storage/            # Provider-independent S3-compatible object storage (MinIO / R2)
 │   └── server/                 # Gin engine, net/http.Server, health endpoints
 │       ├── server.go
 │       ├── server_test.go
@@ -72,7 +74,7 @@ Configuration is loaded from process environment variables at startup and valida
 | `DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE` | `10` | Integer `1`–`10000` | Sustained per-IP rate limit for domain verification triggers |
 | `DOMAIN_VERIFY_RATE_LIMIT_BURST` | `5` | Integer `1`–`1000` | Burst allowance for domain verification triggers |
 
-See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md), and [Catalog & Inventory](../../docs/catalog-and-inventory.md).
+See the root [`.env.example`](../../.env.example) for dummy local development defaults, [Database Development Workflow](../../docs/development/database.md) for database setup, [Tenant Onboarding & Domains](../../docs/tenant-onboarding-and-domains.md), [Catalog & Inventory](../../docs/catalog-and-inventory.md), and [Media & Object Storage](../../docs/media-storage.md).
 
 ## Running Locally (Windows PowerShell)
 
