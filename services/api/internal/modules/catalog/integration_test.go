@@ -442,6 +442,7 @@ func TestCatalogCategoriesProductsVariantsAndPublicStorefrontIntegration(t *test
 		"sku":               "TEE-SIMPLE-001",
 		"price":             "25",
 		"compare_at_price":  "32.50",
+		"weight_grams":      220,
 		"category_ids":      []string{childCatID},
 		"initial_stock":     10,
 	}, true, hdrA1)
@@ -589,6 +590,55 @@ func TestCatalogCategoriesProductsVariantsAndPublicStorefrontIntegration(t *test
 	}
 	if *pubListOut.Products[1].MinPrice != "59.99" || *pubListOut.Products[1].MaxPrice != "89.99" {
 		t.Fatalf("variable product min/max active prices = (%v, %v), want (59.99, 89.99)", pubListOut.Products[1].MinPrice, pubListOut.Products[1].MaxPrice)
+	}
+	if pubListOut.Products[0].WeightGrams == nil || *pubListOut.Products[0].WeightGrams != 220 {
+		t.Fatalf("simple product weight_grams = %v, want 220", pubListOut.Products[0].WeightGrams)
+	}
+
+	// SKU search matches simple product SKU and active variant SKU (case-insensitive), ignoring archived variant SKU.
+	if rec := anon.do(http.MethodGet, "/api/v1/public/products?q=tee-simple", nil, false, map[string]string{"Host": domainA}); rec.Code != http.StatusOK {
+		t.Fatalf("simple SKU search failed: %d", rec.Code)
+	} else {
+		var sOut struct {
+			Products []catalog.PublicProduct `json:"products"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &sOut)
+		if len(sOut.Products) != 1 || sOut.Products[0].Slug != "classic-cotton-tee" {
+			t.Fatalf("simple SKU search got %+v, want classic-cotton-tee", sOut.Products)
+		}
+	}
+	if rec := anon.do(http.MethodGet, "/api/v1/public/products?q=SHOE-40-WHT", nil, false, map[string]string{"Host": domainA}); rec.Code != http.StatusOK {
+		t.Fatalf("variant SKU search failed: %d", rec.Code)
+	} else {
+		var sOut struct {
+			Products []catalog.PublicProduct `json:"products"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &sOut)
+		if len(sOut.Products) != 1 || sOut.Products[0].Slug != "pro-running-shoe" {
+			t.Fatalf("variant SKU search got %+v, want pro-running-shoe", sOut.Products)
+		}
+	}
+	if rec := anon.do(http.MethodGet, "/api/v1/public/products?q=SHOE-38-OLD", nil, false, map[string]string{"Host": domainA}); rec.Code != http.StatusOK {
+		t.Fatalf("archived variant SKU search failed: %d", rec.Code)
+	} else {
+		var sOut struct {
+			Products []catalog.PublicProduct `json:"products"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &sOut)
+		if len(sOut.Products) != 0 {
+			t.Fatalf("archived variant SKU search got %+v, want 0 products", sOut.Products)
+		}
+	}
+	if rec := anon.do(http.MethodGet, "/api/v1/public/products/classic-cotton-tee", nil, false, map[string]string{"Host": domainA}); rec.Code != http.StatusOK {
+		t.Fatalf("public get classic-cotton-tee failed: %d", rec.Code)
+	} else {
+		var pOut struct {
+			Product catalog.PublicProduct `json:"product"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &pOut)
+		if pOut.Product.WeightGrams == nil || *pOut.Product.WeightGrams != 220 {
+			t.Fatalf("public get simple product weight_grams = %v, want 220", pOut.Product.WeightGrams)
+		}
 	}
 
 	// Search + Price filter + Category slug products endpoint.

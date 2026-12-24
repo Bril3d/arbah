@@ -27,6 +27,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
+	"github.com/Bril3d/arbah/services/api/internal/modules/themes"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
 	"github.com/Bril3d/arbah/services/api/internal/platform/metrics"
@@ -251,6 +252,33 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
+		themesRepo, err := themes.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize themes repository", slog.Any("error", err))
+			return err
+		}
+		themesSvc, err := themes.NewService(themesRepo, storesSvc, themes.ServiceConfig{
+			CacheTTL: cfg.Domains.PublicResolutionCacheTTL,
+		})
+		if err != nil {
+			logger.Error("failed to initialize themes service", slog.Any("error", err))
+			return err
+		}
+		themesHandler, err := themes.NewHandler(
+			themesSvc,
+			identitySvc,
+			identitySvc,
+			csrfMgr,
+			themes.HandlerConfig{
+				SessionCookieName: cfg.Auth.SessionCookieName,
+				TrustedProxies:    cfg.TrustedProxies,
+			},
+		)
+		if err != nil {
+			logger.Error("failed to initialize themes handler", slog.Any("error", err))
+			return err
+		}
+
 		catalogRepo, err := catalog.NewPostgresRepository(pgDB)
 		if err != nil {
 			logger.Error("failed to initialize catalog repository", slog.Any("error", err))
@@ -414,6 +442,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			server.WithV1Routes(authHandler),
 			server.WithV1Routes(tenantsHandler),
 			server.WithV1Routes(storesHandler),
+			server.WithV1Routes(themesHandler),
 			server.WithV1Routes(catalogHandler),
 			server.WithV1Routes(inventoryHandler),
 			server.WithV1Routes(pricingHandler),

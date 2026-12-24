@@ -936,7 +936,17 @@ func (r *PostgresRepository) ListPublicProducts(ctx context.Context, tc database
 			FROM public.products p
 			INNER JOIN product_pricing pp ON pp.id = p.id
 			WHERE p.status = 'active'
-			  AND ($1::text = '' OR p.name ILIKE $1 ESCAPE '\' OR p.short_description ILIKE $1 ESCAPE '\' OR COALESCE(p.brand, '') ILIKE $1 ESCAPE '\')
+			  AND (
+					$1::text = ''
+					OR p.name ILIKE $1 ESCAPE '\'
+					OR p.short_description ILIKE $1 ESCAPE '\'
+					OR COALESCE(p.brand, '') ILIKE $1 ESCAPE '\'
+					OR COALESCE(p.sku, '') ILIKE $1 ESCAPE '\'
+					OR EXISTS (
+						SELECT 1 FROM public.product_variants pv
+						WHERE pv.product_id = p.id AND pv.status = 'active' AND pv.sku ILIKE $1 ESCAPE '\'
+					)
+			  )
 			  AND ($2::text IS NULL OR EXISTS (
 					SELECT 1 FROM public.product_categories pc
 					INNER JOIN public.categories c ON c.id = pc.category_id
@@ -966,11 +976,21 @@ func (r *PostgresRepository) ListPublicProducts(ctx context.Context, tc database
 			SELECT p.id::text, p.store_id::text, p.name, p.slug, p.description, p.short_description,
 			       p.product_type, p.brand, p.sku, p.price::text, p.compare_at_price::text,
 			       pp.effective_min_price::text, pp.effective_max_price::text,
-			       p.currency_code, p.seo_title, p.seo_description
+			       p.currency_code, p.weight_grams, p.seo_title, p.seo_description
 			FROM public.products p
 			INNER JOIN product_pricing pp ON pp.id = p.id
 			WHERE p.status = 'active'
-			  AND ($1::text = '' OR p.name ILIKE $1 ESCAPE '\' OR p.short_description ILIKE $1 ESCAPE '\' OR COALESCE(p.brand, '') ILIKE $1 ESCAPE '\')
+			  AND (
+					$1::text = ''
+					OR p.name ILIKE $1 ESCAPE '\'
+					OR p.short_description ILIKE $1 ESCAPE '\'
+					OR COALESCE(p.brand, '') ILIKE $1 ESCAPE '\'
+					OR COALESCE(p.sku, '') ILIKE $1 ESCAPE '\'
+					OR EXISTS (
+						SELECT 1 FROM public.product_variants pv
+						WHERE pv.product_id = p.id AND pv.status = 'active' AND pv.sku ILIKE $1 ESCAPE '\'
+					)
+			  )
 			  AND ($2::text IS NULL OR EXISTS (
 					SELECT 1 FROM public.product_categories pc
 					INNER JOIN public.categories c ON c.id = pc.category_id
@@ -993,7 +1013,7 @@ func (r *PostgresRepository) ListPublicProducts(ctx context.Context, tc database
 			if err := rows.Scan(
 				&p.ID, &p.StoreID, &p.Name, &p.Slug, &p.Description, &p.ShortDescription,
 				&pType, &p.Brand, &p.SKU, &p.Price, &p.CompareAtPrice,
-				&p.MinPrice, &p.MaxPrice, &p.CurrencyCode, &p.SEOTitle, &p.SEODescription,
+				&p.MinPrice, &p.MaxPrice, &p.CurrencyCode, &p.WeightGrams, &p.SEOTitle, &p.SEODescription,
 			); err != nil {
 				return err
 			}
@@ -1041,14 +1061,14 @@ func (r *PostgresRepository) GetPublicProductBySlug(ctx context.Context, tc data
 			SELECT p.id::text, p.store_id::text, p.name, p.slug, p.description, p.short_description,
 			       p.product_type, p.brand, p.sku, p.price::text, p.compare_at_price::text,
 			       pp.effective_min_price::text, pp.effective_max_price::text,
-			       p.currency_code, p.seo_title, p.seo_description
+			       p.currency_code, p.weight_grams, p.seo_title, p.seo_description
 			FROM public.products p
 			INNER JOIN product_pricing pp ON pp.id = p.id
 			WHERE p.status = 'active' AND p.slug = $1`, slug,
 		).Scan(
 			&p.ID, &p.StoreID, &p.Name, &p.Slug, &p.Description, &p.ShortDescription,
 			&pType, &p.Brand, &p.SKU, &p.Price, &p.CompareAtPrice,
-			&p.MinPrice, &p.MaxPrice, &p.CurrencyCode, &p.SEOTitle, &p.SEODescription,
+			&p.MinPrice, &p.MaxPrice, &p.CurrencyCode, &p.WeightGrams, &p.SEOTitle, &p.SEODescription,
 		); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound

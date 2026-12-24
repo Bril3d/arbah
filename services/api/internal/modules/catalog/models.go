@@ -149,6 +149,7 @@ type PublicProduct struct {
 	MinPrice          *string          `json:"min_price,omitempty"`
 	MaxPrice          *string          `json:"max_price,omitempty"`
 	CurrencyCode      string           `json:"currency_code"`
+	WeightGrams       *int             `json:"weight_grams,omitempty"`
 	SEOTitle          string           `json:"seo_title"`
 	SEODescription    string           `json:"seo_description"`
 	Categories        []PublicCategory `json:"categories,omitempty"`
