@@ -44,21 +44,45 @@ Local MinIO (`cgr.dev/chainguard/minio`, pinned by SHA-256 digest, non-root UID 
 
 ---
 
-## 3. Secure Upload Workflow
+## 3. Secure Two-Phase Upload Workflow (AUD-001 + AUD-012)
 
 1. Client calls `POST /api/v1/media/upload-authorizations` (`RequireAuth` + `RequireValidCSRF` + `store:manage`) with `filename`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`, `image/gif`), `file_size_bytes` (`<= MEDIA_MAX_FILE_SIZE_BYTES`), and optional `alt_text`.
-2. API generates a server-side UUIDv4 `id` and `object_key = tenants/<tenantID>/stores/<storeID>/media/<id><ext>`, creates a `pending` row in `public.media` with `expires_at`, and issues a short-lived (`S3_PRESIGN_TTL`, default `5m`) presigned `PUT` URL bound to `Content-Type` and `Content-Length`.
+2. API generates a server-side UUIDv4 `id`, placeholder final key (`tenants/<tenantID>/stores/<storeID>/media/<id><ext>`), and **private staging key** (`staging/tenants/<tenantID>/stores/<storeID>/media/<id><ext>`). It stores a `pending` row in `public.media` with `expires_at` and issues a short-lived (`S3_PRESIGN_TTL`, default `5m`) presigned `PUT` URL targeting **only `staging_object_key`** — never the final object key.
+   - `storage.S3Storage.ObjectURL` always returns `""` for `staging/` keys, and buckets remain private (`mc anonymous set none` locally).
 3. Client uploads the image bytes directly to MinIO/R2 using the presigned `PUT` URL.
 4. Client calls `POST /api/v1/media/:id/complete`.
-5. API verifies the media record is owned by the authorized store, unexpired, and not failed (`ready` returns idempotently), checks object existence and exact byte size via `HeadObject`, reads bounded bytes via `GetObjectBounded`, validates actual magic bytes (`http.DetectContentType`) and image dimensions (`image.DecodeConfig`), and transitions the record to `ready` (or marks `failed` and deletes invalid/spoofed objects from storage).
+5. API runs verification **outside any PostgreSQL transaction**, bounded by a concurrency semaphore (`MaxConcurrentVerification=2`, returning `503` + `Retry-After: 2` when saturated):
+   - Checks `HeadObject(staging_object_key)` for exact authorized size and `Content-Type` consistency.
+   - Reads bytes via `GetObjectBoundedIfMatch(staging_object_key, headETag, maxFileBytes)` to prevent TOCTOU swaps between `HEAD` and `GET` (HTTP `412` / ETag mismatch returns `409` without promoting).
+   - Validates actual magic bytes (`http.DetectContentType`), strict container structure (chunk CRCs for PNG, marker/EOI scan for JPEG, block/frame scan for GIF, RIFF size for WebP), **rejects trailing polyglot bytes after EOF**, rejects animated PNG (`acTL`) and animated WebP (`ANIM`/`ANMF`), enforces dimension (`<= 8192`) and pixel-area (`<= 16,000,000` px) caps, enforces GIF animation limits (`<= 64` frames, `<= 32,000,000` cumulative pixels), and executes a full raster decode verifying bounds match the header.
+6. Exact verified bytes are uploaded directly by the server (`PutObject`) to a fresh, server-controlled **immutable final key** (`tenants/<tenantID>/stores/<storeID>/media/<id>-<promotionID><ext>`) with `SHA-256` digest stored in `verified_sha256`. Because clients only ever receive a presigned PUT URL for `staging/`, replaying that URL after completion can **never** overwrite the `ready` asset.
+7. PostgreSQL atomically transitions `pending -> ready` (`MarkReady`, returning `Won=true/false`):
+   - **Winner (`Won=true`):** owns deleting `staging_object_key` and clearing `staging_object_key = NULL` once deletion succeeds.
+   - **Loser (`Won=false`) or DB error:** deletes **only its own newly promoted key** and never touches the winning `ready` object or staging state it does not own.
+   - **Failed validation/expiry:** `MarkFailed` returns `(marked bool, err error)` using `WHERE upload_status = 'pending'`. Only when `marked == true` is `staging_object_key` deleted; a losing concurrent failure **never** deletes any object.
+
+### Abandoned Staging Cleanup & Bucket Lifecycle
+
+- Run periodically via CLI (same pattern as `-cleanup-carts`):
+  ```bash
+  /usr/local/bin/api -cleanup-media -cleanup-media-grace=5m -cleanup-batch=100
+  ```
+- Uses narrow `SECURITY DEFINER` helpers (`public.claim_abandoned_media_staging` and `public.clear_media_staging_key`, `search_path = pg_catalog, pg_temp`, `PUBLIC` execute revoked, `FOR UPDATE SKIP LOCKED`) that only ever return and clear `staging/` keys — never final `ready` objects.
+- **Recommended S3/R2 bucket lifecycle rule (defense-in-depth):** configure an object-expiration rule deleting objects under the `staging/` prefix after `1 day` so post-completion replays of expired or active presigned URLs are purged automatically even if never re-claimed.
+
+### Provider Compatibility Notes
+
+- Two-phase promotion uploads verified bytes via standard `PutObject` to a unique immutable key rather than relying on `CopySourceIfMatch` or presigned `If-None-Match: *`, ensuring identical security guarantees across AWS S3, MinIO, and Cloudflare R2.
+- `storage.S3Storage` enforces a default `30s` HTTP client timeout so hung object-storage requests cannot stall workers or database pools.
+- `Delete` removes the DB row in a short transaction and issues S3 deletions outside PostgreSQL transactions.
 
 ### Endpoints
 
 | Endpoint | Method | Permission | Purpose |
 | --- | --- | --- | --- |
-| `/api/v1/media/upload-authorizations` | `POST` | `store:manage` | Authorize upload & return presigned PUT URL |
-| `/api/v1/media/:id/complete` | `POST` | `store:manage` | Verify uploaded object & mark `ready` (idempotent if already `ready`) |
+| `/api/v1/media/upload-authorizations` | `POST` | `store:manage` | Authorize upload & return presigned PUT URL targeting private `staging/` key |
+| `/api/v1/media/:id/complete` | `POST` | `store:manage` | Verify staging object, promote immutable final key & mark `ready` (idempotent if already `ready`) |
 | `/api/v1/media` | `GET` | `store:read` | List store media (`?status=`, `?page=`, `?limit=`) |
 | `/api/v1/media/:id` | `GET` | `store:read` | Retrieve single store media record |
 | `/api/v1/media/:id` | `PATCH` | `store:manage` | Update `alt_text` |
-| `/api/v1/media/:id` | `DELETE` | `store:manage` | Delete DB record and underlying object atomically |
+| `/api/v1/media/:id` | `DELETE` | `store:manage` | Delete DB record and remove final + leftover staging objects outside DB tx |
