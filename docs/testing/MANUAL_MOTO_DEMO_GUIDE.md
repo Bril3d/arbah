@@ -103,12 +103,8 @@ Pop-Location
 
 ## 5. Merchant Admin & RBAC Walkthrough
 
-> **Store Discovery Note:** Because the API does not yet expose a cross-tenant `GET /auth/stores` endpoint, paste the **MotoZone Store ID** under **Connect by Store ID** on `/stores` after logging in:
->
-> `33f3553c-81be-4e3c-962e-99b03f3b08ef`
-
 1. **Log in as `moto.owner@arbah.test`** at `http://localhost:5173`.
-2. **Open `MotoZone`** using the Store ID above (or navigate directly to `http://localhost:5173/stores/33f3553c-81be-4e3c-962e-99b03f3b08ef`).
+2. **Open `MotoZone`** directly from your **Your stores** list on `/stores` (served by `GET /api/v1/auth/stores` with your exact role badge; `33f3553c-81be-4e3c-962e-99b03f3b08ef` remains available as an optional Store ID lookup).
 3. **Products & Categories:** Verify 44 products and 10 categories load. Create a test draft product, confirm it does **not** appear publicly, then archive or keep as desired.
 4. **Inventory:** Adjust stock on any item and verify the immutable inventory movement history records your user and reason.
 5. **Orders & Payments:** Open the order placed in Section 4, update fulfillment status, and confirm Cash on Delivery collection on **Payments**.
