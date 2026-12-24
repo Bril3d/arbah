@@ -1,4 +1,4 @@
-.PHONY: up down logs api-logs build test migrate-up migrate-status clean
+.PHONY: up down logs api-logs build test migrate-up migrate-status clean seed-moto-demo seed-moto-demo-reset
 
 up:
 	docker compose up -d --build
@@ -28,3 +28,9 @@ migrate-status:
 # Stops containers and cleans orphans without touching persistent PostgreSQL volumes.
 clean:
 	docker compose --profile test --profile migrate down --remove-orphans
+
+seed-moto-demo:
+	cd services/api && go run ./cmd/seed-moto-demo
+
+seed-moto-demo-reset:
+	cd services/api && go run ./cmd/seed-moto-demo -reset -confirm-reset
