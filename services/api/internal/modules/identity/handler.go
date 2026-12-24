@@ -151,6 +151,9 @@ func (h *Handler) handleRegister(c *gin.Context) {
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, ErrPasswordHasherBusy):
+			c.Header("Retry-After", "2")
+			writeError(c, http.StatusServiceUnavailable, "service_busy", "authentication service temporarily busy; please retry")
 		case errors.Is(err, ErrEmailAlreadyExists):
 			writeError(c, http.StatusConflict, "email_exists", "email address is already registered")
 		case errors.Is(err, ErrInvalidInput):
@@ -181,6 +184,11 @@ func (h *Handler) handleLogin(c *gin.Context) {
 		PreviousRawToken: prevToken,
 	})
 	if err != nil {
+		if errors.Is(err, ErrPasswordHasherBusy) {
+			c.Header("Retry-After", "2")
+			writeError(c, http.StatusServiceUnavailable, "service_busy", "authentication service temporarily busy; please retry")
+			return
+		}
 		if errors.Is(err, ErrInvalidCredentials) {
 			writeError(c, http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
 			return

@@ -204,4 +204,22 @@ func TestHandlerRejectsTamperedFieldsAndRateLimitsLookups(t *testing.T) {
 			t.Fatalf("lookup attempt %d = %d, want 429", i, rec.Code)
 		}
 	}
+
+	// Public order creation is rate-limited (burst 5) to prevent spam/inventory-lock floods (AUD-007).
+	var create429 bool
+	for i := 0; i < 8; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/public/orders", strings.NewReader(`{}`))
+		req.RemoteAddr = "198.51.100.31:42000"
+		req.Host = "shop.example.com"
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code == http.StatusTooManyRequests {
+			create429 = true
+			break
+		}
+	}
+	if !create429 {
+		t.Fatal("expected 429 on POST /public/orders after burst exceeded")
+	}
 }

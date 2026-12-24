@@ -91,8 +91,11 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (User, erro
 		return User{}, err
 	}
 
-	passwordHash, err := s.hasher.Hash(input.Password)
+	passwordHash, err := s.hasher.HashContext(ctx, input.Password)
 	if err != nil {
+		if errors.Is(err, ErrPasswordHasherBusy) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return User{}, err
+		}
 		return User{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
 
@@ -107,24 +110,30 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (User, erro
 func (s *Service) Login(ctx context.Context, input LoginInput) (LoginResult, error) {
 	email, err := NormalizeEmail(input.Email)
 	if err != nil {
-		_, _ = s.hasher.Verify(input.Password, s.dummyHash)
+		if _, vErr := s.hasher.VerifyContext(ctx, input.Password, s.dummyHash); errors.Is(vErr, ErrPasswordHasherBusy) {
+			return LoginResult{}, vErr
+		}
 		return LoginResult{}, ErrInvalidCredentials
 	}
 	if input.Password == "" || len(input.Password) > maxPasswordLength {
-		_, _ = s.hasher.Verify("dummy-invalid", s.dummyHash)
+		if _, vErr := s.hasher.VerifyContext(ctx, "dummy-invalid", s.dummyHash); errors.Is(vErr, ErrPasswordHasherBusy) {
+			return LoginResult{}, vErr
+		}
 		return LoginResult{}, ErrInvalidCredentials
 	}
 
 	user, passwordHash, err := s.repo.GetUserCredentialByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
-			_, _ = s.hasher.Verify(input.Password, s.dummyHash)
+			if _, vErr := s.hasher.VerifyContext(ctx, input.Password, s.dummyHash); errors.Is(vErr, ErrPasswordHasherBusy) {
+				return LoginResult{}, vErr
+			}
 			return LoginResult{}, ErrInvalidCredentials
 		}
 		return LoginResult{}, err
 	}
 
-	match, err := s.hasher.Verify(input.Password, passwordHash)
+	match, err := s.hasher.VerifyContext(ctx, input.Password, passwordHash)
 	if err != nil {
 		return LoginResult{}, err
 	}

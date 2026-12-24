@@ -1,10 +1,16 @@
 package stores
 
 import (
+	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/gin-gonic/gin"
 )
 
 func TestNormalizeDomain(t *testing.T) {
@@ -191,5 +197,145 @@ func TestValidationHelpers(t *testing.T) {
 	}
 	if _, err := ValidateTimeZone("Mars/Olympus_Mons"); err == nil {
 		t.Fatal("expected error for invalid timezone")
+	}
+}
+
+type countingResolveRepo struct {
+	Repository
+	resolveCalls atomic.Int32
+}
+
+func (r *countingResolveRepo) ResolvePublicStoreByDomain(_ context.Context, _ string) (PublicStoreResolution, error) {
+	r.resolveCalls.Add(1)
+	return PublicStoreResolution{}, ErrNotFound
+}
+
+func TestNegativeCachePreventsRepeatedDBLookups(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	repo := &countingResolveRepo{}
+	svc, err := NewService(repo, nil, ServiceConfig{
+		CacheTTL: time.Minute,
+		Clock:    func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("NewService() error: %v", err)
+	}
+
+	for i := 0; i < 5; i++ {
+		if _, err := svc.ResolvePublicStore(context.Background(), "missing.example.com"); err != ErrNotFound {
+			t.Fatalf("attempt %d: got err %v, want ErrNotFound", i, err)
+		}
+	}
+	if got := repo.resolveCalls.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 DB lookup for repeated unknown host, got %d", got)
+	}
+
+	// After negative TTL (10s) expires, lookup hits DB again.
+	now = now.Add(11 * time.Second)
+	_, _ = svc.ResolvePublicStore(context.Background(), "missing.example.com")
+	if got := repo.resolveCalls.Load(); got != 2 {
+		t.Fatalf("expected lookup after negative TTL expiry, got %d", got)
+	}
+}
+
+type stubAuthn struct{}
+
+func (stubAuthn) AuthenticateToken(_ context.Context, _ string) (middleware.AuthPrincipal, error) {
+	return middleware.AuthPrincipal{UserID: "11111111-1111-4111-8111-111111111111", SessionID: "22222222-2222-4222-8222-222222222222"}, nil
+}
+
+type stubAuthz struct{}
+
+func (stubAuthz) AuthorizeStoreAccess(_ context.Context, userID, storeID, _ string) (middleware.StoreContext, error) {
+	return middleware.StoreContext{
+		TenantID: "33333333-3333-4333-8333-333333333333",
+		StoreID:  storeID,
+		UserID:   userID,
+		Role:     "owner",
+	}, nil
+}
+
+func TestStoresHandlerRateLimits(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &countingResolveRepo{}
+	svc, err := NewService(repo, nil, ServiceConfig{CacheTTL: time.Minute})
+	if err != nil {
+		t.Fatalf("NewService() error: %v", err)
+	}
+	csrf := middleware.NewCSRFManager("arbah_csrf", "test-csrf-secret-at-least-32-chars-long", false, time.Hour, []string{"http://localhost:5173"})
+	h, err := NewHandler(svc, stubAuthn{}, stubAuthz{}, csrf, middleware.NewRateLimiter(10, 2), HandlerConfig{
+		SessionCookieName:              "arbah_session",
+		ResolutionRateLimitPerMinute:   1,
+		ResolutionRateLimitBurst:       2,
+		MemberRateLimitPerMinute:       1,
+		MemberRateLimitBurst:           1,
+		DomainCreateRateLimitPerMinute: 1,
+		DomainCreateRateLimitBurst:     1,
+	})
+	if err != nil {
+		t.Fatalf("NewHandler() error: %v", err)
+	}
+	r := gin.New()
+	h.RegisterRoutes(r.Group("/api/v1"))
+
+	// Public store resolution rate limit
+	var got429 bool
+	for i := 0; i < 4; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/public/store-resolution", nil)
+		req.Host = "unknown.example.com"
+		req.RemoteAddr = "198.51.100.20:1234"
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code == http.StatusTooManyRequests {
+			got429 = true
+			break
+		}
+	}
+	if !got429 {
+		t.Fatal("expected 429 on /public/store-resolution after burst exceeded")
+	}
+
+	var csrfToken string
+	var csrfCookie *http.Cookie
+	issueRec := httptest.NewRecorder()
+	issueCtx, _ := gin.CreateTestContext(issueRec)
+	issueCtx.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+	tok, err := csrf.IssueToken(issueCtx)
+	if err != nil {
+		t.Fatalf("IssueToken() error: %v", err)
+	}
+	csrfToken = tok
+	for _, ck := range issueRec.Result().Cookies() {
+		if ck.Name == "arbah_csrf" {
+			csrfCookie = ck
+		}
+	}
+	if csrfCookie == nil {
+		t.Fatal("expected arbah_csrf cookie to be set")
+	}
+
+	postWithAuth := func(path string) int {
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-CSRF-Token", csrfToken)
+		req.Header.Set("Origin", "http://localhost:5173")
+		req.RemoteAddr = "198.51.100.21:1234"
+		req.AddCookie(&http.Cookie{Name: "arbah_session", Value: "sess"})
+		req.AddCookie(csrfCookie)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	// Members POST rate limit
+	_ = postWithAuth("/api/v1/stores/44444444-4444-4444-8444-444444444444/members")
+	if code := postWithAuth("/api/v1/stores/44444444-4444-4444-8444-444444444444/members"); code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on second POST /members, got %d", code)
+	}
+
+	// Domains POST rate limit
+	_ = postWithAuth("/api/v1/stores/44444444-4444-4444-8444-444444444444/domains")
+	if code := postWithAuth("/api/v1/stores/44444444-4444-4444-8444-444444444444/domains"); code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on second POST /domains, got %d", code)
 	}
 }

@@ -43,11 +43,13 @@ type HandlerConfig struct {
 
 // Handler exposes public storefront shopping cart HTTP endpoints under /api/v1/public/cart.
 type Handler struct {
-	svc            *Service
-	cookieName     string
-	cookieSecure   bool
-	cookieTTL      time.Duration
-	trustedProxies []*net.IPNet
+	svc             *Service
+	cookieName      string
+	cookieSecure    bool
+	cookieTTL       time.Duration
+	trustedProxies  []*net.IPNet
+	cartLimiter     *middleware.RateLimiter
+	discountLimiter *middleware.RateLimiter
 }
 
 // NewHandler constructs a cart HTTP Handler.
@@ -69,24 +71,26 @@ func NewHandler(svc *Service, cfg HandlerConfig) (*Handler, error) {
 	}
 
 	return &Handler{
-		svc:            svc,
-		cookieName:     cookieName,
-		cookieSecure:   cfg.CartCookieSecure,
-		cookieTTL:      cookieTTL,
-		trustedProxies: proxyNets,
+		svc:             svc,
+		cookieName:      cookieName,
+		cookieSecure:    cfg.CartCookieSecure,
+		cookieTTL:       cookieTTL,
+		trustedProxies:  proxyNets,
+		cartLimiter:     middleware.NewRateLimiter(120, 40),
+		discountLimiter: middleware.NewRateLimiter(15, 5),
 	}, nil
 }
 
 // RegisterRoutes attaches public guest shopping cart routes under /api/v1.
 func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
-	pub := v1.Group("/public/cart")
+	pub := v1.Group("/public/cart", h.cartLimiter.Middleware())
 	{
 		pub.GET("", h.handleGetCart)
 		pub.POST("/items", h.handleAddItem)
 		pub.PATCH("/items/:id", h.handleUpdateItem)
 		pub.DELETE("/items/:id", h.handleRemoveItem)
 		pub.DELETE("", h.handleClearCart)
-		pub.POST("/discounts", h.handleApplyDiscount)
+		pub.POST("/discounts", h.discountLimiter.Middleware(), h.handleApplyDiscount)
 		pub.DELETE("/discounts", h.handleRemoveDiscount)
 		pub.POST("/shipping-estimate", h.handleEstimateShipping)
 	}

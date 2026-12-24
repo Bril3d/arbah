@@ -378,4 +378,22 @@ func TestHandlerCookieSecurityAndStrictInput(t *testing.T) {
 	if out.Cart.Items[0].LineSubtotal != "49.00" || out.Cart.Items[0].UnitPrice != "24.50" {
 		t.Fatalf("unexpected item totals: %+v", out.Cart.Items[0])
 	}
+
+	// Discount code attempts are strictly rate-limited (burst 5) to block coupon brute forcing (AUD-007).
+	var discount429 bool
+	for i := 0; i < 8; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/public/cart/discounts", strings.NewReader(`{"code":"GUESS"}`))
+		req.Host = "shop.example.com"
+		req.RemoteAddr = "198.51.100.30:42000"
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code == http.StatusTooManyRequests {
+			discount429 = true
+			break
+		}
+	}
+	if !discount429 {
+		t.Fatal("expected 429 on POST /public/cart/discounts after burst exceeded")
+	}
 }

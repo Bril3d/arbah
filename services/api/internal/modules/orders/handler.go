@@ -63,6 +63,7 @@ type Handler struct {
 	authz            middleware.StoreAuthorizer
 	csrf             *middleware.CSRFManager
 	lookupLimiter    *middleware.RateLimiter
+	createLimiter    *middleware.RateLimiter
 	sessionCookie    string
 	cartCookieName   string
 	cartCookieSecure bool
@@ -112,6 +113,7 @@ func NewHandler(
 		authz:            authz,
 		csrf:             csrf,
 		lookupLimiter:    lookupLimiter,
+		createLimiter:    middleware.NewRateLimiter(15, 5),
 		sessionCookie:    sessionCookie,
 		cartCookieName:   cartCookie,
 		cartCookieSecure: cfg.CartCookieSecure,
@@ -123,7 +125,7 @@ func NewHandler(
 func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 	pub := v1.Group("/public/orders")
 	{
-		pub.POST("", h.handleCreatePublicOrder)
+		pub.POST("", h.createLimiter.Middleware(), h.handleCreatePublicOrder)
 		pub.POST("/lookup", h.lookupLimiter.Middleware(), h.handleLookupPublicOrder)
 		pub.GET("/:orderNumber", h.lookupLimiter.Middleware(), h.handleGetPublicOrder)
 		pub.GET("/:orderNumber/status", h.lookupLimiter.Middleware(), h.handleGetPublicOrderStatus)

@@ -1,10 +1,15 @@
 package identity_test
 
 import (
+	"context"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
+	"github.com/alexedwards/argon2id"
 )
 
 func TestPasswordHasherHashAndVerify(t *testing.T) {
@@ -70,5 +75,57 @@ func TestPasswordHasherValidationAndErrors(t *testing.T) {
 
 	if ok, err := hasher.Verify("any-password", "not-a-valid-phc-hash"); err == nil || ok {
 		t.Fatalf("expected malformed hash verify to return (false, error), got (%v, %v)", ok, err)
+	}
+}
+
+func TestPasswordHasherConcurrencyCap(t *testing.T) {
+	// Light params keep the test fast while exercising the semaphore cap.
+	params := &argon2id.Params{
+		Memory:      16 * 1024,
+		Iterations:  2,
+		Parallelism: 1,
+		SaltLength:  16,
+		KeyLength:   32,
+	}
+	hasher := identity.NewPasswordHasherWithLimit(params, 1, 20*time.Millisecond)
+
+	// Launch a burst of concurrent hashes; at least one should fail fast with ErrPasswordHasherBusy.
+	const workers = 6
+	var wg sync.WaitGroup
+	errCh := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := hasher.HashContext(context.Background(), "Valid-Password-123!")
+			errCh <- err
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+
+	var busyCount, okCount int
+	for err := range errCh {
+		switch {
+		case err == nil:
+			okCount++
+		case errors.Is(err, identity.ErrPasswordHasherBusy):
+			busyCount++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if okCount == 0 {
+		t.Fatal("expected at least one concurrent hash to succeed")
+	}
+	if busyCount == 0 {
+		t.Fatalf("expected semaphore cap (1, 20ms wait) to shed load with ErrPasswordHasherBusy; ok=%d", okCount)
+	}
+
+	// Context cancellation while waiting must return ctx.Err().
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := hasher.HashContext(ctx, "Valid-Password-123!"); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, identity.ErrPasswordHasherBusy) {
+		t.Fatalf("expected nil, context.Canceled, or busy, got %v", err)
 	}
 }

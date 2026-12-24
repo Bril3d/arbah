@@ -37,6 +37,7 @@ const (
 	defaultCSRFCookieName        = "arbah_csrf"
 	defaultAuthRateLimitPerMin   = 10
 	defaultAuthRateLimitBurst    = 5
+	defaultArgon2MaxConcurrent   = 3
 	minCSRFSecretLen             = 32
 
 	defaultDomainVerificationTTL          = 24 * time.Hour
@@ -88,6 +89,7 @@ type AuthConfig struct {
 	CSRFSecret            string
 	RateLimitPerMinute    int
 	RateLimitBurst        int
+	Argon2MaxConcurrent   int
 }
 
 // CORSConfig holds explicit cross-origin allowlist configuration.
@@ -194,6 +196,7 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			CSRFCookieName:        defaultCSRFCookieName,
 			RateLimitPerMinute:    defaultAuthRateLimitPerMin,
 			RateLimitBurst:        defaultAuthRateLimitBurst,
+			Argon2MaxConcurrent:   defaultArgon2MaxConcurrent,
 		},
 		CORS: CORSConfig{
 			AllowedOrigins: append([]string{}, defaultCORSAllowedOrigins...),
@@ -490,6 +493,15 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			errs = append(errs, err)
 		} else {
 			cfg.Auth.RateLimitBurst = int(n)
+		}
+	}
+
+	if raw, ok := lookup("ARGON2_MAX_CONCURRENT"); ok {
+		n, err := parseInt32Range("ARGON2_MAX_CONCURRENT", raw, 1, 16)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.Argon2MaxConcurrent = int(n)
 		}
 	}
 

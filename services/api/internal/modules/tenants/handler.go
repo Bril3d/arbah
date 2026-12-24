@@ -20,10 +20,11 @@ type onboardRequest struct {
 
 // Handler exposes HTTP endpoints for tenant onboarding.
 type Handler struct {
-	svc        *Service
-	authn      middleware.SessionAuthenticator
-	csrf       *middleware.CSRFManager
-	cookieName string
+	svc            *Service
+	authn          middleware.SessionAuthenticator
+	csrf           *middleware.CSRFManager
+	onboardLimiter *middleware.RateLimiter
+	cookieName     string
 }
 
 // NewHandler constructs a tenants HTTP Handler.
@@ -48,10 +49,11 @@ func NewHandler(
 	}
 
 	return &Handler{
-		svc:        svc,
-		authn:      authn,
-		csrf:       csrf,
-		cookieName: cookieName,
+		svc:            svc,
+		authn:          authn,
+		csrf:           csrf,
+		onboardLimiter: middleware.NewRateLimiter(10, 5),
+		cookieName:     cookieName,
 	}, nil
 }
 
@@ -61,6 +63,7 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		"/tenants",
 		middleware.RequireAuth(h.authn, h.cookieName),
 		h.csrf.RequireValidCSRF(),
+		h.onboardLimiter.Middleware(),
 		h.handleOnboard,
 	)
 }

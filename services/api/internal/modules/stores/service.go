@@ -398,9 +398,15 @@ func (s *Service) ResolvePublicStore(ctx context.Context, host string) (PublicSt
 	if cached, ok := s.cache.Get(domainName); ok {
 		return cached, nil
 	}
+	if s.cache.IsNegativeCached(domainName) {
+		return PublicStoreResolution{}, ErrNotFound
+	}
 
 	res, err := s.repo.ResolvePublicStoreByDomain(ctx, domainName)
 	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			s.cache.SetNotFound(domainName)
+		}
 		return PublicStoreResolution{}, err
 	}
 	s.cache.Set(res)

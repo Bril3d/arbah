@@ -45,20 +45,29 @@ type updateDomainRequest struct {
 
 // HandlerConfig holds HTTP configuration for store, domain, and public resolution endpoints.
 type HandlerConfig struct {
-	SessionCookieName string
-	TrustedProxies    []string
+	SessionCookieName              string
+	TrustedProxies                 []string
+	ResolutionRateLimitPerMinute   int
+	ResolutionRateLimitBurst       int
+	MemberRateLimitPerMinute       int
+	MemberRateLimitBurst           int
+	DomainCreateRateLimitPerMinute int
+	DomainCreateRateLimitBurst     int
 }
 
 // Handler exposes HTTP handlers for store management, memberships, custom domains,
 // and public storefront resolution.
 type Handler struct {
-	svc            *Service
-	authn          middleware.SessionAuthenticator
-	authz          middleware.StoreAuthorizer
-	csrf           *middleware.CSRFManager
-	verifyLimiter  *middleware.RateLimiter
-	cookieName     string
-	trustedProxies []*net.IPNet
+	svc                 *Service
+	authn               middleware.SessionAuthenticator
+	authz               middleware.StoreAuthorizer
+	csrf                *middleware.CSRFManager
+	verifyLimiter       *middleware.RateLimiter
+	resolutionLimiter   *middleware.RateLimiter
+	memberLimiter       *middleware.RateLimiter
+	domainCreateLimiter *middleware.RateLimiter
+	cookieName          string
+	trustedProxies      []*net.IPNet
 }
 
 // NewHandler constructs a stores HTTP Handler.
@@ -85,6 +94,27 @@ func NewHandler(
 	if verifyLimiter == nil {
 		verifyLimiter = middleware.NewRateLimiter(10, 5)
 	}
+	resRPM, resBurst := cfg.ResolutionRateLimitPerMinute, cfg.ResolutionRateLimitBurst
+	if resRPM <= 0 {
+		resRPM = 120
+	}
+	if resBurst <= 0 {
+		resBurst = 40
+	}
+	memRPM, memBurst := cfg.MemberRateLimitPerMinute, cfg.MemberRateLimitBurst
+	if memRPM <= 0 {
+		memRPM = 20
+	}
+	if memBurst <= 0 {
+		memBurst = 10
+	}
+	domRPM, domBurst := cfg.DomainCreateRateLimitPerMinute, cfg.DomainCreateRateLimitBurst
+	if domRPM <= 0 {
+		domRPM = 15
+	}
+	if domBurst <= 0 {
+		domBurst = 8
+	}
 	cookieName := strings.TrimSpace(cfg.SessionCookieName)
 	if cookieName == "" {
 		cookieName = "arbah_session"
@@ -95,19 +125,22 @@ func NewHandler(
 	}
 
 	return &Handler{
-		svc:            svc,
-		authn:          authn,
-		authz:          authz,
-		csrf:           csrf,
-		verifyLimiter:  verifyLimiter,
-		cookieName:     cookieName,
-		trustedProxies: proxyNets,
+		svc:                 svc,
+		authn:               authn,
+		authz:               authz,
+		csrf:                csrf,
+		verifyLimiter:       verifyLimiter,
+		resolutionLimiter:   middleware.NewRateLimiter(resRPM, resBurst),
+		memberLimiter:       middleware.NewRateLimiter(memRPM, memBurst),
+		domainCreateLimiter: middleware.NewRateLimiter(domRPM, domBurst),
+		cookieName:          cookieName,
+		trustedProxies:      proxyNets,
 	}, nil
 }
 
 // RegisterRoutes attaches store, membership, domain, and public resolution routes under /api/v1.
 func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
-	v1.GET("/public/store-resolution", h.handlePublicStoreResolution)
+	v1.GET("/public/store-resolution", h.resolutionLimiter.Middleware(), h.handlePublicStoreResolution)
 
 	authRequired := middleware.RequireAuth(h.authn, h.cookieName)
 	csrfRequired := h.csrf.RequireValidCSRF()
@@ -127,12 +160,12 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		storesGroup.PATCH("", csrfRequired, manageStore, h.handleUpdateStore)
 
 		storesGroup.GET("/members", manageStore, h.handleListMembers)
-		storesGroup.POST("/members", csrfRequired, manageStore, h.handleAddMember)
+		storesGroup.POST("/members", csrfRequired, manageStore, h.memberLimiter.Middleware(), h.handleAddMember)
 		storesGroup.PATCH("/members/:userID", csrfRequired, manageStore, h.handleUpdateMember)
 		storesGroup.DELETE("/members/:userID", csrfRequired, manageStore, h.handleRemoveMember)
 
 		storesGroup.GET("/domains", manageStore, h.handleListDomains)
-		storesGroup.POST("/domains", csrfRequired, manageStore, h.handleRegisterDomain)
+		storesGroup.POST("/domains", csrfRequired, manageStore, h.domainCreateLimiter.Middleware(), h.handleRegisterDomain)
 		storesGroup.PATCH("/domains/:domainID", csrfRequired, manageStore, h.handleUpdateDomain)
 		storesGroup.DELETE("/domains/:domainID", csrfRequired, manageStore, h.handleDeleteDomain)
 		storesGroup.POST("/domains/:domainID/verify", csrfRequired, manageStore, h.verifyLimiter.Middleware(), h.handleVerifyDomain)

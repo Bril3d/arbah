@@ -10,13 +10,17 @@ type cachedResolution struct {
 	expiresAt time.Time
 }
 
-// ResolutionCache caches verified public domain resolutions in memory with bounded TTL
-// and explicit invalidation by domain, store ID, or tenant ID.
+const defaultNegativeCacheTTL = 10 * time.Second
+
+// ResolutionCache caches verified public domain resolutions (and short-TTL negative misses)
+// in memory with bounded capacity and explicit invalidation by domain, store ID, or tenant ID.
 type ResolutionCache struct {
-	mu      sync.RWMutex
-	entries map[string]cachedResolution
-	ttl     time.Duration
-	now     func() time.Time
+	mu         sync.RWMutex
+	entries    map[string]cachedResolution
+	negEntries map[string]time.Time
+	ttl        time.Duration
+	negTTL     time.Duration
+	now        func() time.Time
 }
 
 // NewResolutionCache constructs a ResolutionCache using ttl and optional clock.
@@ -27,10 +31,16 @@ func NewResolutionCache(ttl time.Duration, clock func() time.Time) *ResolutionCa
 	if clock == nil {
 		clock = func() time.Time { return time.Now().UTC() }
 	}
+	negTTL := defaultNegativeCacheTTL
+	if ttl < negTTL {
+		negTTL = ttl
+	}
 	return &ResolutionCache{
-		entries: make(map[string]cachedResolution),
-		ttl:     ttl,
-		now:     clock,
+		entries:    make(map[string]cachedResolution),
+		negEntries: make(map[string]time.Time),
+		ttl:        ttl,
+		negTTL:     negTTL,
+		now:        clock,
 	}
 }
 
@@ -58,7 +68,53 @@ func (c *ResolutionCache) Get(normalizedDomain string) (PublicStoreResolution, b
 	return entry.value, true
 }
 
-// Set caches res under res.Domain for the configured TTL.
+// IsNegativeCached reports whether normalizedDomain recently returned not found (AUD-007).
+func (c *ResolutionCache) IsNegativeCached(normalizedDomain string) bool {
+	if c == nil || normalizedDomain == "" {
+		return false
+	}
+	now := c.now()
+	c.mu.RLock()
+	exp, ok := c.negEntries[normalizedDomain]
+	c.mu.RUnlock()
+	if !ok {
+		return false
+	}
+	if !now.Before(exp) {
+		c.mu.Lock()
+		if cur, exists := c.negEntries[normalizedDomain]; exists && !now.Before(cur) {
+			delete(c.negEntries, normalizedDomain)
+		}
+		c.mu.Unlock()
+		return false
+	}
+	return true
+}
+
+// SetNotFound caches a short-TTL negative lookup result to prevent random-Host DB floods (AUD-007).
+func (c *ResolutionCache) SetNotFound(normalizedDomain string) {
+	if c == nil || normalizedDomain == "" {
+		return
+	}
+	now := c.now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if len(c.negEntries) > 4096 {
+		for k, exp := range c.negEntries {
+			if !now.Before(exp) {
+				delete(c.negEntries, k)
+			}
+		}
+		if len(c.negEntries) > 4096 {
+			// Hard cap under high-cardinality attacks.
+			return
+		}
+	}
+	c.negEntries[normalizedDomain] = now.Add(c.negTTL)
+}
+
+// Set caches res under res.Domain for the configured TTL and clears any negative entry.
 func (c *ResolutionCache) Set(res PublicStoreResolution) {
 	if c == nil || res.Domain == "" {
 		return
@@ -66,6 +122,8 @@ func (c *ResolutionCache) Set(res PublicStoreResolution) {
 	now := c.now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	delete(c.negEntries, res.Domain)
 
 	if len(c.entries) > 4096 {
 		for k, entry := range c.entries {
@@ -81,13 +139,14 @@ func (c *ResolutionCache) Set(res PublicStoreResolution) {
 	}
 }
 
-// InvalidateDomain evicts a single normalized domain entry.
+// InvalidateDomain evicts a single normalized domain entry (both positive and negative).
 func (c *ResolutionCache) InvalidateDomain(normalizedDomain string) {
 	if c == nil || normalizedDomain == "" {
 		return
 	}
 	c.mu.Lock()
 	delete(c.entries, normalizedDomain)
+	delete(c.negEntries, normalizedDomain)
 	c.mu.Unlock()
 }
 

@@ -157,7 +157,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize identity repository", slog.Any("error", err))
 			return err
 		}
-		identitySvc, err := identity.NewService(repo, identity.NewPasswordHasher(nil), identity.ServiceConfig{
+		identitySvc, err := identity.NewService(repo, identity.NewPasswordHasherWithLimit(nil, cfg.Auth.Argon2MaxConcurrent, 0), identity.ServiceConfig{
 			SessionTTL:            cfg.Auth.SessionTTL,
 			SessionActivityWindow: cfg.Auth.SessionActivityWindow,
 		})
