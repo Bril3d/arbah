@@ -85,4 +85,31 @@ Local MinIO (`cgr.dev/chainguard/minio`, pinned by SHA-256 digest, non-root UID 
 | `/api/v1/media` | `GET` | `store:read` | List store media (`?status=`, `?page=`, `?limit=`) |
 | `/api/v1/media/:id` | `GET` | `store:read` | Retrieve single store media record |
 | `/api/v1/media/:id` | `PATCH` | `store:manage` | Update `alt_text` |
-| `/api/v1/media/:id` | `DELETE` | `store:manage` | Delete DB record and remove final + leftover staging objects outside DB tx |
+| `/api/v1/media/:id` | `DELETE` | `store:manage` | Delete DB record and remove final, variant, and leftover staging objects outside DB tx |
+
+---
+
+## 4. Automatic Image Optimization & Responsive Variants
+
+Static `image/jpeg`, `image/png`, and `image/webp` uploads are automatically optimized into metadata-stripped WebP responsive variants synchronously inside `POST /api/v1/media/:id/complete` (using already-verified bytes, outside PostgreSQL transactions, bounded by `MEDIA_OPT_MAX_CONCURRENCY`).
+
+- **Library:** Pure-Go `github.com/deepteams/webp` (`MIT`, zero external dependencies, `CGO_ENABLED=0` compatible with distroless static Docker images) paired with `golang.org/x/image/draw` (`CatmullRom`) and a zero-dependency JPEG APP1 EXIF Orientation (`0x0112`) reader/transform.
+- **Original preserved:** Verified original bytes remain stored unchanged under `tenants/{tenantID}/stores/{storeID}/media/{mediaID}-{promotionID}{ext}`.
+- **Variant keys (immutable, server-controlled):** `tenants/{tenantID}/stores/{storeID}/media/{mediaID}/variants/{promotionID}/{variantName}.webp`. Clients never receive presigned PUT URLs for variant paths.
+- **Responsive tiers:** `thumbnail` (`160px`), `small` (`400px`), `medium` (`800px`), `large` (`1200px`), `xlarge` (`1600px`). Aspect ratio is preserved, images are never upscaled, and redundant identical-dimension tiers are skipped.
+- **Metadata & transparency:** `webp.DefaultOptions()` enables lossless alpha compression (`AlphaCompression=1`) for transparent PNG/WebP sources while explicitly omitting `ICC`, `EXIF`, and `XMP` chunks.
+- **Animated GIF limitation:** GIF uploads are preserved byte-for-byte with zero static variants so animations are never silently flattened.
+- **Database & RLS:** Variants live in `public.media_variants` with composite `(tenant_id, store_id, media_id)` foreign key (`ON DELETE CASCADE`), `ENABLE` + `FORCE ROW LEVEL SECURITY`, unique `(media_id, variant_name)` and `object_key`, `object_key NOT LIKE 'staging/%'`, and `verified_sha256` format check.
+- **Failure & concurrency safety:** Losing concurrent completions and DB/S3 failures delete only their own `promotionID` original and variant keys — never winning `ready` assets. Optimization runs synchronously (no Redis/message broker); if high-resolution completion latency grows at scale, optimization can move to a PostgreSQL job table without changing the schema or API contract.
+
+### Configuration
+
+| Variable | Default | Validation | Purpose |
+| --- | --- | --- | --- |
+| `MEDIA_OPT_ENABLED` | `true` | boolean | Enable/disable automatic WebP variant generation |
+| `MEDIA_OPT_WEBP_QUALITY` | `82` | `1..100` | Lossy WebP encoding quality |
+| `MEDIA_OPT_MAX_CONCURRENCY` | `2` | `1..16` | Max concurrent verification/optimization workers (`503 Retry-After: 2` when saturated) |
+
+### Storefront Usage
+
+Use the reusable `ResponsiveImage.astro` component (`apps/storefront/src/components/ResponsiveImage.astro`), which builds width-sorted `srcset`, filters unsafe URLs, sets explicit `width`/`height` + `decoding="async"`, falls back to the original `src` when `variants` are empty, and keeps below-the-fold cards `loading="lazy"` while primary product detail imagery loads `eager` with `fetchpriority="high"`.
