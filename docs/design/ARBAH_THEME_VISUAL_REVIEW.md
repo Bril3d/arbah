@@ -1,11 +1,11 @@
 # Arbah Multi-Theme Visual & UX Review Gate (`ARBAH_THEME_VISUAL_REVIEW.md`)
 
-**Status:** Code-Grounded Review Completed — Live Browser Screenshots Pending Local/CI Capture  
+**Status:** Live Playwright Browser Verification Completed (Desktop `1440×900`, Mobile `390×844`, Small Mobile `320×568`)  
 **Branch:** `feat/multi-theme-engine`  
 **Reviewed Theme:** `moto` (*Precision Workshop & Paddock*, v1.0.0) & Admin Theme Editor (`apps/admin/src/pages/ThemesPage.tsx`)  
 **Reference Standard:** `docs/design/ARBAH_THEME_RESEARCH.md` & `d:\Dev\Arbah\.agents\skills\frontend-design\SKILL.md`
 
-> **Screenshot Transparency Notice:** Automated visual screenshots across desktop/tablet/mobile viewports were **not captured** in this run. Do **not** treat this review as a visual pixel sign-off. Run the reproducible local capture checklist in Section 4 after starting the API, storefront, and admin servers.
+> **Screenshot Transparency Notice:** Live browser screenshots were captured and visually inspected via Playwright on `http://shop-a.localhost:4321` (`Kanso Goods` seeded dev store) and `http://localhost:5173` (Admin Theme Editor). Temporary `.playwright-mcp/` screenshot files are intentionally not committed to Git. Tablet (`768×1024`) was not separately re-captured during this pass. The floating dark pill visible in dev screenshots is the Astro dev toolbar (absent in production builds).
 
 ---
 
@@ -34,12 +34,32 @@
 
 1. **Product Photography Linking Gap (High Visual Impact):** `catalog.PublicProduct` does not yet link to `public.media` (`AUD-061`). Real merchants uploading product images in Media Library cannot yet bind them directly to product cards or multi-image PDP galleries.
 2. **Mobile `<details>` Menu Keyboard/Focus UX (`MotoHeader.astro`):** The mobile menu opens cleanly via native `<details>`/`<summary>`, avoiding extra client JS, but lacks `Escape`-key close and click-outside dismissal.
-3. **Unencoded Category Active-Nav Check (`MotoHeader.astro:159`):** `currentPath === '/categories/' + cat.slug` compares the raw slug instead of `encodeURIComponent(cat.slug)` (harmless for standard slugs, inconsistent with `href`).
+3. **Unencoded Category Active-Nav Check (`MotoHeader.astro:169`):** Fixed — now compares `encodeURIComponent(cat.slug)` consistently with `href`.
 4. **External Font Loading (`MotoLayout.astro:45-63`):** Google Fonts are loaded externally rather than self-hosted, leaking shopper IP/Referer to Google and adding a network round-trip (system fallbacks prevent layout failure).
 5. **Hero Image Aspect / Responsive Variants (`HeroShowcaseSection.astro:83-90`):** Uses plain `<img>` rather than `ResponsiveImage.astro` (since theme settings store a single `image_url`, not variant metadata yet).
 6. **Compare-At Price Comparison (`MotoProductCard.astro:24`):** Uses `Number(product.compare_at_price) > Number(product.price)` strictly for rendering the strikethrough badge (monetary display/totals remain server-authoritative).
 7. **Admin Bundle Size Notice:** `apps/admin` Vite production build warns that `dist/assets/index-*.js` is `874.35 kB` (`252.17 kB` gzip) because pages are eagerly imported rather than route-lazy-loaded.
 8. **Deferred Themes:** `atelier` and `maison` are cleanly registered stubs with SVG schematic cards in Admin, not yet visually implemented storefront themes.
+9. **Dev Environment Minor Notes:** Browsers auto-request `/favicon.ico` (only `/favicon.svg` is linked), and the seeded dev product `matte-stoneware-carafe` contains a double-encoded UTF-8 em-dash (`â€”`) inside its stored `seo_title` row in dev PostgreSQL (`apps/storefront/src/pages/products/[slug].astro` itself is valid UTF-8).
+
+---
+
+## 2a. Live Playwright Browser Verification & Bugs Fixed
+
+Verified live against `arbah-api-1` (`:8088`), `arbah-postgres-1` (migrated to v15), Astro storefront (`shop-a.localhost:4321`), and React admin (`localhost:5173`):
+
+### Flows Verified
+- Storefront homepage (`/`) at `1440×900`, `390×844`, and `320×568` — zero console errors, zero horizontal overflow after fixes.
+- Catalog SKU search (`/products?q=KNS-BR-30`) — matched `Machined Brass Architect Scale`.
+- PDP (`/products/matte-stoneware-carafe`) — switched variant `600ml` (disabled `Out of stock`, `$68.00`, `SKU: MSC-ASH-600`, `640g`) → back to `300ml` (`8 available`, `$52.00`, `SKU: MSC-ASH-300`, `420g`) → `Add to cart` (header badge `0 → 1`).
+- Cart (`/cart`) & Checkout (`/checkout`) — server-calculated totals (`$52.00` subtotal, `$10.00` shipping, `$4.16` tax, `$66.16` total), `Cash on Delivery`.
+- Admin Theme Editor (`/stores/:storeId/themes`) — edited Hero heading to draft text, saved draft (`Rev #1`), clicked **Preview draft**, verified **HTTP 303 → `http://shop-a.localhost:4321/`** (query `?code=` stripped), verified `MotoPreviewBanner` + draft heading rendered, clicked **Exit preview**, verified banner disappeared and published heading returned, then confirmed **Reset draft** in Admin.
+
+### Bugs Caught & Fixed During Playwright Verification
+1. **Critical — Draft Preview Exchange Rejected by Go Strict JSON (`apps/storefront/src/lib/api-server.ts`):** `exchangeThemePreviewCode` sent `{ exchange_code: code, code }`, which Go's `DecodeStrictJSON` rejected with `HTTP 400` (masked as `401` by `preview/enter.ts`). Removed the extra `code` property and tightened the mock in `apps/storefront/src/lib/storefront-e2e.test.ts` to reject unexpected keys.
+2. **High Visual — Overlapping `In stock` Badge on Spec-Plate Cards (`apps/storefront/src/themes/moto/MotoProductCard.astro`):** On imageless products, the `absolute top-2.5 left-2.5` stock badge overlapped the brand name in the top-left of the spec plate and duplicated `"Ready to ship"`. Now the absolute overlay renders only when `hasImage` is true; spec plates render the stock badge inline in the bottom row alongside the configuration label.
+3. **Medium Visual — Mobile Section Header & 320px Search Overflow (`FeaturedProductsSection.astro`, `CategoryGridSection.astro`, `HeroShowcaseSection.astro`):** Changed section headers to stack cleanly on `< 640px` (`flex-col sm:flex-row`, `self-start sm:self-auto` on links) so `"Browse catalog"` never hugs the right edge at `390px`, and added `min-w-0` on the hero search `<input>` so the `Search` button no longer pushes `1px` past `320px`.
+4. **Low Polish — Variable Listing Card Label (`MotoProductCard.astro`) & Active Nav Encoding (`MotoHeader.astro`):** Variable products without loaded `variants` on listing cards now display `"Multiple options"` instead of `"Single specification"`; header active-category comparison now uses `encodeURIComponent(cat.slug)`.
 
 ---
 
