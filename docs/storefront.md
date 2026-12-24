@@ -1,6 +1,6 @@
 # Multi-Tenant Public Storefront (`apps/storefront`)
 
-`apps/storefront` is the server-rendered Astro 5 + TypeScript + Tailwind CSS v4 + React 19 customer-facing storefront for the Arbah white-label commerce platform.
+`apps/storefront` is the server-rendered Astro 7.5 + TypeScript + Tailwind CSS v4 + React 19 multi-theme customer-facing storefront for the Arbah white-label commerce platform.
 
 ## Architecture & Multi-Tenant Isolation
 
@@ -8,25 +8,21 @@
   - Every request resolves the store exclusively from the validated HTTP `Host` header (or `X-Forwarded-Host` only when `STOREFRONT_TRUST_FORWARDED_HOST=true`).
   - Client query parameters, headers, or request bodies carrying `tenant_id` or `store_id` are never trusted.
   - All SSR pages set `Cache-Control: private, no-store` and `Vary: Host, X-Forwarded-Host, Cookie` so tenant responses never leak across domains in caches.
-- **Same-Origin BFF Proxy (`src/pages/api/storefront/[...path].ts`)**:
-  - Restricts browser mutations to an explicit allowlist of public endpoints (`public/cart*`, `public/shipping-methods`, `public/payment-methods`, `public/orders`, `public/orders/lookup`).
-  - Enforces same-origin `Origin` verification on state-changing requests.
-  - Forwards `X-Forwarded-Host` and `arbah_cart` `HttpOnly` cookies transparently to the Go API without storing cart or guest order tokens in `localStorage` or `sessionStorage`.
+- **Same-Origin Origin Verification (`src/middleware.ts` + BFF Proxy `src/pages/api/storefront/[...path].ts`)**:
+  - Restricts browser mutations to an explicit allowlist of public endpoints (`public/cart*`, `public/shipping-methods`, `public/payment-methods`, `public/orders`, `public/orders/lookup`, and preview exit).
+  - Enforces same-origin `Origin` and `Sec-Fetch-Site` verification on state-changing requests.
+  - Forwards `X-Forwarded-Host` and `arbah_cart` `HttpOnly` cookies transparently to the Go API without storing cart, preview, or guest order tokens in `localStorage` or `sessionStorage`.
   - Sets a scoped, short-lived `HttpOnly` `arbah_order_receipt` cookie (`Path=/orders`, `SameSite=Lax`) after checkout/lookup so order receipts render server-side without putting secret guest tokens in URLs.
 
-## White-Label Design System
+## Multi-Theme Engine & Moto Flagship Theme
 
-Stores customize branding safely via `store_settings.public` (`public_settings`) validated by `src/lib/theme.ts`:
-- `branding`: `name`, `tagline`, `logo_url`
-- `palette`: `primary`, `secondary`, `background`, `surface`, `muted`, `text`, `text_muted`, `border` (strict 6-digit `#RRGGBB` validation + WCAG foreground ink contrast computation)
-- `font_preset`: `editorial` (`Newsreader` + `Plus Jakarta Sans`), `modern`, `classic`
-- `radius_preset`: `sharp`, `soft`, `rounded`
-- `hero`: `title`, `subtitle`, `cta_label`, `cta_href` (relative paths only), `image_url`
-- `promo`: `label`, `title`, `description`, `cta_label`, `cta_href`
-- `announcement`: top bar store notice
-- `seo`: `title`, `description`
+See [THEME_ENGINE.md](file:///d:/Dev/Arbah/docs/architecture/THEME_ENGINE.md) and [ARBAH_THEME_RESEARCH.md](file:///d:/Dev/Arbah/docs/design/ARBAH_THEME_RESEARCH.md) for the full design system, section registry, and theme lifecycle.
 
-Invalid CSS, `javascript:` URLs, or missing settings fall back cleanly to the default **Architectural Editorial Showroom** theme.
+- **Compile-Time Theme Registry (`src/lib/theme-registry.ts`)**: Allowlists `moto` (`implemented`, selectable), plus planned stubs `atelier` and `maison` (`registered_stub`, falling back deterministically to `moto`). Dynamic imports from untrusted input are prohibited.
+- **Section Registry (`src/lib/section-registry.ts`)**: Controlled, page-allowlisted sections (`hero_showcase`, `category_grid`, `featured_products`, `feature_strip`, `promo_banner`, `brand_story`, `faq_or_notices`) with strict schema/URL validation and zero arbitrary HTML/JS.
+- **Moto Flagship Theme (`src/themes/moto/`)**: Industrial-sporty storefront (*Precision Workshop & Paddock*) using `Space Grotesk` + `Inter`, cool mineral canvas (`#F4F5F6`), dark pitwall header (`#14181F`), signal vermilion accent (`#C83E1D`), prominent catalog/SKU search, responsive images via `ResponsiveImage.astro` (falling back cleanly to technical spec plates when media is absent), and Moto-styled listing, PDP, cart, checkout, and order views.
+- **Authenticated Draft Preview (`/preview/enter` & `/api/storefront/preview/exit`)**: Exchanges a short-lived (`60s`), single-use code for a store-scoped `HttpOnly` `arbah_theme_preview` cookie (`15m`, `no-store`, `Referrer-Policy: no-referrer`), verifies active membership server-side, and renders `MotoPreviewBanner.astro` with a one-click exit form.
+- **Legacy Compatibility**: If `/api/v1/public/theme` returns `404`, `src/lib/store-context.ts` falls back to `resolvePublicStore` + `resolveStoreTheme` (`src/lib/theme.ts`).
 
 ## Local Development
 

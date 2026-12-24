@@ -1,0 +1,1110 @@
+openapi: 3.1.0
+info:
+  title: Arbah Multi-Tenant Commerce API
+  version: 1.0.0
+  description: >
+    Versioned REST JSON API (`/api/v1`) for the Arbah multi-tenant white-label commerce platform.
+    Covers controlled storefront theme management, authenticated draft preview sessions,
+    public published theme resolution, and public catalog search/product endpoints.
+servers:
+  - url: http://localhost:8088/api/v1
+    description: Local Docker Compose API
+  - url: http://localhost:8080/api/v1
+    description: Local Go API
+tags:
+  - name: Themes (Merchant)
+    description: Tenant-isolated store theme configuration, draft/publish lifecycle, and preview sessions.
+  - name: Themes (Public Storefront)
+    description: Host-resolved published theme lookup and server-to-server draft preview exchange.
+  - name: Catalog (Public Storefront)
+    description: Host-resolved active product search (including SKU lookup) and product details.
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: arbah_session
+      description: Opaque HttpOnly session cookie issued on login.
+    CsrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Double-submit CSRF token matching the `arbah_csrf` cookie for unsafe merchant requests.
+    PreviewToken:
+      type: apiKey
+      in: header
+      name: X-Theme-Preview-Token
+      description: Server-to-server preview session token exchanged from single-use exchange code.
+  parameters:
+    StoreIdPath:
+      name: storeID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ThemeKeyPath:
+      name: themeKey
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ThemeKey'
+    StoreIdHeader:
+      name: X-Store-ID
+      in: header
+      required: false
+      description: Optional store context header for store-scoped middleware resolution.
+      schema:
+        type: string
+        format: uuid
+    HostHeader:
+      name: Host
+      in: header
+      required: true
+      description: Verified storefront hostname (or `X-Forwarded-Host` from a configured trusted proxy).
+      schema:
+        type: string
+        example: moto.localhost
+  schemas:
+    ThemeKey:
+      type: string
+      enum: [moto, atelier, maison]
+    ThemeStatus:
+      type: string
+      enum: [implemented, planned]
+    PageKey:
+      type: string
+      enum: [home, catalog, product]
+    SectionType:
+      type: string
+      enum:
+        - hero_showcase
+        - category_grid
+        - featured_products
+        - feature_strip
+        - promo_banner
+        - brand_story
+        - faq_or_notices
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        request_id:
+          type: string
+    ThemeMetadata:
+      type: object
+      required: [key, name, version, description, status, selectable, font_presets, radius_presets, allowed_sections]
+      properties:
+        key:
+          $ref: '#/components/schemas/ThemeKey'
+        name:
+          type: string
+        version:
+          type: string
+          pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/ThemeStatus'
+        selectable:
+          type: boolean
+        font_presets:
+          type: array
+          items:
+            type: string
+        radius_presets:
+          type: array
+          items:
+            type: string
+        allowed_sections:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/SectionType'
+    ThemeBranding:
+      type: object
+      required: [brand_name, tagline]
+      properties:
+        brand_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        tagline:
+          type: string
+          minLength: 1
+          maxLength: 160
+        logo_url:
+          type: [string, 'null']
+          format: uri
+          maxLength: 512
+        announcement:
+          type: [string, 'null']
+          maxLength: 140
+    ThemeTokens:
+      type: object
+      required:
+        - palette_preset
+        - bg_canvas
+        - bg_surface
+        - bg_muted
+        - header_bg
+        - text_ink
+        - text_muted
+        - border_hairline
+        - accent_primary
+        - accent_secondary
+        - font_preset
+        - radius_preset
+      properties:
+        palette_preset:
+          type: string
+          enum: [paddock_light, asphalt_contrast, custom]
+        bg_canvas:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        bg_surface:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        bg_muted:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        header_bg:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        text_ink:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        text_muted:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        border_hairline:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        accent_primary:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        accent_secondary:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        font_preset:
+          type: string
+        radius_preset:
+          type: string
+          enum: [machined, sharp, soft]
+    ThemeHeaderSettings:
+      type: object
+      required: [show_search, search_placeholder, show_order_lookup]
+      properties:
+        show_search:
+          type: boolean
+        search_placeholder:
+          type: string
+          minLength: 1
+          maxLength: 100
+        show_order_lookup:
+          type: boolean
+    ThemeFooterSettings:
+      type: object
+      required: [support_note, show_store_meta]
+      properties:
+        support_note:
+          type: string
+          maxLength: 200
+        show_store_meta:
+          type: boolean
+    ThemeSEOSettings:
+      type: object
+      required: [title, description]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 90
+        description:
+          type: string
+          minLength: 1
+          maxLength: 160
+    GlobalSettings:
+      type: object
+      required: [branding, tokens, header, footer, seo]
+      properties:
+        branding:
+          $ref: '#/components/schemas/ThemeBranding'
+        tokens:
+          $ref: '#/components/schemas/ThemeTokens'
+        header:
+          $ref: '#/components/schemas/ThemeHeaderSettings'
+        footer:
+          $ref: '#/components/schemas/ThemeFooterSettings'
+        seo:
+          $ref: '#/components/schemas/ThemeSEOSettings'
+    PageSection:
+      type: object
+      required: [id, type, enabled, settings]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_-]{0,47}$'
+        type:
+          $ref: '#/components/schemas/SectionType'
+        enabled:
+          type: boolean
+        settings:
+          type: object
+          additionalProperties: true
+    CatalogPageSettings:
+      type: object
+      required: [grid_columns, show_sku_on_cards, show_stock_badge, show_category_pills]
+      properties:
+        grid_columns:
+          type: integer
+          enum: [3, 4]
+        show_sku_on_cards:
+          type: boolean
+        show_stock_badge:
+          type: boolean
+        show_category_pills:
+          type: boolean
+    ProductPageSettings:
+      type: object
+      required: [show_specs_table, show_weight, show_compatibility_notice]
+      properties:
+        show_specs_table:
+          type: boolean
+        show_weight:
+          type: boolean
+        show_compatibility_notice:
+          type: boolean
+    PagesConfig:
+      type: object
+      required: [home, catalog, product]
+      properties:
+        home:
+          type: object
+          required: [sections]
+          properties:
+            sections:
+              type: array
+              maxItems: 12
+              items:
+                $ref: '#/components/schemas/PageSection'
+        catalog:
+          type: object
+          required: [sections, settings]
+          properties:
+            sections:
+              type: array
+              maxItems: 4
+              items:
+                $ref: '#/components/schemas/PageSection'
+            settings:
+              $ref: '#/components/schemas/CatalogPageSettings'
+        product:
+          type: object
+          required: [sections, settings]
+          properties:
+            sections:
+              type: array
+              maxItems: 4
+              items:
+                $ref: '#/components/schemas/PageSection'
+            settings:
+              $ref: '#/components/schemas/ProductPageSettings'
+    ThemeConfigDocument:
+      type: object
+      required: [global_settings, pages]
+      properties:
+        global_settings:
+          $ref: '#/components/schemas/GlobalSettings'
+        pages:
+          $ref: '#/components/schemas/PagesConfig'
+    StoreThemeConfig:
+      type: object
+      required:
+        - theme_key
+        - theme_version
+        - draft_config
+        - revision
+        - has_unpublished_changes
+        - active
+      properties:
+        theme_key:
+          $ref: '#/components/schemas/ThemeKey'
+        theme_version:
+          type: string
+        draft_config:
+          $ref: '#/components/schemas/ThemeConfigDocument'
+        published_config:
+          oneOf:
+            - $ref: '#/components/schemas/ThemeConfigDocument'
+            - type: 'null'
+        revision:
+          type: integer
+          minimum: 0
+        published_revision:
+          type: [integer, 'null']
+        has_unpublished_changes:
+          type: boolean
+        published_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+        active:
+          type: boolean
+    StoreThemesOverview:
+      type: object
+      required: [active_theme_key, selection_revision, registry, configs]
+      properties:
+        active_theme_key:
+          $ref: '#/components/schemas/ThemeKey'
+        selection_revision:
+          type: integer
+          minimum: 0
+        registry:
+          type: array
+          items:
+            $ref: '#/components/schemas/ThemeMetadata'
+        configs:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoreThemeConfig'
+        request_id:
+          type: string
+    PublicThemeResolution:
+      type: object
+      required:
+        - store_id
+        - store_name
+        - store_slug
+        - currency_code
+        - time_zone
+        - domain
+        - theme_key
+        - theme_version
+        - revision
+        - is_draft
+        - config
+      properties:
+        store_id:
+          type: string
+          format: uuid
+        store_name:
+          type: string
+        store_slug:
+          type: string
+        currency_code:
+          type: string
+          minLength: 3
+          maxLength: 3
+        time_zone:
+          type: string
+        domain:
+          type: string
+        theme_key:
+          $ref: '#/components/schemas/ThemeKey'
+        theme_version:
+          type: string
+        revision:
+          type: integer
+        published_at:
+          type: [string, 'null']
+          format: date-time
+        is_draft:
+          type: boolean
+        config:
+          $ref: '#/components/schemas/ThemeConfigDocument'
+    PublicCategory:
+      type: object
+      required: [id, name, slug, description, sort_order]
+      properties:
+        id:
+          type: string
+          format: uuid
+        parent_id:
+          type: [string, 'null']
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        image_url:
+          type: [string, 'null']
+        sort_order:
+          type: integer
+    PublicVariant:
+      type: object
+      required: [id, sku, price, currency_code, options, in_stock]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        price:
+          type: string
+        compare_at_price:
+          type: [string, 'null']
+        currency_code:
+          type: string
+        weight_grams:
+          type: [integer, 'null']
+        options:
+          type: object
+          additionalProperties:
+            type: string
+        in_stock:
+          type: boolean
+        available_quantity:
+          type: [integer, 'null']
+    PublicProduct:
+      type: object
+      required: [id, store_id, name, slug, description, short_description, product_type, currency_code, seo_title, seo_description, in_stock]
+      properties:
+        id:
+          type: string
+          format: uuid
+        store_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        short_description:
+          type: string
+        product_type:
+          type: string
+          enum: [simple, variable]
+        brand:
+          type: [string, 'null']
+        sku:
+          type: [string, 'null']
+        price:
+          type: [string, 'null']
+        compare_at_price:
+          type: [string, 'null']
+        min_price:
+          type: [string, 'null']
+        max_price:
+          type: [string, 'null']
+        currency_code:
+          type: string
+        weight_grams:
+          type: [integer, 'null']
+        seo_title:
+          type: string
+        seo_description:
+          type: string
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicCategory'
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicVariant'
+        in_stock:
+          type: boolean
+        available_quantity:
+          type: [integer, 'null']
+paths:
+  /stores/{storeID}/themes:
+    get:
+      tags: [Themes (Merchant)]
+      summary: List store theme registry and configurations
+      description: Requires `store:read` membership. Always emits `Cache-Control: no-store`.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/StoreIdHeader'
+      responses:
+        '200':
+          description: Store themes overview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreThemesOverview'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /stores/{storeID}/themes/switch:
+    post:
+      tags: [Themes (Merchant)]
+      summary: Switch active storefront theme non-destructively
+      description: Requires `store:manage` and valid CSRF token. Preserves prior per-theme configurations.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/StoreIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [theme_key]
+              properties:
+                theme_key:
+                  $ref: '#/components/schemas/ThemeKey'
+                expected_selection_revision:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Theme switched
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active_theme_key, selection_revision, theme]
+                properties:
+                  active_theme_key:
+                    $ref: '#/components/schemas/ThemeKey'
+                  selection_revision:
+                    type: integer
+                  theme:
+                    $ref: '#/components/schemas/StoreThemeConfig'
+                  request_id:
+                    type: string
+        '400':
+          description: Unsupported or unselectable theme key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Selection revision conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /stores/{storeID}/themes/{themeKey}:
+    get:
+      tags: [Themes (Merchant)]
+      summary: Get single store theme configuration
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/ThemeKeyPath'
+        - $ref: '#/components/parameters/StoreIdHeader'
+      responses:
+        '200':
+          description: Theme configuration state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme, active]
+                properties:
+                  theme:
+                    $ref: '#/components/schemas/StoreThemeConfig'
+                  active:
+                    type: boolean
+                  request_id:
+                    type: string
+
+  /stores/{storeID}/themes/{themeKey}/draft:
+    put:
+      tags: [Themes (Merchant)]
+      summary: Save validated draft theme configuration
+      description: Requires `store:manage`, CSRF token, strict JSON body <= 128 KiB, and optimistic `expected_revision`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/ThemeKeyPath'
+        - $ref: '#/components/parameters/StoreIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_revision, config]
+              properties:
+                expected_revision:
+                  type: integer
+                  minimum: 0
+                config:
+                  $ref: '#/components/schemas/ThemeConfigDocument'
+      responses:
+        '200':
+          description: Draft saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme]
+                properties:
+                  theme:
+                    $ref: '#/components/schemas/StoreThemeConfig'
+                  request_id:
+                    type: string
+        '400':
+          description: Validation error (unsafe URL, invalid color, section bounds, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Optimistic concurrency revision conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /stores/{storeID}/themes/{themeKey}/publish:
+    post:
+      tags: [Themes (Merchant)]
+      summary: Atomically publish draft configuration to live storefront
+      description: Promotes `draft_config` to `published_config` (or defaults if uninitialized) and evicts public theme cache.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/ThemeKeyPath'
+        - $ref: '#/components/parameters/StoreIdHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_revision:
+                  type: integer
+                  minimum: 0
+                activate:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: Theme published
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme, active_theme_key]
+                properties:
+                  theme:
+                    $ref: '#/components/schemas/StoreThemeConfig'
+                  active_theme_key:
+                    $ref: '#/components/schemas/ThemeKey'
+                  request_id:
+                    type: string
+        '409':
+          description: Revision conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /stores/{storeID}/themes/{themeKey}/reset-draft:
+    post:
+      tags: [Themes (Merchant)]
+      summary: Reset draft configuration back to last published version
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/ThemeKeyPath'
+        - $ref: '#/components/parameters/StoreIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_revision]
+              properties:
+                expected_revision:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Draft reset
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme]
+                properties:
+                  theme:
+                    $ref: '#/components/schemas/StoreThemeConfig'
+                  request_id:
+                    type: string
+        '409':
+          description: Revision conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /stores/{storeID}/themes/{themeKey}/preview:
+    get:
+      tags: [Themes (Merchant)]
+      summary: Retrieve admin draft preview payload directly
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/ThemeKeyPath'
+        - $ref: '#/components/parameters/StoreIdHeader'
+      responses:
+        '200':
+          description: Draft preview payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview, revision, is_draft]
+                properties:
+                  preview:
+                    $ref: '#/components/schemas/PublicThemeResolution'
+                  revision:
+                    type: integer
+                  is_draft:
+                    type: boolean
+                    enum: [true]
+                  request_id:
+                    type: string
+
+  /stores/{storeID}/themes/{themeKey}/preview-sessions:
+    post:
+      tags: [Themes (Merchant)]
+      summary: Create single-use storefront draft preview exchange code
+      description: Requires `store:read` and CSRF token. Returns a 60s single-use `exchange_code` and verified `preview_domains`.
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/ThemeKeyPath'
+        - $ref: '#/components/parameters/StoreIdHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '201':
+          description: Preview session created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exchange_code, expires_at, preview_domains]
+                properties:
+                  exchange_code:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                  preview_domains:
+                    type: array
+                    items:
+                      type: string
+                  request_id:
+                    type: string
+
+  /public/theme:
+    get:
+      tags: [Themes (Public Storefront)]
+      summary: Resolve published storefront theme by Host
+      description: >
+        Resolves active verified storefront domain first (`404` if unknown/unverified/suspended),
+        returning strictly published configuration (or safe theme defaults if never published).
+        Never exposes `draft_config`. Emits `Cache-Control: public, max-age=30, must-revalidate`,
+        `ETag`, and `Vary: Host, X-Forwarded-Host`.
+      parameters:
+        - $ref: '#/components/parameters/HostHeader'
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Published theme resolution
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: public, max-age=30, must-revalidate
+            ETag:
+              schema:
+                type: string
+            Vary:
+              schema:
+                type: string
+                example: Host, X-Forwarded-Host
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme]
+                properties:
+                  theme:
+                    $ref: '#/components/schemas/PublicThemeResolution'
+                  request_id:
+                    type: string
+        '304':
+          description: Not Modified
+        '400':
+          description: Invalid Host header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Storefront not found or domain unverified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /public/theme-preview/exchange:
+    post:
+      tags: [Themes (Public Storefront)]
+      summary: Exchange single-use preview code for preview token
+      description: >
+        Called server-to-server by the Astro SSR BFF (`/preview/enter`).
+        Atomically consumes the single-use `exchange_code` and verifies active store membership.
+        Note: `DecodeStrictJSON` rejects unknown fields, so only `exchange_code` is accepted.
+      parameters:
+        - $ref: '#/components/parameters/HostHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [exchange_code]
+              additionalProperties: false
+              properties:
+                exchange_code:
+                  type: string
+      responses:
+        '200':
+          description: Preview token issued
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview_token, theme_key, expires_at]
+                properties:
+                  preview_token:
+                    type: string
+                  theme_key:
+                    $ref: '#/components/schemas/ThemeKey'
+                  expires_at:
+                    type: string
+                    format: date-time
+                  request_id:
+                    type: string
+        '401':
+          description: Invalid, expired, or already-consumed exchange code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /public/theme-preview:
+    get:
+      tags: [Themes (Public Storefront)]
+      summary: Resolve draft theme configuration using preview token
+      security:
+        - PreviewToken: []
+      parameters:
+        - $ref: '#/components/parameters/HostHeader'
+      responses:
+        '200':
+          description: Draft preview theme resolution (`is_draft: true`)
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme]
+                properties:
+                  theme:
+                    $ref: '#/components/schemas/PublicThemeResolution'
+                  request_id:
+                    type: string
+        '401':
+          description: Missing, expired, or revoked preview token or membership revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /public/theme-preview/exit:
+    post:
+      tags: [Themes (Public Storefront)]
+      summary: Revoke active draft preview session
+      security:
+        - PreviewToken: []
+      parameters:
+        - $ref: '#/components/parameters/HostHeader'
+      responses:
+        '200':
+          description: Preview exited
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    example: exited
+                  request_id:
+                    type: string
+
+  /public/products:
+    get:
+      tags: [Catalog (Public Storefront)]
+      summary: Search and filter active storefront products (including SKU lookup)
+      description: >
+        Resolves verified store by Host. Query `q` searches product `name`, `short_description`,
+        `brand`, simple `sku`, and active variant `sku`. Includes `weight_grams` for technical specs.
+      parameters:
+        - $ref: '#/components/parameters/HostHeader'
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: Search term matching name, short description, brand, or SKU.
+        - name: category
+          in: query
+          schema:
+            type: string
+          description: Category slug filter.
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, price_asc, price_desc, name_asc]
+        - name: min_price
+          in: query
+          schema:
+            type: string
+        - name: max_price
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Paginated active products
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [products, pagination]
+                properties:
+                  products:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicProduct'
+                  pagination:
+                    type: object
+                    required: [page, limit, total]
+                    properties:
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+                      total:
+                        type: integer
+                  request_id:
+                    type: string
+
+  /public/products/{slug}:
+    get:
+      tags: [Catalog (Public Storefront)]
+      summary: Get active storefront product by slug
+      parameters:
+        - $ref: '#/components/parameters/HostHeader'
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Product details including variants and `weight_grams`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [product]
+                properties:
+                  product:
+                    $ref: '#/components/schemas/PublicProduct'
+                  request_id:
+                    type: string
+        '404':
+          description: Product or storefront not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'

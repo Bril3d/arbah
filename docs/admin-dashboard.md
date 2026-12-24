@@ -30,15 +30,16 @@
 - **Media Library**: Client-side MIME/size validation (`<= 10 MB`), short-lived presigned PUT upload directly to MinIO/S3, upload completion verification, status filtering (`ready`/`pending`/`failed`), `alt_text` editing, URL copy, and asset deletion without any storage credentials in the browser.
 - **Shipping, Taxes & Discounts**: Missing-weight policy, shipping zones & flat/free/weight-based/min-order-free methods, tax-inclusive toggle & jurisdiction rules (with merchant legal responsibility notice), coupon & automatic discounts with caps, usage limits, dates, and category targeting.
 - **Custom Domains & Team**: Custom domain registration, DNS TXT challenge display & verification, primary domain switching, team membership additions by email, role edits, and last-owner protection feedback.
+- **Storefront Themes Editor (`/stores/$storeId/themes`)**: Select themes (`Moto` active; `Atelier`/`Maison` shown as planned stubs), non-destructive theme switching preserving prior configs, global branding & palette editor with hex/URL validation and contrast-safe defaults, page selection (`home`, `catalog`, `product`), ordered section CRUD (add, remove with confirmation, enable/disable, move up/down, structured settings editor + Media Library picker + category picker), optimistic-concurrency draft saving (`409 revision_conflict` recovery), draft reset, authenticated draft preview launcher (single-use code to verified store domain; multi-domain picker; zero-domain notice), atomic publish, and unsaved-changes navigation guard.
 
 ## Documented Backend Gaps (Not Fabricated in UI)
 
 The following capabilities are intentionally surfaced honestly or omitted until corresponding Go API endpoints are added:
 1. **No global user memberships list (`GET /api/v1/me/stores`)**: Operators use the store switcher/remembered bookmarks or enter a verified Store ID.
-2. **No authenticated `store_settings` theme editor (`GET/PATCH /api/v1/stores/:storeID/settings`)**: Store profile updates modify `name`, `slug`, `currency_code`, and `time_zone`; public storefront theme JSON in `store_settings` cannot be edited through the dashboard yet.
-3. **No Customers module**: Excluded from sidebar navigation per architecture requirements.
-4. **No Product-to-Media attachment API**: Media assets upload and verify in the Media Library independently; product gallery linking awaits a catalog media endpoint.
-5. **No period analytics or store-wide low-stock summary API**: Overview displays live counts from fetched pages without fabricated metrics or charts.
+2. **No Customers module**: Excluded from sidebar navigation per architecture requirements.
+3. **No Product-to-Media attachment API**: Media assets upload and verify in the Media Library independently (and can be picked for theme hero/brand-story images); product gallery linking awaits a catalog media endpoint.
+4. **No period analytics or store-wide low-stock summary API**: Overview displays live counts from fetched pages without fabricated metrics or charts.
+5. **No Vehicle Compatibility / YMM module**: Proposed in [VEHICLE_COMPATIBILITY.md](file:///d:/Dev/Arbah/docs/architecture/VEHICLE_COMPATIBILITY.md); no fabricated fitments are shown.
 
 ## Local Development
 
