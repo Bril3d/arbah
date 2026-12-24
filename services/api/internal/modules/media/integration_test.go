@@ -508,6 +508,27 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 	if compOut.Media.UploadStatus != media.UploadStatusReady || *compOut.Media.Width != 64 || *compOut.Media.Height != 48 {
 		t.Fatalf("unexpected completed media: %+v", compOut.Media)
 	}
+	if len(compOut.Media.Variants) != 1 || compOut.Media.Variants[0].Name != "thumbnail" || compOut.Media.Variants[0].Width != 64 || compOut.Media.Variants[0].Height != 48 || compOut.Media.Variants[0].MimeType != "image/webp" {
+		t.Fatalf("expected 1 non-upscaled WebP variant (64x48) for 64x48 PNG, got %+v", compOut.Media.Variants)
+	}
+	var dbVarKeys []string
+	vRows, err := env.ownerDB.Pool().Query(ctx, `SELECT object_key FROM public.media_variants WHERE media_id = $1::uuid`, mediaID)
+	if err != nil {
+		t.Fatalf("query media_variants: %v", err)
+	}
+	for vRows.Next() {
+		var vk string
+		_ = vRows.Scan(&vk)
+		dbVarKeys = append(dbVarKeys, vk)
+		objectKeys = append(objectKeys, vk)
+	}
+	vRows.Close()
+	if len(dbVarKeys) != 1 || !strings.Contains(dbVarKeys[0], "/variants/") || !strings.HasSuffix(dbVarKeys[0], "/thumbnail.webp") {
+		t.Fatalf("unexpected variant object keys: %v", dbVarKeys)
+	}
+	if exists, err := env.objectStore.ObjectExists(ctx, dbVarKeys[0]); err != nil || !exists {
+		t.Fatalf("expected variant object %q in MinIO (exists=%v err=%v)", dbVarKeys[0], exists, err)
+	}
 	if promotedKey == dbStagingKey || promotedKey == authOut.Media.ObjectKey || strings.HasPrefix(promotedKey, "staging/") {
 		t.Fatalf("expected promoted unique immutable key distinct from staging/placeholder, got %q", promotedKey)
 	}
@@ -559,13 +580,53 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 		t.Fatalf("cross-tenant own-store IDOR = %d, want 404", rec.Code)
 	}
 
-	// 4. Delete removes DB record and promoted object (and any leftover staging object).
+	// 4. Delete removes DB record, cascades media_variants, and deletes original + all variant objects from MinIO.
 	delRec := ownerA.do(http.MethodDelete, "/api/v1/media/"+mediaID, nil, true, hdrA)
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("delete media failed: %d %s", delRec.Code, delRec.Body.String())
 	}
 	if exists, err := env.objectStore.ObjectExists(ctx, promotedKey); err != nil || exists {
 		t.Fatalf("expected promoted object deleted after DELETE /media/:id (exists=%v err=%v)", exists, err)
+	}
+	if exists, err := env.objectStore.ObjectExists(ctx, dbVarKeys[0]); err != nil || exists {
+		t.Fatalf("expected variant object deleted after DELETE /media/:id (exists=%v err=%v)", exists, err)
+	}
+	var remainingVariants int
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT COUNT(*) FROM public.media_variants WHERE media_id = $1::uuid`, mediaID).Scan(&remainingVariants)
+	if remainingVariants != 0 {
+		t.Fatalf("expected cascaded media_variants deleted, got %d", remainingVariants)
+	}
+
+	// Verify animated GIF preserves original animation byte-for-byte with zero static variants.
+	animGIF := makeGIFBytes(24, 18, 3)
+	gifAuth := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
+		"filename":        "anim.gif",
+		"mime_type":       "image/gif",
+		"file_size_bytes": int64(len(animGIF)),
+	}, true, hdrA)
+	var gifAuthOut media.AuthorizeUploadResult
+	_ = json.Unmarshal(gifAuth.Body.Bytes(), &gifAuthOut)
+	var gifStaging string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT staging_object_key FROM public.media WHERE id = $1::uuid`, gifAuthOut.Media.ID).Scan(&gifStaging)
+	objectKeys = append(objectKeys, gifAuthOut.Media.ObjectKey, gifStaging)
+	if code := uploadToPresignedURL(t, gifAuthOut.Upload, animGIF); code != http.StatusOK && code != http.StatusCreated {
+		t.Fatalf("animated GIF PUT status = %d", code)
+	}
+	gifComp := ownerA.do(http.MethodPost, "/api/v1/media/"+gifAuthOut.Media.ID+"/complete", nil, true, hdrA)
+	if gifComp.Code != http.StatusOK {
+		t.Fatalf("animated GIF complete failed: %d %s", gifComp.Code, gifComp.Body.String())
+	}
+	var gifCompOut struct {
+		Media media.Media `json:"media"`
+	}
+	_ = json.Unmarshal(gifComp.Body.Bytes(), &gifCompOut)
+	objectKeys = append(objectKeys, gifCompOut.Media.ObjectKey)
+	if len(gifCompOut.Media.Variants) != 0 {
+		t.Fatalf("expected 0 static variants for animated GIF, got %+v", gifCompOut.Media.Variants)
+	}
+	gotGIFBytes, err := env.objectStore.GetObjectBounded(ctx, gifCompOut.Media.ObjectKey, 1024*1024)
+	if err != nil || !bytes.Equal(gotGIFBytes, animGIF) {
+		t.Fatalf("animated GIF bytes altered (err=%v len=%d want=%d)", err, len(gotGIFBytes), len(animGIF))
 	}
 
 	// 5. AUD-012: Polyglot PNG, oversized GIF animation, and spoofed SVG rejected; never become ready.
@@ -756,17 +817,19 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 		t.Fatalf("cleanup must NEVER delete ready asset (exists=%v err=%v)", exists, err)
 	}
 
-	// 8. Verify FORCE ROW LEVEL SECURITY and SECURITY DEFINER function hardening.
-	var rls, forceRLS bool
-	if err := env.ownerDB.Pool().QueryRow(ctx, `
-		SELECT c.relrowsecurity, c.relforcerowsecurity
-		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = 'public' AND c.relname = 'media'`).Scan(&rls, &forceRLS); err != nil || !rls || !forceRLS {
-		t.Fatalf("public.media missing forced RLS: rls=%v force=%v err=%v", rls, forceRLS, err)
-	}
-	var cnt int
-	if err := env.runtimeDB.Pool().QueryRow(ctx, `SELECT COUNT(*) FROM public.media`).Scan(&cnt); err != nil || cnt != 0 {
-		t.Fatalf("direct SELECT public.media without tenant context = %d, want 0 (err=%v)", cnt, err)
+	// 8. Verify FORCE ROW LEVEL SECURITY on media and media_variants, and SECURITY DEFINER function hardening.
+	for _, tbl := range []string{"media", "media_variants"} {
+		var rls, forceRLS bool
+		if err := env.ownerDB.Pool().QueryRow(ctx, `
+			SELECT c.relrowsecurity, c.relforcerowsecurity
+			FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = 'public' AND c.relname = $1`, tbl).Scan(&rls, &forceRLS); err != nil || !rls || !forceRLS {
+			t.Fatalf("public.%s missing forced RLS: rls=%v force=%v err=%v", tbl, rls, forceRLS, err)
+		}
+		var cnt int
+		if err := env.runtimeDB.Pool().QueryRow(ctx, `SELECT COUNT(*) FROM public.`+tbl).Scan(&cnt); err != nil || cnt != 0 {
+			t.Fatalf("direct SELECT public.%s without tenant context = %d, want 0 (err=%v)", tbl, cnt, err)
+		}
 	}
 	var pubExec bool
 	if err := env.ownerDB.Pool().QueryRow(ctx, `SELECT has_function_privilege('public', 'public.claim_abandoned_media_staging(interval, integer)', 'EXECUTE')`).Scan(&pubExec); err != nil || pubExec {

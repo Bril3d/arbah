@@ -437,8 +437,8 @@ func (r *fakeRepo) List(context.Context, middleware.StoreContext, *string, int, 
 func (r *fakeRepo) UpdateAltText(context.Context, middleware.StoreContext, string, string) (Media, error) {
 	return Media{}, nil
 }
-func (r *fakeRepo) DeleteWithKeys(context.Context, middleware.StoreContext, string) (string, string, error) {
-	return "", "", nil
+func (r *fakeRepo) DeleteWithKeys(context.Context, middleware.StoreContext, string) (string, string, []string, error) {
+	return "", "", nil, nil
 }
 
 func TestCompleteUploadStorageFailuresAndRaces(t *testing.T) {
@@ -508,9 +508,14 @@ func TestCompleteUploadStorageFailuresAndRaces(t *testing.T) {
 		if fr.rec.UploadStatus != UploadStatusPending {
 			t.Fatalf("DB must stay pending, got %s", fr.rec.UploadStatus)
 		}
-		// Only staging should remain; promoted key must be deleted.
-		if len(fs.objs) != 1 || len(fs.deletedKeys) != 1 || strings.HasPrefix(fs.deletedKeys[0], "staging/") {
-			t.Fatalf("expected only promoted key deleted, objs=%d deleted=%v", len(fs.objs), fs.deletedKeys)
+		// Only staging should remain; promoted original and generated thumbnail variant must both be deleted.
+		if len(fs.objs) != 1 || len(fs.deletedKeys) != 2 {
+			t.Fatalf("expected promoted original and variant deleted, objs=%d deleted=%v", len(fs.objs), fs.deletedKeys)
+		}
+		for _, dk := range fs.deletedKeys {
+			if strings.HasPrefix(dk, "staging/") {
+				t.Fatalf("MarkReady DB failure must not delete staging key %q", dk)
+			}
 		}
 	})
 
