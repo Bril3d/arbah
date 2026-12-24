@@ -172,6 +172,12 @@ Exit Preview
 ### Legacy `store_settings.public` Compatibility
 If `/api/v1/public/theme` returns `404` against an older/mock backend, `apps/storefront/src/lib/store-context.ts` falls back to `resolvePublicStore(host)` + `resolveStoreTheme(store)` (`apps/storefront/src/lib/theme.ts`), preserving all existing `theme.test.ts` behavior. On the Go side, when a store has no `store_theme_configs` row yet, `defaults.go` applies safe legacy `store_settings.public` branding/palette overrides onto the default Moto `ThemeConfigDocument`.
 
+### Centralized Demo Photography & Merchant Replacement Strategy
+Moto demo photography lives strictly inside [demo-media.ts](file:///d:/Dev/Arbah/apps/storefront/src/themes/moto/demo-media.ts) as read-only fallback metadata referencing 18 visually vetted, `HTTP 200`-verified Unsplash `photo-*` assets (no random endpoints, no DB writes, no changes to `product_media` or S3/MinIO security). Resolution order:
+1. Real merchant imagery (`settings.image_url`, `category.image_url`, `product.image_url`, `product.image_variants`) **always wins**.
+2. If absent and `STOREFRONT_ENABLE_DEMO_MEDIA` is not `false`/`0`/`off`, Moto selects deterministic responsive Imgix URLs (`400w`/`800w`/`1200w`/`1600w`) matched by category/product keywords.
+3. If `STOREFRONT_ENABLE_DEMO_MEDIA=false` (or an external CDN request fails), components render the clean machined spec-plate/muted fallback surface with zero layout shift.
+
 ---
 
 ## 7. Prohibited Patterns Checklist (R6)

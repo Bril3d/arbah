@@ -1,11 +1,11 @@
 # Arbah Multi-Theme Visual & UX Review Gate (`ARBAH_THEME_VISUAL_REVIEW.md`)
 
-**Status:** Live Playwright Browser Verification Completed (Desktop `1440×900`, Mobile `390×844`, Small Mobile `320×568`)  
+**Status:** Stabilized & Visually Verified Across Desktop, Tablet & Mobile Viewports (`feat/multi-theme-engine`)  
 **Branch:** `feat/multi-theme-engine`  
 **Reviewed Theme:** `moto` (*Precision Workshop & Paddock*, v1.0.0) & Admin Theme Editor (`apps/admin/src/pages/ThemesPage.tsx`)  
 **Reference Standard:** `docs/design/ARBAH_THEME_RESEARCH.md` & `d:\Dev\Arbah\.agents\skills\frontend-design\SKILL.md`
 
-> **Screenshot Transparency Notice:** Live browser screenshots were captured and visually inspected via Playwright on `http://shop-a.localhost:4321` (`Kanso Goods` seeded dev store) and `http://localhost:5173` (Admin Theme Editor). Temporary `.playwright-mcp/` screenshot files are intentionally not committed to Git. Tablet (`768×1024`) was not separately re-captured during this pass. The floating dark pill visible in dev screenshots is the Astro dev toolbar (absent in production builds).
+> **Screenshot Transparency Notice:** Full-page live browser screenshots were captured and visually inspected via Playwright on `http://shop-a.localhost:4321` across desktop (`1440×900`), tablet (`768×1024`), and mobile (`390×844`) — plus overflow checks at `1024×768`, `820×1180`, and `320×568`. Temporary `.playwright-mcp/` screenshot files are intentionally excluded from Git. The small floating dark pill visible in dev screenshots is the Astro dev toolbar (absent in production builds).
 
 ---
 
@@ -40,26 +40,65 @@
 6. **Compare-At Price Comparison (`MotoProductCard.astro:24`):** Uses `Number(product.compare_at_price) > Number(product.price)` strictly for rendering the strikethrough badge (monetary display/totals remain server-authoritative).
 7. **Admin Bundle Size Notice:** `apps/admin` Vite production build warns that `dist/assets/index-*.js` is `874.35 kB` (`252.17 kB` gzip) because pages are eagerly imported rather than route-lazy-loaded.
 8. **Deferred Themes:** `atelier` and `maison` are cleanly registered stubs with SVG schematic cards in Admin, not yet visually implemented storefront themes.
-9. **Dev Environment Minor Notes:** Browsers auto-request `/favicon.ico` (only `/favicon.svg` is linked), and the seeded dev product `matte-stoneware-carafe` contains a double-encoded UTF-8 em-dash (`â€”`) inside its stored `seo_title` row in dev PostgreSQL (`apps/storefront/src/pages/products/[slug].astro` itself is valid UTF-8).
+9. **Favicon & Dev Encoding Resolved:** Binary 32×32 [favicon.ico](file:///d:/Dev/Arbah/apps/storefront/public/favicon.ico) (matching updated `favicon.svg`) now returns `200 image/x-icon` (0 console 404s). The two seeded dev rows (`machined-brass-scale`, `matte-stoneware-carafe`) containing double-encoded UTF-8 em-dash bytes (`C3 A2 E2 82 AC E2 80 9D` = `â€”`) in `arbah_dev` (`db_encoding = UTF8`) were repaired in place with `chr(8212)` (`E2 80 94`). Regression tests now cover accented Latin, punctuation, Arabic, and Japanese text across both Go JSON validation/PostgreSQL and Astro SSR.
+10. **Demo Photography vs. Seeded Copy Context:** The seeded dev store (`Kanso Goods`) contains desk-object names/descriptions while rendering the `moto` flagship theme with Unsplash motorcycle demo photography. When real merchants upload product/category images (and once `product_media` relational linking is implemented), merchant assets automatically replace all demo fallbacks. Set `STOREFRONT_ENABLE_DEMO_MEDIA=false` to disable stock fallbacks entirely.
 
 ---
 
-## 2a. Live Playwright Browser Verification & Bugs Fixed
+## 2a. Unsplash Moto Demo Photography & Attribution (`demo-media.ts`)
 
-Verified live against `arbah-api-1` (`:8088`), `arbah-postgres-1` (migrated to v15), Astro storefront (`shop-a.localhost:4321`), and React admin (`localhost:5173`):
+All demo imagery is centralized in [demo-media.ts](file:///d:/Dev/Arbah/apps/storefront/src/themes/moto/demo-media.ts) — zero random endpoints (`source.unsplash.com`), zero hardcoded URLs scattered across components, and zero database writes. All 18 assets return `HTTP 200 image/jpeg`, generate responsive Imgix `srcset` URLs (`auto=format&fit=crop&w={W}&h={H}&q=80`), reserve explicit aspect ratios (`aspect-[4/3]` / `aspect-[16/9]` / `aspect-[16/10]`), and hide cleanly on CDN error.
 
-### Flows Verified
-- Storefront homepage (`/`) at `1440×900`, `390×844`, and `320×568` — zero console errors, zero horizontal overflow after fixes.
-- Catalog SKU search (`/products?q=KNS-BR-30`) — matched `Machined Brass Architect Scale`.
-- PDP (`/products/matte-stoneware-carafe`) — switched variant `600ml` (disabled `Out of stock`, `$68.00`, `SKU: MSC-ASH-600`, `640g`) → back to `300ml` (`8 available`, `$52.00`, `SKU: MSC-ASH-300`, `420g`) → `Add to cart` (header badge `0 → 1`).
-- Cart (`/cart`) & Checkout (`/checkout`) — server-calculated totals (`$52.00` subtotal, `$10.00` shipping, `$4.16` tax, `$66.16` total), `Cash on Delivery`.
-- Admin Theme Editor (`/stores/:storeId/themes`) — edited Hero heading to draft text, saved draft (`Rev #1`), clicked **Preview draft**, verified **HTTP 303 → `http://shop-a.localhost:4321/`** (query `?code=` stripped), verified `MotoPreviewBanner` + draft heading rendered, clicked **Exit preview**, verified banner disappeared and published heading returned, then confirmed **Reset draft** in Admin.
+| Logical ID | Unsplash Photo ID | Photographer | Subject | Source Page |
+| --- | --- | --- | --- | --- |
+| `moto-hero-custom` | `photo-1566977804756-86fd6278b186` | Unsplash contributor | Custom street motorcycle against steel wall | https://unsplash.com/s/photos/custom-motorcycle |
+| `moto-hero-workshop` | `photo-1672659604771-9c7ead1e7c88` | Unsplash contributor | Mechanic servicing red sport bike on lift | https://unsplash.com/s/photos/motorcycle-mechanic |
+| `moto-cat-brakes` | `photo-1777140846088-cdfeae50fdaa` | C (`@thecurlyone`) | Front brake disc, caliper & fork leg | https://unsplash.com/s/photos/motorcycle-brake |
+| `moto-cat-gear` | `photo-1591216117012-82597d240978` | Unsplash contributor | Rider in armored black leather jacket & gloves | https://unsplash.com/s/photos/motorcycle-jacket |
+| `moto-cat-helmets` | `photo-1689782917962-b148f9523c12` | Unsplash contributor | Carbon-fiber racing helmet with gold visor | https://unsplash.com/s/photos/motorcycle-helmet |
+| `moto-cat-scooters` | `photo-1519750292352-c9fc17322ed7` | Unsplash contributor | Classic red Vespa urban scooter | https://unsplash.com/s/photos/vespa |
+| `moto-cat-exhaust` | `photo-1672626923169-dae917c72864` | Komorebi Photo | Carbon fiber exhaust canister & link pipe | https://unsplash.com/s/photos/motorcycle-exhaust |
+| `moto-cat-engine` | `photo-1727545724009-8f731e870188` | Unsplash contributor | Engine block, cooling fins & pushrod | https://unsplash.com/s/photos/motorcycle-engine |
+| `moto-prod-yamaha` | `photo-1776723210383-8d18b9aa18c7` | Unsplash contributor | White & orange Yamaha retro-sport bike | https://unsplash.com/s/photos/yamaha-motorcycle |
+| `moto-prod-exhaust-wheel` | `photo-1774902410481-5b9e54a55def` | Stas.chann | Performance titanium/carbon slip-on exhaust | https://unsplash.com/s/photos/motorcycle-exhaust |
+| `moto-prod-rear-assembly` | `photo-1785100301000-cfdf6b1378a8` | Unsplash contributor | Rear wheel, brake rotor & exhaust assembly | https://unsplash.com/s/photos/motorcycle-parts |
+| `moto-prod-tank` | `photo-1770818766129-8cbc8f2a62b5` | Unsplash contributor | Matte Kawasaki fuel tank close-up | https://unsplash.com/s/photos/kawasaki-motorcycle |
+| `moto-prod-honda` | `photo-1610202926204-c0c9b7d8f112` | Unsplash contributor | Dark Honda street bike on mountain road | https://unsplash.com/s/photos/honda-motorcycle |
+| `moto-prod-helmet-bike` | `photo-1661019204667-2a36ee772cc2` | Unsplash contributor | Full-face helmet resting on sport bike | https://unsplash.com/s/photos/motorcycle-helmet |
+| `moto-prod-scooter-detail` | `photo-1762540939322-bc8b4a69192c` | Unsplash contributor | Overhead detail of red Vespa scooter | https://unsplash.com/s/photos/scooter |
+| `moto-story-workshop` | `photo-1636761358760-101cabeeb699` | Unsplash contributor | Technician wrenching orange-frame bike | https://unsplash.com/s/photos/motorcycle-workshop |
+| `moto-promo-garage` | `photo-1558470602-ae3099eda4c8` | Unsplash contributor | Custom motorcycles parked outside workshop | https://unsplash.com/s/photos/motorcycle-shop |
+| `moto-editorial-cafe` | `photo-1520430715151-3f9ee314b87a` | Unsplash contributor | Monochrome cafe racer lineup | https://unsplash.com/s/photos/cafe-racer |
 
-### Bugs Caught & Fixed During Playwright Verification
-1. **Critical — Draft Preview Exchange Rejected by Go Strict JSON (`apps/storefront/src/lib/api-server.ts`):** `exchangeThemePreviewCode` sent `{ exchange_code: code, code }`, which Go's `DecodeStrictJSON` rejected with `HTTP 400` (masked as `401` by `preview/enter.ts`). Removed the extra `code` property and tightened the mock in `apps/storefront/src/lib/storefront-e2e.test.ts` to reject unexpected keys.
-2. **High Visual — Overlapping `In stock` Badge on Spec-Plate Cards (`apps/storefront/src/themes/moto/MotoProductCard.astro`):** On imageless products, the `absolute top-2.5 left-2.5` stock badge overlapped the brand name in the top-left of the spec plate and duplicated `"Ready to ship"`. Now the absolute overlay renders only when `hasImage` is true; spec plates render the stock badge inline in the bottom row alongside the configuration label.
-3. **Medium Visual — Mobile Section Header & 320px Search Overflow (`FeaturedProductsSection.astro`, `CategoryGridSection.astro`, `HeroShowcaseSection.astro`):** Changed section headers to stack cleanly on `< 640px` (`flex-col sm:flex-row`, `self-start sm:self-auto` on links) so `"Browse catalog"` never hugs the right edge at `390px`, and added `min-w-0` on the hero search `<input>` so the `Search` button no longer pushes `1px` past `320px`.
-4. **Low Polish — Variable Listing Card Label (`MotoProductCard.astro`) & Active Nav Encoding (`MotoHeader.astro`):** Variable products without loaded `variants` on listing cards now display `"Multiple options"` instead of `"Single specification"`; header active-category comparison now uses `encodeURIComponent(cat.slug)`.
+**Rejected During Visual Review:**
+- `photo-1622866962035-52a551bc7f9f` — **Rejected** (helmet back displayed profanity; replaced with `photo-1689782917962-b148f9523c12`).
+- `photo-1756045429147-5580e0ff6aee` — **Rejected** (awkward overhead rear-fender hero crop; replaced with `photo-1566977804756-86fd6278b186`).
+- `photo-1598089505331-9d36865a4453` — **Rejected** (sideways monochrome wheel close-up; replaced with `photo-1774902410481-5b9e54a55def`).
+
+**License:** Unsplash License (free for commercial and non-commercial use without permission; attribution recorded here for transparency).
+
+---
+
+## 2b. Live Playwright Verification Matrix & Bugs Fixed
+
+### Responsive Viewport Matrix (`shop-a.localhost:4321`)
+| Viewport | Pages Checked | Horizontal Overflow | Broken Images | Console Errors / Warnings |
+| --- | --- | --- | --- | --- |
+| `1440×900` | `/`, `/products`, `/products/matte-stoneware-carafe` | `0` (`scrollW: 1425`) | `0` (`8/8`, `4/4`, `3/3` thumbs) | `0` / `0` |
+| `1024×768` | `/` | `0` (`scrollW: 1009`) | `0` | `0` / `0` |
+| `820×1180` | `/` | `0` (`scrollW: 805`) | `0` | `0` / `0` |
+| `768×1024` | `/` | `0` (`scrollW: 753`) | `0` (`8/8`) | `0` / `0` |
+| `390×844` | `/`, `/cart`, `/checkout` | `0` (`scrollW: 375`) | `0` (`8/8`) | `0` / `0` |
+| `320×568` | `/` | `0` (`scrollW: 305`) | `0` | `0` / `0` |
+
+### Key Stabilization Fixes Verified
+- **Critical Preview Exchange Bug (`apps/storefront/src/lib/api-server.ts`):** Removed extra unknown `code` key from `{ exchange_code: code }` so Go's `DecodeStrictJSON` accepts preview exchange requests (`303` redirect, `?code=` stripped, `MotoPreviewBanner` visible, `Exit preview` restores published theme). Tightened `storefront-e2e.test.ts` mock to reject unexpected keys.
+- **PDP Interactive 3-Thumbnail Gallery (`pages/products/[slug].astro`):** Verified click swap (`swapped: true`, `aria-pressed: ["false", "true", "false"]`).
+- **Card Badge & Mobile Layout (`MotoProductCard.astro`, `FeaturedProductsSection.astro`, `CategoryGridSection.astro`, `HeroShowcaseSection.astro`):** Removed overlapping spec-plate badge, stacked section headers cleanly on `< 640px`, added `min-w-0` on hero search `<input>`, added `"Multiple options"` variable product label, and encoded active nav slug (`encodeURIComponent`).
+- **Favicon & Unicode SEO (`public/favicon.ico`, `arbah_dev`):** Zero `/favicon.ico` 404s; PDP title renders `"Matte Stoneware Pour-Over Carafe — Kanso Goods"` (exact U+2014 em-dash).
+
+### Image Optimization Pipeline Status (Verified Against Codebase)
+Already implemented in `services/api/internal/modules/media` (pure-Go `github.com/deepteams/webp`): original preservation, 5 responsive WebP tiers (`160/400/800/1200/1600`), CatmullRom resizing, EXIF orientation, lossless alpha, metadata stripping, `public.media_variants` with `FORCE RLS`, cleanup on delete, and `ResponsiveImage.astro` `srcset`. Remaining follow-up: relational `product_media` linking (`AUD-061`).
 
 ---
 
