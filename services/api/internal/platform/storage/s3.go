@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -18,6 +19,9 @@ import (
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
+// DefaultHTTPTimeout bounds S3 network requests so hung providers cannot stall API workers or pools.
+const DefaultHTTPTimeout = 30 * time.Second
+
 // S3Config holds runtime configuration for S3-compatible providers (MinIO, Cloudflare R2).
 type S3Config struct {
 	Endpoint        string
@@ -29,6 +33,7 @@ type S3Config struct {
 	SecretAccessKey string
 	UsePathStyle    bool
 	PresignTTL      time.Duration
+	HTTPClient      *http.Client
 	Clock           func() time.Time
 }
 
@@ -75,8 +80,14 @@ func NewS3Storage(ctx context.Context, cfg S3Config) (*S3Storage, error) {
 		clock = func() time.Time { return time.Now().UTC() }
 	}
 
+	httpClient := cfg.HTTPClient
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: DefaultHTTPTimeout}
+	}
+
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx,
 		awsconfig.WithRegion(region),
+		awsconfig.WithHTTPClient(httpClient),
 		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(
 			cfg.AccessKeyID,
 			cfg.SecretAccessKey,
@@ -211,34 +222,114 @@ func (s *S3Storage) HeadObject(ctx context.Context, objectKey string) (ObjectMet
 	}, nil
 }
 
+// PutObject uploads verified server-controlled bytes directly to objectKey.
+// When input.OnlyIfAbsent is true, If-None-Match: * is attached for providers that support it.
+func (s *S3Storage) PutObject(ctx context.Context, input PutObjectInput) (ObjectMetadata, error) {
+	key, err := cleanObjectKey(input.ObjectKey)
+	if err != nil {
+		return ObjectMetadata{}, err
+	}
+	if strings.TrimSpace(input.ContentType) == "" {
+		return ObjectMetadata{}, fmt.Errorf("%w: content type is required", ErrInvalidInput)
+	}
+	if len(input.Body) == 0 {
+		return ObjectMetadata{}, fmt.Errorf("%w: body must not be empty", ErrInvalidInput)
+	}
+
+	putIn := &s3.PutObjectInput{
+		Bucket:        aws.String(s.bucket),
+		Key:           aws.String(key),
+		ContentType:   aws.String(input.ContentType),
+		ContentLength: aws.Int64(int64(len(input.Body))),
+		Body:          bytes.NewReader(input.Body),
+	}
+	if cc := strings.TrimSpace(input.CacheControl); cc != "" {
+		putIn.CacheControl = aws.String(cc)
+	}
+	if input.OnlyIfAbsent {
+		putIn.IfNoneMatch = aws.String("*")
+	}
+
+	out, err := s.client.PutObject(ctx, putIn)
+	if err != nil {
+		if isS3PreconditionFailed(err) {
+			return ObjectMetadata{}, ErrPreconditionFailed
+		}
+		return ObjectMetadata{}, fmt.Errorf("storage: put object: %w", err)
+	}
+
+	var etag string
+	if out.ETag != nil {
+		etag = strings.Trim(*out.ETag, `"`)
+	}
+	return ObjectMetadata{
+		Size:        int64(len(input.Body)),
+		ContentType: input.ContentType,
+		ETag:        etag,
+	}, nil
+}
+
 // GetObjectBounded reads at most maxBytes+1 bytes from objectKey to validate magic headers
 // and image dimensions without buffering unbounded objects in memory.
 func (s *S3Storage) GetObjectBounded(ctx context.Context, objectKey string, maxBytes int64) ([]byte, error) {
+	data, _, err := s.GetObjectBoundedIfMatch(ctx, objectKey, "", maxBytes)
+	return data, err
+}
+
+// GetObjectBoundedIfMatch reads at most maxBytes+1 bytes from objectKey, optionally requiring
+// ETag equality via If-Match to prevent TOCTOU object replacement between HEAD and GET.
+func (s *S3Storage) GetObjectBoundedIfMatch(ctx context.Context, objectKey, ifMatchETag string, maxBytes int64) ([]byte, ObjectMetadata, error) {
 	key, err := cleanObjectKey(objectKey)
 	if err != nil {
-		return nil, err
+		return nil, ObjectMetadata{}, err
 	}
 	if maxBytes <= 0 {
-		return nil, fmt.Errorf("%w: maxBytes must be positive", ErrInvalidInput)
+		return nil, ObjectMetadata{}, fmt.Errorf("%w: maxBytes must be positive", ErrInvalidInput)
 	}
 
-	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+	getIn := &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
-	})
+	}
+	if etag := strings.Trim(strings.TrimSpace(ifMatchETag), `"`); etag != "" {
+		getIn.IfMatch = aws.String(`"` + etag + `"`)
+	}
+
+	out, err := s.client.GetObject(ctx, getIn)
 	if err != nil {
-		if isS3NotFound(err) {
-			return nil, ErrNotFound
+		if isS3PreconditionFailed(err) {
+			return nil, ObjectMetadata{}, ErrPreconditionFailed
 		}
-		return nil, fmt.Errorf("storage: get object: %w", err)
+		if isS3NotFound(err) {
+			return nil, ObjectMetadata{}, ErrNotFound
+		}
+		return nil, ObjectMetadata{}, fmt.Errorf("storage: get object: %w", err)
 	}
 	defer func() { _ = out.Body.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(out.Body, maxBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("storage: read object body: %w", err)
+		return nil, ObjectMetadata{}, fmt.Errorf("storage: read object body: %w", err)
 	}
-	return data, nil
+
+	var size int64
+	if out.ContentLength != nil {
+		size = *out.ContentLength
+	}
+	var contentType string
+	if out.ContentType != nil {
+		contentType = *out.ContentType
+	}
+	var etag string
+	if out.ETag != nil {
+		etag = strings.Trim(*out.ETag, `"`)
+	}
+
+	return data, ObjectMetadata{
+		Size:        size,
+		ContentType: contentType,
+		ETag:        etag,
+	}, nil
 }
 
 // DeleteObject removes an object from the bucket.
@@ -273,9 +364,10 @@ func (s *S3Storage) ObjectExists(ctx context.Context, objectKey string) (bool, e
 }
 
 // ObjectURL returns the canonical URL for objectKey when PublicBaseURL is configured.
+// Private staging keys are never exposed via public delivery URLs.
 func (s *S3Storage) ObjectURL(objectKey string) string {
 	key := strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
-	if s.publicBaseURL == "" || key == "" {
+	if s.publicBaseURL == "" || key == "" || strings.HasPrefix(key, "staging/") {
 		return ""
 	}
 	return s.publicBaseURL + "/" + key
@@ -287,6 +379,21 @@ func cleanObjectKey(raw string) (string, error) {
 		return "", fmt.Errorf("%w: invalid object key", ErrInvalidInput)
 	}
 	return key, nil
+}
+
+func isS3PreconditionFailed(err error) bool {
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) {
+		code := apiErr.ErrorCode()
+		if code == "PreconditionFailed" || code == "ConditionalRequestConflict" {
+			return true
+		}
+	}
+	var respErr *smithyhttp.ResponseError
+	if errors.As(err, &respErr) && (respErr.HTTPStatusCode() == http.StatusPreconditionFailed || respErr.HTTPStatusCode() == http.StatusConflict) {
+		return true
+	}
+	return false
 }
 
 func isS3NotFound(err error) bool {

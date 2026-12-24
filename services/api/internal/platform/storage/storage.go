@@ -13,7 +13,18 @@ var (
 	ErrInvalidInput = errors.New("storage: invalid input")
 	// ErrNotFound indicates the target object does not exist in the configured bucket.
 	ErrNotFound = errors.New("storage: object not found")
+	// ErrPreconditionFailed indicates a conditional S3 read/write failed (e.g. ETag mismatch or existing object).
+	ErrPreconditionFailed = errors.New("storage: precondition failed")
 )
+
+// PutObjectInput defines a server-side object upload using already-validated bytes.
+type PutObjectInput struct {
+	ObjectKey    string
+	ContentType  string
+	Body         []byte
+	CacheControl string
+	OnlyIfAbsent bool
+}
 
 // PresignPutInput defines server-validated constraints bound to a presigned PUT URL.
 type PresignPutInput struct {
@@ -43,8 +54,10 @@ type ObjectMetadata struct {
 type ObjectStorage interface {
 	PresignPutObject(ctx context.Context, input PresignPutInput) (PresignedURL, error)
 	PresignGetObject(ctx context.Context, objectKey string, expires time.Duration) (PresignedURL, error)
+	PutObject(ctx context.Context, input PutObjectInput) (ObjectMetadata, error)
 	HeadObject(ctx context.Context, objectKey string) (ObjectMetadata, error)
 	GetObjectBounded(ctx context.Context, objectKey string, maxBytes int64) ([]byte, error)
+	GetObjectBoundedIfMatch(ctx context.Context, objectKey, ifMatchETag string, maxBytes int64) ([]byte, ObjectMetadata, error)
 	DeleteObject(ctx context.Context, objectKey string) error
 	ObjectExists(ctx context.Context, objectKey string) (bool, error)
 	ObjectURL(objectKey string) string

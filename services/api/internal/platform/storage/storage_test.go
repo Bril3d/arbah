@@ -60,6 +60,9 @@ func TestS3StoragePresignPutAndObjectURL(t *testing.T) {
 	if got := st.ObjectURL("tenants/t1/stores/s1/media/m1.png"); got != "https://media.example.test/tenants/t1/stores/s1/media/m1.png" {
 		t.Errorf("ObjectURL() = %q", got)
 	}
+	if got := st.ObjectURL("staging/tenants/t1/stores/s1/media/m1.png"); got != "" {
+		t.Errorf("ObjectURL(staging) = %q, want empty string", got)
+	}
 	if _, err := st.PresignPutObject(context.Background(), PresignPutInput{ObjectKey: "../escape.png", ContentType: "image/png", ContentLength: 10}); err == nil {
 		t.Fatal("expected error on path-traversal object key")
 	}
