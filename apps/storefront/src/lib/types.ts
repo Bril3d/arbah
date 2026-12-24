@@ -31,6 +31,15 @@ export interface PublicVariant {
   available_quantity?: number | null;
 }
 
+export interface PublicMediaVariant {
+  name: 'thumbnail' | 'small' | 'medium' | 'large' | 'xlarge' | string;
+  url: string;
+  mime_type: string;
+  width: number;
+  height: number;
+  file_size_bytes?: number;
+}
+
 export interface PublicProduct {
   id: string;
   store_id: string;
@@ -51,6 +60,11 @@ export interface PublicProduct {
   seo_description: string;
   categories?: PublicCategory[];
   variants?: PublicVariant[];
+  image_url?: string | null;
+  image_alt?: string | null;
+  image_width?: number | null;
+  image_height?: number | null;
+  image_variants?: PublicMediaVariant[];
   in_stock: boolean;
   available_quantity?: number | null;
 }

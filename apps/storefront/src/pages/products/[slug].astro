@@ -1,5 +1,6 @@
 ---
 import ProductPurchaseIsland from '@/components/ProductPurchaseIsland';
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import UnavailableView from '@/components/UnavailableView.astro';
 import StoreLayout from '@/layouts/StoreLayout.astro';
 import { fetchPublicProduct } from '@/lib/api-server';
@@ -31,7 +32,8 @@ const jsonLd =
   ctx.ok && product && canonical
     ? buildProductJsonLd(ctx.store, product, canonical)
     : undefined;
-const categoryImage = product ? buildProductImageFallback(product) : null;
+const primaryImage = product ? (product.image_url ?? buildProductImageFallback(product)) : null;
+const primaryAlt = product ? (product.image_alt || product.name) : '';
 ---
 
 {!ctx.ok ? (
@@ -83,10 +85,18 @@ const categoryImage = product ? buildProductImageFallback(product) : null;
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
         <div class="lg:col-span-7">
           <div class="aspect-[5/4] sm:aspect-[4/3] lg:aspect-[5/4] border border-hairline bg-muted overflow-hidden card-radius">
-            {categoryImage ? (
-              <img
-                src={categoryImage}
-                alt={product.name}
+            {primaryImage || (product.image_variants && product.image_variants.length > 0) ? (
+              <ResponsiveImage
+                src={primaryImage}
+                alt={primaryAlt}
+                variants={product.image_variants}
+                width={product.image_width}
+                height={product.image_height}
+                sizes="(max-width: 1024px) 100vw, 58vw"
+                preferredWidth={1200}
+                loading="eager"
+                decoding="async"
+                fetchpriority="high"
                 class="w-full h-full object-cover"
               />
             ) : (

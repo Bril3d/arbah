@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCanonicalUrl,
   buildProductJsonLd,
+  buildResponsiveSrcSet,
   extractOptionAxes,
   formatMoney,
   formatPriceRange,
+  resolveResponsiveImageAttrs,
 } from './format';
 import type { PublicProduct, PublicStoreResolution } from './types';
 
@@ -75,5 +77,40 @@ describe('format helpers and SEO structured data', () => {
       { name: 'Size', values: ['S', 'M'] },
       { name: 'Color', values: ['Black', 'White'] },
     ]);
+  });
+
+  it('builds responsive srcset sorted by width, filters unsafe URLs, and falls back to original image', () => {
+    const variants = [
+      { name: 'large', url: 'https://cdn.example.com/v/large.webp', mime_type: 'image/webp', width: 1200, height: 900 },
+      { name: 'thumbnail', url: 'https://cdn.example.com/v/thumb.webp', mime_type: 'image/webp', width: 160, height: 120 },
+      { name: 'evil', url: 'javascript:alert(1)', mime_type: 'image/webp', width: 400, height: 300 },
+      { name: 'medium', url: 'https://cdn.example.com/v/med.webp', mime_type: 'image/webp', width: 800, height: 600 },
+    ];
+    expect(buildResponsiveSrcSet(variants)).toBe(
+      'https://cdn.example.com/v/thumb.webp 160w, https://cdn.example.com/v/med.webp 800w, https://cdn.example.com/v/large.webp 1200w',
+    );
+
+    const attrs = resolveResponsiveImageAttrs({
+      src: 'https://cdn.example.com/original.jpg',
+      variants,
+      preferredWidth: 800,
+    });
+    expect(attrs.src).toBe('https://cdn.example.com/v/med.webp');
+    expect(attrs.width).toBe(800);
+    expect(attrs.height).toBe(600);
+    expect(attrs.srcset).toContain('1200w');
+    expect(attrs.srcset).not.toContain('javascript:');
+
+    const fallback = resolveResponsiveImageAttrs({
+      src: 'https://cdn.example.com/original.jpg',
+      width: 640,
+      height: 480,
+      variants: [],
+    });
+    expect(fallback).toEqual({
+      src: 'https://cdn.example.com/original.jpg',
+      width: 640,
+      height: 480,
+    });
   });
 });

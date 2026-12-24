@@ -1,0 +1,55 @@
+---
+import { resolveResponsiveImageAttrs } from '@/lib/format';
+import type { PublicMediaVariant } from '@/lib/types';
+
+interface Props {
+  src?: string | null;
+  alt: string;
+  variants?: PublicMediaVariant[] | null;
+  width?: number | null;
+  height?: number | null;
+  sizes?: string;
+  preferredWidth?: number;
+  loading?: 'lazy' | 'eager';
+  decoding?: 'async' | 'auto' | 'sync';
+  fetchpriority?: 'high' | 'low' | 'auto';
+  class?: string;
+}
+
+const {
+  src,
+  alt,
+  variants,
+  width,
+  height,
+  sizes = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw',
+  preferredWidth = 800,
+  loading = 'lazy',
+  decoding = 'async',
+  fetchpriority,
+  class: className = 'w-full h-full object-cover',
+} = Astro.props;
+
+const resolved = resolveResponsiveImageAttrs({
+  src,
+  width,
+  height,
+  variants,
+  preferredWidth,
+});
+---
+
+{resolved.src && (
+  <img
+    src={resolved.src}
+    srcset={resolved.srcset}
+    sizes={resolved.srcset ? sizes : undefined}
+    alt={alt}
+    width={resolved.width}
+    height={resolved.height}
+    loading={loading}
+    decoding={decoding}
+    fetchpriority={fetchpriority}
+    class={className}
+  />
+)}

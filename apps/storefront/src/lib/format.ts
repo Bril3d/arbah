@@ -1,4 +1,70 @@
-import type { PublicProduct, PublicStoreResolution, PublicVariant } from './types';
+import type { PublicMediaVariant, PublicProduct, PublicStoreResolution, PublicVariant } from './types';
+
+/**
+ * Builds a deterministic responsive srcset attribute string from verified WebP variants,
+ * sorted ascending by width. Returns undefined when no usable variants are present.
+ */
+export function buildResponsiveSrcSet(variants?: PublicMediaVariant[] | null): string | undefined {
+  if (!variants || variants.length === 0) return undefined;
+  const usable = variants
+    .filter((v) => v && v.url && v.width > 0 && v.height > 0 && isSafeImageUrl(v.url))
+    .sort((a, b) => a.width - b.width);
+  if (usable.length === 0) return undefined;
+  return usable.map((v) => `${v.url} ${v.width}w`).join(', ');
+}
+
+/**
+ * Picks the best fallback image attributes for a responsive <img> element.
+ * Prefers a mid-sized optimized variant when available, falling back to the original src.
+ */
+export function resolveResponsiveImageAttrs(input: {
+  src?: string | null;
+  width?: number | null;
+  height?: number | null;
+  variants?: PublicMediaVariant[] | null;
+  preferredWidth?: number;
+}): {
+  src: string | null;
+  srcset?: string;
+  width?: number;
+  height?: number;
+} {
+  const safeOriginal = input.src && isSafeImageUrl(input.src) ? input.src : null;
+  const usable = (input.variants ?? [])
+    .filter((v) => v && v.url && v.width > 0 && v.height > 0 && isSafeImageUrl(v.url))
+    .sort((a, b) => a.width - b.width);
+
+  if (usable.length === 0) {
+    return {
+      src: safeOriginal,
+      width: input.width && input.width > 0 ? input.width : undefined,
+      height: input.height && input.height > 0 ? input.height : undefined,
+    };
+  }
+
+  const target = input.preferredWidth ?? 800;
+  const chosen = usable.find((v) => v.width >= target) ?? usable[usable.length - 1]!;
+  return {
+    src: chosen.url,
+    srcset: usable.map((v) => `${v.url} ${v.width}w`).join(', '),
+    width: chosen.width,
+    height: chosen.height,
+  };
+}
+
+function isSafeImageUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//') && !trimmed.includes('\\');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
 
 export function formatMoney(amountStr: string | null | undefined, currencyCode: string): string {
   const num = Number(amountStr ?? '0');
