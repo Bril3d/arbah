@@ -243,6 +243,9 @@ func handleError(c *gin.Context, err error) {
 		middleware.WriteError(c, http.StatusConflict, "conflict", err.Error())
 	case errors.Is(err, ErrInvalidContent):
 		middleware.WriteError(c, http.StatusUnprocessableEntity, "invalid_content", err.Error())
+	case errors.Is(err, ErrBusy):
+		c.Header("Retry-After", "2")
+		middleware.WriteError(c, http.StatusServiceUnavailable, "service_busy", err.Error())
 	default:
 		middleware.WriteError(c, http.StatusInternalServerError, "internal_error", "an internal error occurred")
 	}

@@ -2,8 +2,11 @@ package media
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
@@ -12,25 +15,36 @@ import (
 )
 
 const (
-	defaultPage      = 1
-	defaultPageLimit = 20
-	maxPageLimit     = 100
+	defaultPage                     = 1
+	defaultPageLimit                = 20
+	maxPageLimit                    = 100
+	defaultMaxConcurrentVerify      = 2
+	defaultVerifyAcquireTimeout     = 5 * time.Second
+	defaultCleanupTimeout           = 5 * time.Second
+	immutableReadyCacheControlValue = "private, max-age=31536000, immutable"
 )
 
-// ServiceConfig tunes presign expiration and file size bounds.
+// ServiceConfig tunes presign expiration, size bounds, validation caps, and concurrency limits.
 type ServiceConfig struct {
-	PresignTTL       time.Duration
-	MaxFileSizeBytes int64
-	Clock            func() time.Time
+	PresignTTL                time.Duration
+	MaxFileSizeBytes          int64
+	MaxConcurrentVerification int
+	VerifyAcquireTimeout      time.Duration
+	ValidationLimits          ImageValidationLimits
+	Clock                     func() time.Time
 }
 
-// Service implements business rules and verification for store media uploads and assets.
+// Service implements two-phase staging upload authorization, bounded content verification,
+// immutable promotion, and race-safe cleanup for store media assets.
 type Service struct {
-	repo         Repository
-	store        storage.ObjectStorage
-	presignTTL   time.Duration
-	maxFileBytes int64
-	now          func() time.Time
+	repo                 Repository
+	store                storage.ObjectStorage
+	presignTTL           time.Duration
+	maxFileBytes         int64
+	verifySem            chan struct{}
+	verifyAcquireTimeout time.Duration
+	limits               ImageValidationLimits
+	now                  func() time.Time
 }
 
 // NewService constructs a media Service with validated defaults.
@@ -47,20 +61,32 @@ func NewService(repo Repository, store storage.ObjectStorage, cfg ServiceConfig)
 	if cfg.MaxFileSizeBytes <= 0 {
 		cfg.MaxFileSizeBytes = 10 * 1024 * 1024
 	}
+	maxConc := cfg.MaxConcurrentVerification
+	if maxConc <= 0 {
+		maxConc = defaultMaxConcurrentVerify
+	}
+	acquireTimeout := cfg.VerifyAcquireTimeout
+	if acquireTimeout <= 0 {
+		acquireTimeout = defaultVerifyAcquireTimeout
+	}
 	if cfg.Clock == nil {
 		cfg.Clock = func() time.Time { return time.Now().UTC() }
 	}
 	return &Service{
-		repo:         repo,
-		store:        store,
-		presignTTL:   cfg.PresignTTL,
-		maxFileBytes: cfg.MaxFileSizeBytes,
-		now:          cfg.Clock,
+		repo:                 repo,
+		store:                store,
+		presignTTL:           cfg.PresignTTL,
+		maxFileBytes:         cfg.MaxFileSizeBytes,
+		verifySem:            make(chan struct{}, maxConc),
+		verifyAcquireTimeout: acquireTimeout,
+		limits:               cfg.ValidationLimits.normalized(),
+		now:                  cfg.Clock,
 	}, nil
 }
 
 // AuthorizeUpload validates requested file metadata, creates a pending media record with a
-// server-generated ID and object key, and returns a short-lived presigned PUT URL.
+// server-generated ID, final placeholder key, and private staging key, and returns a short-lived
+// presigned PUT URL targeting ONLY the private staging key.
 func (s *Service) AuthorizeUpload(ctx context.Context, sc middleware.StoreContext, input AuthorizeUploadInput) (AuthorizeUploadResult, error) {
 	filename, err := NormalizeFilename(input.Filename)
 	if err != nil {
@@ -82,11 +108,13 @@ func (s *Service) AuthorizeUpload(ctx context.Context, sc middleware.StoreContex
 	if err != nil {
 		return AuthorizeUploadResult{}, err
 	}
-	objectKey := BuildObjectKey(sc.TenantID, sc.StoreID, mediaID, ext)
+	finalObjectKey := BuildObjectKey(sc.TenantID, sc.StoreID, mediaID, ext)
+	stagingObjectKey := BuildStagingObjectKey(sc.TenantID, sc.StoreID, mediaID, ext)
 	expiresAt := s.now().Add(s.presignTTL)
 
+	// Presigned PUT strictly targets stagingObjectKey — never the final immutable object key.
 	presigned, err := s.store.PresignPutObject(ctx, storage.PresignPutInput{
-		ObjectKey:     objectKey,
+		ObjectKey:     stagingObjectKey,
 		ContentType:   mimeType,
 		ContentLength: input.FileSizeBytes,
 		Expires:       s.presignTTL,
@@ -95,7 +123,16 @@ func (s *Service) AuthorizeUpload(ctx context.Context, sc middleware.StoreContex
 		return AuthorizeUploadResult{}, fmt.Errorf("media: generate upload URL: %w", err)
 	}
 
-	record, err := s.repo.CreatePending(ctx, sc, mediaID, objectKey, filename, mimeType, input.FileSizeBytes, altText, expiresAt)
+	record, err := s.repo.CreatePending(ctx, sc, CreatePendingInput{
+		MediaID:          mediaID,
+		ObjectKey:        finalObjectKey,
+		StagingObjectKey: stagingObjectKey,
+		Filename:         filename,
+		MimeType:         mimeType,
+		FileSizeBytes:    input.FileSizeBytes,
+		AltText:          altText,
+		ExpiresAt:        expiresAt,
+	})
 	if err != nil {
 		return AuthorizeUploadResult{}, err
 	}
@@ -106,8 +143,15 @@ func (s *Service) AuthorizeUpload(ctx context.Context, sc middleware.StoreContex
 	}, nil
 }
 
-// CompleteUpload verifies the uploaded object's existence, size, magic bytes, and raster image
-// dimensions against the authorized DB record before transitioning the record to ready.
+// CompleteUpload executes the two-phase verification and immutable promotion lifecycle:
+//  1. Verify pending status and non-expired authorization window.
+//  2. Read staging object with ETag consistency (HEAD + conditional If-Match GET).
+//  3. Validate size, Content-Type header, magic bytes, container structure, pixel/GIF limits, and full decode.
+//  4. Promote the exact verified bytes to a new server-controlled immutable final key.
+//  5. Atomically transition pending -> ready in PostgreSQL; losers clean up only their own promoted key.
+//  6. Delete the private staging object only after ownership is established.
+//
+// No PostgreSQL transaction is held open across S3 network calls.
 func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext, mediaID string) (Media, error) {
 	normID, ok := stores.NormalizeUUID(mediaID)
 	if !ok {
@@ -126,51 +170,254 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 		return Media{}, fmt.Errorf("%w: upload authorization failed; request a new upload authorization", ErrConflict)
 	}
 
+	if current.StagingObjectKey == "" || !strings.HasPrefix(current.StagingObjectKey, StagingKeyPrefix) {
+		return Media{}, fmt.Errorf("%w: media record lacks valid staging key; request a new upload authorization", ErrConflict)
+	}
+
 	if !s.now().Before(current.ExpiresAt) {
-		_ = s.repo.MarkFailed(ctx, sc, normID)
-		_ = s.store.DeleteObject(ctx, current.ObjectKey)
+		marked, markErr := s.repo.MarkFailed(ctx, sc, normID)
+		if markErr != nil {
+			return Media{}, markErr
+		}
+		if !marked {
+			if latest, getErr := s.repo.GetByID(ctx, sc, normID); getErr == nil && latest.UploadStatus == UploadStatusReady {
+				return s.withURL(latest), nil
+			}
+			return Media{}, ErrUploadExpired
+		}
+		s.deleteStagingAndClear(ctx, sc, normID, current.StagingObjectKey)
 		return Media{}, ErrUploadExpired
 	}
 
-	meta, err := s.store.HeadObject(ctx, current.ObjectKey)
-	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) {
-			return Media{}, ErrObjectMissing
-		}
-		return Media{}, fmt.Errorf("media: inspect uploaded object: %w", err)
-	}
-
-	if meta.Size <= 0 || meta.Size > s.maxFileBytes || meta.Size != current.FileSizeBytes {
-		_ = s.repo.MarkFailed(ctx, sc, normID)
-		_ = s.store.DeleteObject(ctx, current.ObjectKey)
-		return Media{}, fmt.Errorf("%w: uploaded file size (%d bytes) does not match authorized size (%d bytes)", ErrInvalidContent, meta.Size, current.FileSizeBytes)
-	}
-
-	body, err := s.store.GetObjectBounded(ctx, current.ObjectKey, s.maxFileBytes)
-	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) {
-			return Media{}, ErrObjectMissing
-		}
-		return Media{}, fmt.Errorf("media: read uploaded object: %w", err)
-	}
-	if int64(len(body)) != current.FileSizeBytes {
-		_ = s.repo.MarkFailed(ctx, sc, normID)
-		_ = s.store.DeleteObject(ctx, current.ObjectKey)
-		return Media{}, fmt.Errorf("%w: object size mismatch during content verification", ErrInvalidContent)
-	}
-
-	width, height, err := InspectUploadedImage(body, current.MimeType)
-	if err != nil {
-		_ = s.repo.MarkFailed(ctx, sc, normID)
-		_ = s.store.DeleteObject(ctx, current.ObjectKey)
-		return Media{}, err
-	}
-
-	ready, err := s.repo.MarkReady(ctx, sc, normID, width, height, meta.Size)
+	release, err := s.acquireVerifySlot(ctx)
 	if err != nil {
 		return Media{}, err
 	}
-	return s.withURL(ready), nil
+	defer release()
+
+	headMeta, err := s.store.HeadObject(ctx, current.StagingObjectKey)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			if latest, getErr := s.repo.GetByID(ctx, sc, normID); getErr == nil && latest.UploadStatus == UploadStatusReady {
+				return s.withURL(latest), nil
+			}
+			return Media{}, ErrObjectMissing
+		}
+		return Media{}, fmt.Errorf("media: inspect staged object: %w", err)
+	}
+
+	if headMeta.Size <= 0 || headMeta.Size > s.maxFileBytes || headMeta.Size != current.FileSizeBytes {
+		return s.failIfOwner(ctx, sc, normID, current.StagingObjectKey,
+			fmt.Errorf("%w: uploaded file size (%d bytes) does not match authorized size (%d bytes)", ErrInvalidContent, headMeta.Size, current.FileSizeBytes))
+	}
+	if ct := NormalizeContentTypeHeader(headMeta.ContentType); ct != "" && ct != current.MimeType {
+		return s.failIfOwner(ctx, sc, normID, current.StagingObjectKey,
+			fmt.Errorf("%w: uploaded Content-Type %q does not match authorized type %q", ErrInvalidContent, ct, current.MimeType))
+	}
+
+	// Read exact bytes bound to the HEAD ETag to reject TOCTOU swaps between HEAD and GET.
+	body, getMeta, err := s.store.GetObjectBoundedIfMatch(ctx, current.StagingObjectKey, headMeta.ETag, s.maxFileBytes)
+	if err != nil {
+		if errors.Is(err, storage.ErrPreconditionFailed) {
+			return Media{}, fmt.Errorf("%w: staged object changed during verification; retry completion", ErrConflict)
+		}
+		if errors.Is(err, storage.ErrNotFound) {
+			if latest, getErr := s.repo.GetByID(ctx, sc, normID); getErr == nil && latest.UploadStatus == UploadStatusReady {
+				return s.withURL(latest), nil
+			}
+			return Media{}, ErrObjectMissing
+		}
+		return Media{}, fmt.Errorf("media: read staged object: %w", err)
+	}
+
+	if headMeta.ETag != "" && getMeta.ETag != "" && !strings.EqualFold(headMeta.ETag, getMeta.ETag) {
+		return Media{}, fmt.Errorf("%w: staged object ETag mismatch during verification; retry completion", ErrConflict)
+	}
+	if int64(len(body)) != current.FileSizeBytes || (getMeta.Size > 0 && getMeta.Size != current.FileSizeBytes) {
+		return s.failIfOwner(ctx, sc, normID, current.StagingObjectKey,
+			fmt.Errorf("%w: object size mismatch during content verification", ErrInvalidContent))
+	}
+	if ct := NormalizeContentTypeHeader(getMeta.ContentType); ct != "" && ct != current.MimeType {
+		return s.failIfOwner(ctx, sc, normID, current.StagingObjectKey,
+			fmt.Errorf("%w: staged object Content-Type %q does not match authorized type %q", ErrInvalidContent, ct, current.MimeType))
+	}
+
+	width, height, err := InspectUploadedImageWithLimits(body, current.MimeType, s.limits)
+	if err != nil {
+		return s.failIfOwner(ctx, sc, normID, current.StagingObjectKey, err)
+	}
+
+	// Re-check expiry after verification before promoting into final storage.
+	if !s.now().Before(current.ExpiresAt) {
+		marked, markErr := s.repo.MarkFailed(ctx, sc, normID)
+		if markErr != nil {
+			return Media{}, markErr
+		}
+		if !marked {
+			if latest, getErr := s.repo.GetByID(ctx, sc, normID); getErr == nil && latest.UploadStatus == UploadStatusReady {
+				return s.withURL(latest), nil
+			}
+			return Media{}, ErrUploadExpired
+		}
+		s.deleteStagingAndClear(ctx, sc, normID, current.StagingObjectKey)
+		return Media{}, ErrUploadExpired
+	}
+
+	_, ext, err := NormalizeMimeType(current.MimeType)
+	if err != nil {
+		return Media{}, err
+	}
+	promotionID, err := stores.NewUUIDv4()
+	if err != nil {
+		return Media{}, err
+	}
+	promotedKey := BuildPromotedObjectKey(current.TenantID, current.StoreID, normID, promotionID, ext)
+	sum := sha256.Sum256(body)
+	digestHex := hex.EncodeToString(sum[:])
+
+	// Promote the EXACT verified bytes from memory to a fresh server-controlled immutable key.
+	// Clients only ever possess a presigned PUT URL for staging_object_key, never promotedKey.
+	if _, err := s.store.PutObject(ctx, storage.PutObjectInput{
+		ObjectKey:    promotedKey,
+		ContentType:  current.MimeType,
+		Body:         body,
+		CacheControl: immutableReadyCacheControlValue,
+	}); err != nil {
+		return Media{}, fmt.Errorf("media: promote verified object: %w", err)
+	}
+
+	markRes, err := s.repo.MarkReady(ctx, sc, MarkReadyInput{
+		MediaID:        normID,
+		ObjectKey:      promotedKey,
+		VerifiedSHA256: digestHex,
+		Width:          width,
+		Height:         height,
+		VerifiedSize:   int64(len(body)),
+	})
+	if err != nil {
+		// DB rejected or failed transition: delete ONLY our newly written promotedKey, never any existing record key.
+		s.deleteObjectBestEffort(ctx, promotedKey)
+		return Media{}, err
+	}
+	if !markRes.Won {
+		// Lost race to another completion that already moved this record to ready.
+		// Delete ONLY our unreferenced promotedKey; NEVER touch the winning object or staging state we don't own.
+		s.deleteObjectBestEffort(ctx, promotedKey)
+		return s.withURL(markRes.Media), nil
+	}
+
+	// Winner owns clearing the staging object. If deletion fails transiently, staging_object_key
+	// remains populated so the abandoned-staging cleanup worker retries safely.
+	s.deleteStagingAndClear(ctx, sc, normID, current.StagingObjectKey)
+	return s.withURL(markRes.Media), nil
+}
+
+func (s *Service) failIfOwner(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	mediaID, stagingObjectKey string,
+	reason error,
+) (Media, error) {
+	marked, markErr := s.repo.MarkFailed(ctx, sc, mediaID)
+	if markErr != nil {
+		return Media{}, markErr
+	}
+	if !marked {
+		// Record was already transitioned concurrently (e.g. to ready or failed).
+		// We do NOT own cleanup and MUST NOT delete any object.
+		if latest, getErr := s.repo.GetByID(ctx, sc, mediaID); getErr == nil && latest.UploadStatus == UploadStatusReady {
+			return s.withURL(latest), nil
+		}
+		return Media{}, fmt.Errorf("%w: upload state changed concurrently", ErrConflict)
+	}
+	s.deleteStagingAndClear(ctx, sc, mediaID, stagingObjectKey)
+	return Media{}, reason
+}
+
+func (s *Service) deleteStagingAndClear(ctx context.Context, sc middleware.StoreContext, mediaID, stagingObjectKey string) {
+	if stagingObjectKey == "" || !strings.HasPrefix(stagingObjectKey, StagingKeyPrefix) {
+		return
+	}
+	delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultCleanupTimeout)
+	defer cancel()
+	if err := s.store.DeleteObject(delCtx, stagingObjectKey); err == nil {
+		_ = s.repo.ClearStagingKey(delCtx, sc, mediaID, stagingObjectKey)
+	}
+}
+
+func (s *Service) deleteObjectBestEffort(ctx context.Context, objectKey string) {
+	if objectKey == "" {
+		return
+	}
+	delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultCleanupTimeout)
+	defer cancel()
+	_ = s.store.DeleteObject(delCtx, objectKey)
+}
+
+func (s *Service) acquireVerifySlot(ctx context.Context) (func(), error) {
+	timer := time.NewTimer(s.verifyAcquireTimeout)
+	defer timer.Stop()
+	select {
+	case s.verifySem <- struct{}{}:
+		return func() { <-s.verifySem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, ErrBusy
+	}
+}
+
+// CleanupAbandonedStagingForStore removes expired/abandoned staging objects for one store.
+// Final ready objects are never touched.
+func (s *Service) CleanupAbandonedStagingForStore(ctx context.Context, sc middleware.StoreContext, grace time.Duration, limit int) (CleanupResult, error) {
+	items, err := s.repo.ClaimAbandonedStagingForStore(ctx, sc, grace, limit)
+	if err != nil {
+		return CleanupResult{}, err
+	}
+	res := CleanupResult{Claimed: len(items)}
+	for _, it := range items {
+		if !strings.HasPrefix(it.StagingObjectKey, StagingKeyPrefix) {
+			res.Failed++
+			continue
+		}
+		if err := s.store.DeleteObject(ctx, it.StagingObjectKey); err != nil {
+			res.Failed++
+			continue
+		}
+		if err := s.repo.ClearStagingKey(ctx, sc, it.MediaID, it.StagingObjectKey); err != nil {
+			res.Failed++
+			continue
+		}
+		res.Deleted++
+	}
+	return res, nil
+}
+
+// CleanupAbandonedStagingGlobal removes expired/abandoned staging objects across all tenants
+// via the narrow claim_abandoned_media_staging SECURITY DEFINER helper.
+// Final ready objects are never touched.
+func (s *Service) CleanupAbandonedStagingGlobal(ctx context.Context, grace time.Duration, limit int) (CleanupResult, error) {
+	items, err := s.repo.ClaimAbandonedStagingGlobal(ctx, grace, limit)
+	if err != nil {
+		return CleanupResult{}, err
+	}
+	res := CleanupResult{Claimed: len(items)}
+	for _, it := range items {
+		if !strings.HasPrefix(it.StagingObjectKey, StagingKeyPrefix) {
+			res.Failed++
+			continue
+		}
+		if err := s.store.DeleteObject(ctx, it.StagingObjectKey); err != nil {
+			res.Failed++
+			continue
+		}
+		if err := s.repo.ClearAbandonedStagingKeyGlobal(ctx, it.MediaID, it.StagingObjectKey); err != nil {
+			res.Failed++
+			continue
+		}
+		res.Deleted++
+	}
+	return res, nil
 }
 
 // List returns paginated store-scoped media records.
@@ -237,17 +484,33 @@ func (s *Service) UpdateMetadata(ctx context.Context, sc middleware.StoreContext
 	return s.withURL(m), nil
 }
 
-// Delete removes both the database record and underlying object from S3-compatible storage.
+// Delete removes the database record inside a short transaction and then deletes final and
+// any leftover staging objects outside PostgreSQL transactions.
 func (s *Service) Delete(ctx context.Context, sc middleware.StoreContext, mediaID string) error {
 	normID, ok := stores.NormalizeUUID(mediaID)
 	if !ok {
 		return fmt.Errorf("%w: valid media id is required", ErrInvalidInput)
 	}
-	return s.repo.DeleteWithCallback(ctx, sc, normID, s.store.DeleteObject)
+	finalKey, stagingKey, err := s.repo.DeleteWithKeys(ctx, sc, normID)
+	if err != nil {
+		return err
+	}
+	var delErr error
+	if finalKey != "" {
+		if err := s.store.DeleteObject(ctx, finalKey); err != nil {
+			delErr = err
+		}
+	}
+	if stagingKey != "" {
+		if err := s.store.DeleteObject(ctx, stagingKey); err != nil && delErr == nil {
+			delErr = err
+		}
+	}
+	return delErr
 }
 
 func (s *Service) withURL(m Media) Media {
-	if m.UploadStatus == UploadStatusReady {
+	if m.UploadStatus == UploadStatusReady && !strings.HasPrefix(m.ObjectKey, StagingKeyPrefix) {
 		m.URL = s.store.ObjectURL(m.ObjectKey)
 	}
 	return m

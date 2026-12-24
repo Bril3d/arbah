@@ -11,15 +11,25 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const mediaSelectCols = `
+	id::text, tenant_id::text, store_id::text, object_key,
+	COALESCE(staging_object_key, ''), COALESCE(verified_sha256, ''),
+	original_filename, mime_type, file_size_bytes, width, height, alt_text,
+	upload_status, expires_at, created_by::text, created_at, updated_at`
+
 // Repository defines RLS-scoped persistence for store media records.
 type Repository interface {
-	CreatePending(ctx context.Context, sc middleware.StoreContext, mediaID, objectKey, filename, mimeType string, fileSize int64, altText string, expiresAt time.Time) (Media, error)
+	CreatePending(ctx context.Context, sc middleware.StoreContext, input CreatePendingInput) (Media, error)
 	GetByID(ctx context.Context, sc middleware.StoreContext, mediaID string) (Media, error)
-	MarkReady(ctx context.Context, sc middleware.StoreContext, mediaID string, width, height int, verifiedSize int64) (Media, error)
-	MarkFailed(ctx context.Context, sc middleware.StoreContext, mediaID string) error
+	MarkReady(ctx context.Context, sc middleware.StoreContext, input MarkReadyInput) (MarkReadyResult, error)
+	MarkFailed(ctx context.Context, sc middleware.StoreContext, mediaID string) (marked bool, err error)
+	ClearStagingKey(ctx context.Context, sc middleware.StoreContext, mediaID, stagingObjectKey string) error
+	ClaimAbandonedStagingForStore(ctx context.Context, sc middleware.StoreContext, grace time.Duration, limit int) ([]AbandonedStagingItem, error)
+	ClaimAbandonedStagingGlobal(ctx context.Context, grace time.Duration, limit int) ([]AbandonedStagingItem, error)
+	ClearAbandonedStagingKeyGlobal(ctx context.Context, mediaID, stagingObjectKey string) error
 	List(ctx context.Context, sc middleware.StoreContext, status *string, page, limit int) ([]Media, PageMeta, error)
 	UpdateAltText(ctx context.Context, sc middleware.StoreContext, mediaID, altText string) (Media, error)
-	DeleteWithCallback(ctx context.Context, sc middleware.StoreContext, mediaID string, deleteObjectFn func(ctx context.Context, objectKey string) error) error
+	DeleteWithKeys(ctx context.Context, sc middleware.StoreContext, mediaID string) (finalObjectKey, stagingObjectKey string, err error)
 }
 
 // PostgresRepository implements Repository with transaction-local PostgreSQL RLS.
@@ -29,34 +39,26 @@ type PostgresRepository struct {
 
 // NewPostgresRepository constructs a media PostgresRepository.
 func NewPostgresRepository(db *database.DB) (*PostgresRepository, error) {
-	if db == nil {
+	if db == nil || db.Pool() == nil {
 		return nil, errors.New("media: database must not be nil")
 	}
 	return &PostgresRepository{db: db}, nil
 }
 
-// CreatePending inserts a pending media record with server-generated ID and object key.
-func (r *PostgresRepository) CreatePending(
-	ctx context.Context,
-	sc middleware.StoreContext,
-	mediaID, objectKey, filename, mimeType string,
-	fileSize int64,
-	altText string,
-	expiresAt time.Time,
-) (Media, error) {
+// CreatePending inserts a pending media record with server-generated final and private staging keys.
+func (r *PostgresRepository) CreatePending(ctx context.Context, sc middleware.StoreContext, input CreatePendingInput) (Media, error) {
 	var created Media
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
 		m, err := scanMedia(tx.QueryRow(ctx, `
 			INSERT INTO public.media (
-				id, tenant_id, store_id, object_key, original_filename, mime_type,
-				file_size_bytes, alt_text, upload_status, expires_at, created_by
+				id, tenant_id, store_id, object_key, staging_object_key, original_filename,
+				mime_type, file_size_bytes, alt_text, upload_status, expires_at, created_by
 			)
-			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, 'pending', $9, $10::uuid)
-			RETURNING id::text, tenant_id::text, store_id::text, object_key, original_filename,
-			          mime_type, file_size_bytes, width, height, alt_text, upload_status,
-			          expires_at, created_by::text, created_at, updated_at`,
-			mediaID, sc.TenantID, sc.StoreID, objectKey, filename, mimeType,
-			fileSize, altText, expiresAt.UTC(), sc.UserID,
+			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9, 'pending', $10, $11::uuid)
+			RETURNING `+mediaSelectCols,
+			input.MediaID, sc.TenantID, sc.StoreID, input.ObjectKey, input.StagingObjectKey,
+			input.Filename, input.MimeType, input.FileSizeBytes, input.AltText,
+			input.ExpiresAt.UTC(), sc.UserID,
 		))
 		if err != nil {
 			return err
@@ -75,11 +77,10 @@ func (r *PostgresRepository) GetByID(ctx context.Context, sc middleware.StoreCon
 	var out Media
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
 		m, err := scanMedia(tx.QueryRow(ctx, `
-			SELECT id::text, tenant_id::text, store_id::text, object_key, original_filename,
-			       mime_type, file_size_bytes, width, height, alt_text, upload_status,
-			       expires_at, created_by::text, created_at, updated_at
+			SELECT `+mediaSelectCols+`
 			FROM public.media
-			WHERE id = $1::uuid`, mediaID))
+			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid`,
+			mediaID, sc.TenantID, sc.StoreID))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
@@ -95,18 +96,17 @@ func (r *PostgresRepository) GetByID(ctx context.Context, sc middleware.StoreCon
 	return out, nil
 }
 
-// MarkReady locks the media row and transitions a pending record to ready with verified dimensions.
-// Repeated completion calls on an already-ready record return the ready record idempotently.
-func (r *PostgresRepository) MarkReady(ctx context.Context, sc middleware.StoreContext, mediaID string, width, height int, verifiedSize int64) (Media, error) {
-	var out Media
+// MarkReady locks the media row and atomically transitions pending -> ready with the promoted
+// immutable final object key, SHA-256 digest, and verified dimensions.
+// When already ready, Won is false and the existing winning Media record is returned unchanged.
+func (r *PostgresRepository) MarkReady(ctx context.Context, sc middleware.StoreContext, input MarkReadyInput) (MarkReadyResult, error) {
+	var res MarkReadyResult
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
 		current, err := scanMedia(tx.QueryRow(ctx, `
-			SELECT id::text, tenant_id::text, store_id::text, object_key, original_filename,
-			       mime_type, file_size_bytes, width, height, alt_text, upload_status,
-			       expires_at, created_by::text, created_at, updated_at
+			SELECT `+mediaSelectCols+`
 			FROM public.media
-			WHERE id = $1::uuid
-			FOR UPDATE`, mediaID))
+			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid
+			FOR UPDATE`, mediaIDOrEmpty(input.MediaID), sc.TenantID, sc.StoreID))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
@@ -114,7 +114,7 @@ func (r *PostgresRepository) MarkReady(ctx context.Context, sc middleware.StoreC
 			return err
 		}
 		if current.UploadStatus == UploadStatusReady {
-			out = current
+			res = MarkReadyResult{Media: current, Won: false}
 			return nil
 		}
 		if current.UploadStatus == UploadStatusFailed {
@@ -124,43 +124,189 @@ func (r *PostgresRepository) MarkReady(ctx context.Context, sc middleware.StoreC
 		updated, err := scanMedia(tx.QueryRow(ctx, `
 			UPDATE public.media
 			SET upload_status = 'ready',
-			    width = $2,
-			    height = $3,
-			    file_size_bytes = $4,
+			    object_key = $2,
+			    verified_sha256 = $3,
+			    width = $4,
+			    height = $5,
+			    file_size_bytes = $6,
 			    updated_at = NOW()
 			WHERE id = $1::uuid
-			RETURNING id::text, tenant_id::text, store_id::text, object_key, original_filename,
-			          mime_type, file_size_bytes, width, height, alt_text, upload_status,
-			          expires_at, created_by::text, created_at, updated_at`,
-			mediaID, width, height, verifiedSize,
+			  AND tenant_id = $7::uuid
+			  AND store_id = $8::uuid
+			  AND upload_status = 'pending'
+			RETURNING `+mediaSelectCols,
+			input.MediaID, input.ObjectKey, input.VerifiedSHA256,
+			input.Width, input.Height, input.VerifiedSize,
+			sc.TenantID, sc.StoreID,
 		))
 		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w: upload state changed concurrently", ErrConflict)
+			}
 			return err
 		}
-		out = updated
+		res = MarkReadyResult{Media: updated, Won: true}
 		return nil
 	})
 	if err != nil {
-		return Media{}, err
+		return MarkReadyResult{}, err
 	}
-	return out, nil
+	return res, nil
 }
 
-// MarkFailed marks a pending media record as failed.
-func (r *PostgresRepository) MarkFailed(ctx context.Context, sc middleware.StoreContext, mediaID string) error {
-	return r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+// MarkFailed conditionally transitions a pending media record to failed.
+// It returns marked=true ONLY when this call actually changed the row from pending -> failed,
+// ensuring losing concurrent callers never delete objects owned by another transition.
+func (r *PostgresRepository) MarkFailed(ctx context.Context, sc middleware.StoreContext, mediaID string) (bool, error) {
+	var marked bool
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			UPDATE public.media
 			SET upload_status = 'failed', updated_at = NOW()
-			WHERE id = $1::uuid AND upload_status = 'pending'`, mediaID)
+			WHERE id = $1::uuid
+			  AND tenant_id = $2::uuid
+			  AND store_id = $3::uuid
+			  AND upload_status = 'pending'`,
+			mediaID, sc.TenantID, sc.StoreID)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return nil
-		}
+		marked = tag.RowsAffected() == 1
 		return nil
 	})
+	if err != nil {
+		return false, err
+	}
+	return marked, nil
+}
+
+// ClearStagingKey clears staging_object_key only when it matches the exact deleted key.
+func (r *PostgresRepository) ClearStagingKey(ctx context.Context, sc middleware.StoreContext, mediaID, stagingObjectKey string) error {
+	return r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE public.media
+			SET staging_object_key = NULL, updated_at = NOW()
+			WHERE id = $1::uuid
+			  AND tenant_id = $2::uuid
+			  AND store_id = $3::uuid
+			  AND staging_object_key = $4`,
+			mediaID, sc.TenantID, sc.StoreID, stagingObjectKey)
+		return err
+	})
+}
+
+// ClaimAbandonedStagingForStore marks expired pending rows as failed and claims abandoned staging
+// keys strictly inside the authorized store RLS context.
+func (r *PostgresRepository) ClaimAbandonedStagingForStore(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	grace time.Duration,
+	limit int,
+) ([]AbandonedStagingItem, error) {
+	if grace < 0 {
+		grace = 0
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+
+	var items []AbandonedStagingItem
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			WITH candidates AS (
+				SELECT id
+				FROM public.media
+				WHERE tenant_id = $1::uuid
+				  AND store_id = $2::uuid
+				  AND staging_object_key IS NOT NULL
+				  AND staging_object_key LIKE 'staging/%'
+				  AND (
+				      (upload_status = 'pending' AND expires_at <= NOW() - $3::interval)
+				      OR (upload_status = 'failed' AND updated_at <= NOW() - $3::interval)
+				      OR (upload_status = 'ready' AND updated_at <= NOW() - $3::interval)
+				  )
+				ORDER BY expires_at ASC, id ASC
+				LIMIT $4
+				FOR UPDATE SKIP LOCKED
+			)
+			UPDATE public.media m
+			SET upload_status = CASE WHEN m.upload_status = 'pending' THEN 'failed' ELSE m.upload_status END,
+			    updated_at = NOW()
+			FROM candidates c
+			WHERE m.id = c.id
+			RETURNING m.id::text, m.staging_object_key`,
+			sc.TenantID, sc.StoreID, formatInterval(grace), limit,
+		)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var it AbandonedStagingItem
+			if err := rows.Scan(&it.MediaID, &it.StagingObjectKey); err != nil {
+				return err
+			}
+			items = append(items, it)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("media: claim store abandoned staging: %w", err)
+	}
+	return items, nil
+}
+
+// ClaimAbandonedStagingGlobal invokes the narrow SECURITY DEFINER cleanup claimer across tenants
+// for the maintenance CLI, returning only (media_id, staging_object_key).
+func (r *PostgresRepository) ClaimAbandonedStagingGlobal(ctx context.Context, grace time.Duration, limit int) ([]AbandonedStagingItem, error) {
+	if grace < 0 {
+		grace = 0
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+
+	rows, err := r.db.Pool().Query(ctx, `
+		SELECT media_id::text, staging_object_key
+		FROM public.claim_abandoned_media_staging($1::interval, $2)`,
+		formatInterval(grace), limit,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("media: claim global abandoned staging: %w", err)
+	}
+	defer rows.Close()
+
+	var items []AbandonedStagingItem
+	for rows.Next() {
+		var it AbandonedStagingItem
+		if err := rows.Scan(&it.MediaID, &it.StagingObjectKey); err != nil {
+			return nil, err
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// ClearAbandonedStagingKeyGlobal clears a deleted staging key via the narrow SECURITY DEFINER helper.
+func (r *PostgresRepository) ClearAbandonedStagingKeyGlobal(ctx context.Context, mediaID, stagingObjectKey string) error {
+	_, err := r.db.Pool().Exec(ctx, `
+		SELECT public.clear_media_staging_key($1::uuid, $2)`,
+		mediaID, stagingObjectKey,
+	)
+	if err != nil {
+		return fmt.Errorf("media: clear global staging key: %w", err)
+	}
+	return nil
 }
 
 // List returns paginated store-scoped media records optionally filtered by upload status.
@@ -172,21 +318,22 @@ func (r *PostgresRepository) List(ctx context.Context, sc middleware.StoreContex
 		if err := tx.QueryRow(ctx, `
 			SELECT COUNT(*)
 			FROM public.media
-			WHERE ($1::text IS NULL OR upload_status = $1)`, status,
+			WHERE tenant_id = $1::uuid AND store_id = $2::uuid
+			  AND ($3::text IS NULL OR upload_status = $3)`,
+			sc.TenantID, sc.StoreID, status,
 		).Scan(&total); err != nil {
 			return err
 		}
 
 		offset := (page - 1) * limit
 		rows, err := tx.Query(ctx, `
-			SELECT id::text, tenant_id::text, store_id::text, object_key, original_filename,
-			       mime_type, file_size_bytes, width, height, alt_text, upload_status,
-			       expires_at, created_by::text, created_at, updated_at
+			SELECT `+mediaSelectCols+`
 			FROM public.media
-			WHERE ($1::text IS NULL OR upload_status = $1)
+			WHERE tenant_id = $1::uuid AND store_id = $2::uuid
+			  AND ($3::text IS NULL OR upload_status = $3)
 			ORDER BY created_at DESC, id DESC
-			LIMIT $2 OFFSET $3`,
-			status, limit, offset,
+			LIMIT $4 OFFSET $5`,
+			sc.TenantID, sc.StoreID, status, limit, offset,
 		)
 		if err != nil {
 			return err
@@ -218,11 +365,9 @@ func (r *PostgresRepository) UpdateAltText(ctx context.Context, sc middleware.St
 		m, err := scanMedia(tx.QueryRow(ctx, `
 			UPDATE public.media
 			SET alt_text = $2, updated_at = NOW()
-			WHERE id = $1::uuid
-			RETURNING id::text, tenant_id::text, store_id::text, object_key, original_filename,
-			          mime_type, file_size_bytes, width, height, alt_text, upload_status,
-			          expires_at, created_by::text, created_at, updated_at`,
-			mediaID, altText,
+			WHERE id = $1::uuid AND tenant_id = $3::uuid AND store_id = $4::uuid
+			RETURNING `+mediaSelectCols,
+			mediaID, altText, sc.TenantID, sc.StoreID,
 		))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -239,32 +384,43 @@ func (r *PostgresRepository) UpdateAltText(ctx context.Context, sc middleware.St
 	return out, nil
 }
 
-// DeleteWithCallback locks and removes the media record, invokes deleteObjectFn before committing,
-// and rolls back the database delete if object removal fails.
-func (r *PostgresRepository) DeleteWithCallback(
+// DeleteWithKeys removes the media record in a short transaction and returns its final and
+// staging object keys so S3 deletions execute outside the PostgreSQL transaction.
+func (r *PostgresRepository) DeleteWithKeys(
 	ctx context.Context,
 	sc middleware.StoreContext,
 	mediaID string,
-	deleteObjectFn func(ctx context.Context, objectKey string) error,
-) error {
-	return r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		var objectKey string
-		if err := tx.QueryRow(ctx, `
+) (finalObjectKey, stagingObjectKey string, err error) {
+	err = r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if qErr := tx.QueryRow(ctx, `
 			DELETE FROM public.media
-			WHERE id = $1::uuid
-			RETURNING object_key`, mediaID).Scan(&objectKey); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
+			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid
+			RETURNING object_key, COALESCE(staging_object_key, '')`,
+			mediaID, sc.TenantID, sc.StoreID,
+		).Scan(&finalObjectKey, &stagingObjectKey); qErr != nil {
+			if errors.Is(qErr, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
-			return err
-		}
-		if deleteObjectFn != nil {
-			if err := deleteObjectFn(ctx, objectKey); err != nil {
-				return err
-			}
+			return qErr
 		}
 		return nil
 	})
+	if err != nil {
+		return "", "", err
+	}
+	return finalObjectKey, stagingObjectKey, nil
+}
+
+func formatInterval(d time.Duration) string {
+	secs := int64(d / time.Second)
+	if secs < 0 {
+		secs = 0
+	}
+	return fmt.Sprintf("%d seconds", secs)
+}
+
+func mediaIDOrEmpty(id string) string {
+	return id
 }
 
 func toTenantContext(sc middleware.StoreContext) database.TenantContext {
@@ -279,9 +435,10 @@ func scanMedia(row pgx.Row) (Media, error) {
 	var m Media
 	var statusStr string
 	err := row.Scan(
-		&m.ID, &m.TenantID, &m.StoreID, &m.ObjectKey, &m.OriginalFilename,
-		&m.MimeType, &m.FileSizeBytes, &m.Width, &m.Height, &m.AltText, &statusStr,
-		&m.ExpiresAt, &m.CreatedBy, &m.CreatedAt, &m.UpdatedAt,
+		&m.ID, &m.TenantID, &m.StoreID, &m.ObjectKey,
+		&m.StagingObjectKey, &m.VerifiedSHA256,
+		&m.OriginalFilename, &m.MimeType, &m.FileSizeBytes, &m.Width, &m.Height, &m.AltText,
+		&statusStr, &m.ExpiresAt, &m.CreatedBy, &m.CreatedAt, &m.UpdatedAt,
 	)
 	if err != nil {
 		return Media{}, err

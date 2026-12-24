@@ -46,7 +46,9 @@ type dbOpener func(ctx context.Context, cfg config.DatabaseConfig) (dbResource, 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "run HTTP readiness probe against local API server and exit")
 	cleanupCarts := flag.Bool("cleanup-carts", false, "delete expired guest shopping carts and exit")
-	cleanupBatch := flag.Int("cleanup-batch", 1000, "maximum expired carts deleted per batch")
+	cleanupMedia := flag.Bool("cleanup-media", false, "delete abandoned staging media uploads and exit")
+	cleanupMediaGrace := flag.Duration("cleanup-media-grace", 5*time.Minute, "grace period before claiming abandoned media staging objects")
+	cleanupBatch := flag.Int("cleanup-batch", 1000, "maximum expired records processed per batch")
 	flag.Parse()
 
 	if *healthcheck {
@@ -64,6 +66,16 @@ func main() {
 		defer cancel()
 		if err := runCartCleanup(ctx, os.Stdout, *cleanupBatch); err != nil {
 			fmt.Fprintf(os.Stderr, "cart cleanup failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if *cleanupMedia {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		if err := runMediaCleanup(ctx, os.Stdout, *cleanupMediaGrace, *cleanupBatch); err != nil {
+			fmt.Fprintf(os.Stderr, "media staging cleanup failed: %v\n", err)
 			os.Exit(1)
 		}
 		return
@@ -537,5 +549,62 @@ func runCartCleanup(ctx context.Context, out io.Writer, batchLimit int) error {
 		return err
 	}
 	logger.Info("expired guest carts cleaned up", slog.Int64("deleted_count", deleted))
+	return nil
+}
+
+func runMediaCleanup(ctx context.Context, out io.Writer, grace time.Duration, batchLimit int) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	logger := logging.New(out, cfg.LogLevel, cfg.Env)
+	if !cfg.Storage.IsConfigured() {
+		return fmt.Errorf("object storage is not configured")
+	}
+
+	dbRes, err := openPostgresPool(ctx, cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer dbRes.Close()
+
+	pgDB, ok := dbRes.(*database.DB)
+	if !ok {
+		return fmt.Errorf("unexpected database resource type %T", dbRes)
+	}
+	objectStore, err := storage.NewS3Storage(ctx, storage.S3Config{
+		Endpoint:        cfg.Storage.Endpoint,
+		PresignEndpoint: cfg.Storage.PresignEndpoint,
+		PublicBaseURL:   cfg.Storage.PublicBaseURL,
+		Bucket:          cfg.Storage.Bucket,
+		Region:          cfg.Storage.Region,
+		AccessKeyID:     cfg.Storage.AccessKeyID,
+		SecretAccessKey: cfg.Storage.SecretAccessKey,
+		UsePathStyle:    cfg.Storage.UsePathStyle,
+		PresignTTL:      cfg.Storage.PresignTTL,
+	})
+	if err != nil {
+		return err
+	}
+	repo, err := media.NewPostgresRepository(pgDB)
+	if err != nil {
+		return err
+	}
+	svc, err := media.NewService(repo, objectStore, media.ServiceConfig{
+		PresignTTL:       cfg.Storage.PresignTTL,
+		MaxFileSizeBytes: cfg.Storage.MaxFileSizeBytes,
+	})
+	if err != nil {
+		return err
+	}
+	res, err := svc.CleanupAbandonedStagingGlobal(ctx, grace, batchLimit)
+	if err != nil {
+		return err
+	}
+	logger.Info("abandoned media staging cleaned up",
+		slog.Int("claimed", res.Claimed),
+		slog.Int("deleted", res.Deleted),
+		slog.Int("failed", res.Failed),
+	)
 	return nil
 }
