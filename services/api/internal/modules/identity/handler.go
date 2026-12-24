@@ -101,6 +101,7 @@ func NewHandler(
 func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 	auth := v1.Group("/auth")
 	auth.GET("/csrf", h.handleCSRF)
+	auth.GET("/session", h.handleSession)
 
 	limited := auth.Group("")
 	limited.Use(middleware.MaxBodyBytes(authMaxBodyBytes), h.rateLimiter.Middleware())
@@ -110,6 +111,7 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 	protected := auth.Group("")
 	protected.Use(middleware.RequireAuth(h.svc, h.cookieName))
 	protected.GET("/me", h.handleMe)
+	protected.GET("/stores", h.handleListStores)
 	protected.POST("/logout", h.csrf.RequireValidCSRF(), h.handleLogout)
 }
 
@@ -222,7 +224,49 @@ func (h *Handler) handleLogout(c *gin.Context) {
 	})
 }
 
+// handleSession returns 200 with authenticated status so browser clients can bootstrap
+// auth state without triggering noisy 401 console errors on unauthenticated visits.
+// GET /api/v1/auth/me remains strictly 401 when unauthenticated.
+func (h *Handler) handleSession(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	rawToken, err := c.Cookie(h.cookieName)
+	if err != nil || rawToken == "" {
+		c.JSON(http.StatusOK, gin.H{
+			"authenticated": false,
+			"user":          nil,
+			"request_id":    middleware.RequestIDFromGin(c),
+		})
+		return
+	}
+
+	principal, err := h.svc.Authenticate(c.Request.Context(), rawToken)
+	if err != nil {
+		if errors.Is(err, ErrUnauthenticated) {
+			h.setSessionCookie(c, "", -1)
+			c.JSON(http.StatusOK, gin.H{
+				"authenticated": false,
+				"user":          nil,
+				"request_id":    middleware.RequestIDFromGin(c),
+			})
+			return
+		}
+		writeError(c, http.StatusInternalServerError, "internal_error", "internal server error")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"authenticated": true,
+		"user": gin.H{
+			"id":    principal.User.ID,
+			"email": principal.User.Email,
+			"name":  principal.User.Name,
+		},
+		"request_id": middleware.RequestIDFromGin(c),
+	})
+}
+
 func (h *Handler) handleMe(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	principal, ok := middleware.AuthPrincipalFromGin(c)
 	if !ok {
 		writeError(c, http.StatusUnauthorized, "unauthenticated", "authentication required")
@@ -235,6 +279,30 @@ func (h *Handler) handleMe(c *gin.Context) {
 			"email": principal.Email,
 			"name":  principal.Name,
 		},
+		"request_id": middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleListStores(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	principal, ok := middleware.AuthPrincipalFromGin(c)
+	if !ok {
+		writeError(c, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+
+	stores, err := h.svc.ListUserStores(c.Request.Context(), principal.UserID)
+	if err != nil {
+		if errors.Is(err, ErrUnauthenticated) {
+			writeError(c, http.StatusUnauthorized, "unauthenticated", "authentication required")
+			return
+		}
+		writeError(c, http.StatusInternalServerError, "internal_error", "internal server error")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"stores":     stores,
 		"request_id": middleware.RequestIDFromGin(c),
 	})
 }

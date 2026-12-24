@@ -777,3 +777,250 @@ func TestIntegrationStoreRBACAndRLSPropagation(t *testing.T) {
 		t.Fatalf("cookiejar GET /me status = %d, want 200", meResp.StatusCode)
 	}
 }
+
+func TestIntegrationSessionBootstrapAndListUserStoresSecurity(t *testing.T) {
+	env := newTestAuthEnv(t, 60, 30, false)
+	suffix := time.Now().UnixNano()
+
+	tenantAID := fmt.Sprintf("c1000000-0000-4000-8000-%012d", suffix%1_000_000_000_000)
+	tenantBID := fmt.Sprintf("d1000000-0000-4000-8000-%012d", suffix%1_000_000_000_000)
+	storeA1ID := fmt.Sprintf("c2000000-0000-4000-8000-%012d", suffix%1_000_000_000_000)
+	storeB1ID := fmt.Sprintf("d2000000-0000-4000-8000-%012d", suffix%1_000_000_000_000)
+	storeB2ID := fmt.Sprintf("d3000000-0000-4000-8000-%012d", suffix%1_000_000_000_000)
+
+	emails := map[string]string{
+		"alice":    fmt.Sprintf("alice-stores-%d@example.test", suffix),
+		"bob":      fmt.Sprintf("bob-stores-%d@example.test", suffix),
+		"outsider": fmt.Sprintf("outsider-stores-%d@example.test", suffix),
+	}
+	password := "Stores-List-Pass-99!"
+
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cleanCancel()
+		_, _ = env.ownerDB.Pool().Exec(cleanCtx, "DELETE FROM store_memberships WHERE tenant_id IN ($1, $2)", tenantAID, tenantBID)
+		_, _ = env.ownerDB.Pool().Exec(cleanCtx, "DELETE FROM stores WHERE tenant_id IN ($1, $2)", tenantAID, tenantBID)
+		_, _ = env.ownerDB.Pool().Exec(cleanCtx, "DELETE FROM tenants WHERE id IN ($1, $2)", tenantAID, tenantBID)
+		for _, em := range emails {
+			_, _ = env.ownerDB.Pool().Exec(cleanCtx, "DELETE FROM users WHERE email = $1", em)
+		}
+	})
+
+	ctx := context.Background()
+
+	// 1. Unauthenticated /auth/session returns 200 authenticated=false (no 401), while /auth/me & /auth/stores return 401.
+	sessUnauth := doJSONRequest(t, env.srv.Handler(), http.MethodGet, "/api/v1/auth/session", nil, nil, nil)
+	if sessUnauth.Code != http.StatusOK {
+		t.Fatalf("unauthenticated GET /auth/session status = %d, want 200", sessUnauth.Code)
+	}
+	if got := sessUnauth.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("GET /auth/session Cache-Control = %q, want no-store", got)
+	}
+	var sessUnauthBody struct {
+		Authenticated bool           `json:"authenticated"`
+		User          *identity.User `json:"user"`
+	}
+	if err := json.Unmarshal(sessUnauth.Body.Bytes(), &sessUnauthBody); err != nil {
+		t.Fatalf("unmarshal session response: %v", err)
+	}
+	if sessUnauthBody.Authenticated || sessUnauthBody.User != nil {
+		t.Fatalf("expected unauthenticated session payload, got %+v", sessUnauthBody)
+	}
+
+	storesUnauth := doJSONRequest(t, env.srv.Handler(), http.MethodGet, "/api/v1/auth/stores", nil, nil, nil)
+	if storesUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET /auth/stores status = %d, want 401", storesUnauth.Code)
+	}
+	meUnauth := doJSONRequest(t, env.srv.Handler(), http.MethodGet, "/api/v1/auth/me", nil, nil, nil)
+	if meUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET /auth/me status = %d, want 401", meUnauth.Code)
+	}
+
+	// 2. Verify SECURITY DEFINER hardening on public.list_user_stores(uuid).
+	var secDef bool
+	var configOpts []string
+	var publicCanExec, appCanExec bool
+	if err := env.ownerDB.Pool().QueryRow(ctx, `
+		SELECT
+			p.prosecdef,
+			COALESCE(p.proconfig, ARRAY[]::text[]),
+			has_function_privilege('public', p.oid, 'EXECUTE'),
+			has_function_privilege('arbah_app', p.oid, 'EXECUTE')
+		FROM pg_proc p
+		JOIN pg_namespace n ON n.oid = p.pronamespace
+		WHERE n.nspname = 'public' AND p.proname = 'list_user_stores'
+	`).Scan(&secDef, &configOpts, &publicCanExec, &appCanExec); err != nil {
+		t.Fatalf("inspect list_user_stores privileges: %v", err)
+	}
+	if !secDef || publicCanExec || !appCanExec {
+		t.Fatalf("unexpected list_user_stores privileges: secDef=%v publicExec=%v appExec=%v", secDef, publicCanExec, appCanExec)
+	}
+	hasSafeSearchPath := false
+	for _, opt := range configOpts {
+		if opt == "search_path=pg_catalog, pg_temp" {
+			hasSafeSearchPath = true
+		}
+	}
+	if !hasSafeSearchPath {
+		t.Fatalf("list_user_stores missing fixed safe search_path, got %v", configOpts)
+	}
+
+	// NULL input must fail closed (0 rows) and leave no persistent tenant context.
+	var nullCount int
+	if err := env.runtimeDB.Pool().QueryRow(ctx, `SELECT COUNT(*) FROM public.list_user_stores(NULL)`).Scan(&nullCount); err != nil {
+		t.Fatalf("call list_user_stores(NULL): %v", err)
+	}
+	if nullCount != 0 {
+		t.Fatalf("list_user_stores(NULL) returned %d rows, want 0", nullCount)
+	}
+
+	// 3. Seed two tenants & three stores.
+	if err := env.runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantAID}, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO tenants (id, name, slug) VALUES ($1, 'Alpha Corp', $2)`, tenantAID, fmt.Sprintf("alpha-%d", suffix)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO stores (id, tenant_id, name, slug, currency_code, time_zone) VALUES ($1, $2, 'Alpha Shop', 'alpha-shop', 'TND', 'Africa/Tunis')`, storeA1ID, tenantAID)
+		return err
+	}); err != nil {
+		t.Fatalf("seed Tenant A: %v", err)
+	}
+	if err := env.runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantBID}, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO tenants (id, name, slug) VALUES ($1, 'Beta Corp', $2)`, tenantBID, fmt.Sprintf("beta-%d", suffix)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO stores (id, tenant_id, name, slug, currency_code, time_zone)
+			VALUES ($1, $2, 'Beta Primary', 'beta-primary', 'EUR', 'UTC'),
+			       ($3, $2, 'Beta Outlet', 'beta-outlet', 'USD', 'UTC')
+		`, storeB1ID, tenantBID, storeB2ID)
+		return err
+	}); err != nil {
+		t.Fatalf("seed Tenant B: %v", err)
+	}
+
+	userIDs := make(map[string]string, len(emails))
+	for key, em := range emails {
+		rec := doJSONRequest(t, env.srv.Handler(), http.MethodPost, "/api/v1/auth/register", map[string]string{
+			"email": em, "name": "User " + key, "password": password,
+		}, nil, nil)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("register %s status = %d", key, rec.Code)
+		}
+		var resp struct {
+			User identity.User `json:"user"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		userIDs[key] = resp.User.ID
+	}
+
+	// Alice owns Alpha Shop and is staff on Beta Outlet. Bob owns Beta Primary only. Outsider belongs nowhere.
+	if err := env.runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantAID, StoreID: storeA1ID}, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO store_memberships (tenant_id, store_id, user_id, role) VALUES ($1, $2, $3, 'owner')`, tenantAID, storeA1ID, userIDs["alice"])
+		return err
+	}); err != nil {
+		t.Fatalf("seed Alice A1 membership: %v", err)
+	}
+	if err := env.runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantBID}, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO store_memberships (tenant_id, store_id, user_id, role)
+			VALUES ($1, $2, $3, 'owner'), ($1, $4, $5, 'staff')
+		`, tenantBID, storeB1ID, userIDs["bob"], storeB2ID, userIDs["alice"])
+		return err
+	}); err != nil {
+		t.Fatalf("seed Tenant B memberships: %v", err)
+	}
+
+	loginCookie := func(key string) *http.Cookie {
+		rec := doJSONRequest(t, env.srv.Handler(), http.MethodPost, "/api/v1/auth/login", map[string]string{
+			"email": emails[key], "password": password,
+		}, nil, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("login %s status = %d", key, rec.Code)
+		}
+		return findCookie(rec, env.cookieName)
+	}
+
+	aliceCookie := loginCookie("alice")
+	bobCookie := loginCookie("bob")
+	outsiderCookie := loginCookie("outsider")
+
+	// 4. Authenticated /auth/session returns 200 authenticated=true with user.
+	sessAuth := doJSONRequest(t, env.srv.Handler(), http.MethodGet, "/api/v1/auth/session", nil, []*http.Cookie{aliceCookie}, nil)
+	if sessAuth.Code != http.StatusOK {
+		t.Fatalf("authenticated GET /auth/session status = %d, want 200", sessAuth.Code)
+	}
+	var sessAuthBody struct {
+		Authenticated bool           `json:"authenticated"`
+		User          *identity.User `json:"user"`
+	}
+	_ = json.Unmarshal(sessAuth.Body.Bytes(), &sessAuthBody)
+	if !sessAuthBody.Authenticated || sessAuthBody.User == nil || sessAuthBody.User.ID != userIDs["alice"] {
+		t.Fatalf("unexpected authenticated session body: %+v", sessAuthBody)
+	}
+
+	// 5. Alice sees ONLY Alpha Shop (owner) and Beta Outlet (staff) even when attempting to spoof Bob's user_id/tenant_id.
+	aliceStoresRec := doJSONRequest(t, env.srv.Handler(), http.MethodGet,
+		fmt.Sprintf("/api/v1/auth/stores?user_id=%s&tenant_id=%s", userIDs["bob"], tenantBID),
+		nil,
+		[]*http.Cookie{aliceCookie},
+		map[string]string{"X-User-ID": userIDs["bob"], "X-Store-ID": storeB1ID},
+	)
+	if aliceStoresRec.Code != http.StatusOK {
+		t.Fatalf("alice GET /auth/stores status = %d, want 200 (%s)", aliceStoresRec.Code, aliceStoresRec.Body.String())
+	}
+	if got := aliceStoresRec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("GET /auth/stores Cache-Control = %q, want no-store", got)
+	}
+	var aliceStores struct {
+		Stores []identity.UserStoreSummary `json:"stores"`
+	}
+	if err := json.Unmarshal(aliceStoresRec.Body.Bytes(), &aliceStores); err != nil {
+		t.Fatalf("unmarshal alice stores: %v", err)
+	}
+	if len(aliceStores.Stores) != 2 {
+		t.Fatalf("alice got %d stores, want 2 (%+v)", len(aliceStores.Stores), aliceStores.Stores)
+	}
+	if aliceStores.Stores[0].ID != storeA1ID || aliceStores.Stores[0].Role != identity.RoleOwner || aliceStores.Stores[0].CurrencyCode != "TND" {
+		t.Errorf("unexpected alice store[0]: %+v", aliceStores.Stores[0])
+	}
+	if aliceStores.Stores[1].ID != storeB2ID || aliceStores.Stores[1].Role != identity.RoleStaff || aliceStores.Stores[1].TenantName != "Beta Corp" {
+		t.Errorf("unexpected alice store[1]: %+v", aliceStores.Stores[1])
+	}
+
+	// Bob sees ONLY Beta Primary (never Alpha Shop or Beta Outlet).
+	bobStoresRec := doJSONRequest(t, env.srv.Handler(), http.MethodGet, "/api/v1/auth/stores", nil, []*http.Cookie{bobCookie}, nil)
+	var bobStores struct {
+		Stores []identity.UserStoreSummary `json:"stores"`
+	}
+	_ = json.Unmarshal(bobStoresRec.Body.Bytes(), &bobStores)
+	if len(bobStores.Stores) != 1 || bobStores.Stores[0].ID != storeB1ID || bobStores.Stores[0].Role != identity.RoleOwner {
+		t.Fatalf("bob got unexpected stores: %+v", bobStores.Stores)
+	}
+
+	// Outsider sees empty array [].
+	outsiderStoresRec := doJSONRequest(t, env.srv.Handler(), http.MethodGet, "/api/v1/auth/stores", nil, []*http.Cookie{outsiderCookie}, nil)
+	var outsiderStores struct {
+		Stores []identity.UserStoreSummary `json:"stores"`
+	}
+	_ = json.Unmarshal(outsiderStoresRec.Body.Bytes(), &outsiderStores)
+	if len(outsiderStores.Stores) != 0 {
+		t.Fatalf("outsider expected 0 stores, got %+v", outsiderStores.Stores)
+	}
+
+	// 6. Calling /auth/session with expired cookie clears cookie and returns 200 authenticated=false.
+	env.clockNow = env.clockNow.Add(2 * time.Hour)
+	expiredSess := doJSONRequest(t, env.srv.Handler(), http.MethodGet, "/api/v1/auth/session", nil, []*http.Cookie{aliceCookie}, nil)
+	if expiredSess.Code != http.StatusOK {
+		t.Fatalf("expired GET /auth/session status = %d, want 200", expiredSess.Code)
+	}
+	var expiredBody struct {
+		Authenticated bool `json:"authenticated"`
+	}
+	_ = json.Unmarshal(expiredSess.Body.Bytes(), &expiredBody)
+	if expiredBody.Authenticated {
+		t.Fatal("expired session unexpectedly reported authenticated=true")
+	}
+	if cleared := findCookie(expiredSess, env.cookieName); cleared == nil || cleared.MaxAge >= 0 {
+		t.Errorf("expected expired session cookie to be cleared, got %+v", cleared)
+	}
+}

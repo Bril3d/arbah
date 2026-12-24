@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
@@ -23,6 +24,22 @@ type StoreMembership struct {
 	CreatedAt time.Time
 }
 
+// UserStoreSummary represents minimal workspace metadata for a store a user belongs to.
+type UserStoreSummary struct {
+	ID           string    `json:"id"`
+	TenantID     string    `json:"tenant_id"`
+	TenantName   string    `json:"tenant_name"`
+	TenantSlug   string    `json:"tenant_slug"`
+	TenantStatus string    `json:"tenant_status"`
+	Name         string    `json:"name"`
+	Slug         string    `json:"slug"`
+	Status       string    `json:"status"`
+	CurrencyCode string    `json:"currency_code"`
+	TimeZone     string    `json:"time_zone"`
+	Role         Role      `json:"role"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
 // Repository defines persistence operations for identity, sessions, and memberships.
 type Repository interface {
 	CreateUserWithCredential(ctx context.Context, email, name, passwordHash string) (User, error)
@@ -33,6 +50,7 @@ type Repository interface {
 	RevokeSessionByID(ctx context.Context, sessionID string, now time.Time) error
 	RevokeAllUserSessions(ctx context.Context, userID string, now time.Time) error
 	GetStoreMembership(ctx context.Context, userID, storeID string) (StoreMembership, error)
+	ListUserStores(ctx context.Context, userID string) ([]UserStoreSummary, error)
 }
 
 // PostgresRepository implements Repository backed by PostgreSQL via database.DB.
@@ -270,4 +288,63 @@ func (r *PostgresRepository) GetStoreMembership(
 	}
 	m.Role = role
 	return m, nil
+}
+
+// ListUserStores returns all stores across tenants where userID holds a verified membership
+// using the narrowly scoped public.list_user_stores SECURITY DEFINER function.
+func (r *PostgresRepository) ListUserStores(ctx context.Context, userID string) ([]UserStoreSummary, error) {
+	rows, err := r.db.Pool().Query(ctx, `
+		SELECT
+			store_id::text,
+			tenant_id::text,
+			tenant_name,
+			tenant_slug,
+			store_name,
+			store_slug,
+			store_status,
+			tenant_status,
+			currency_code,
+			time_zone,
+			role,
+			created_at
+		FROM public.list_user_stores($1::uuid)
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("query user stores: %w", err)
+	}
+	defer rows.Close()
+
+	stores := make([]UserStoreSummary, 0)
+	for rows.Next() {
+		var s UserStoreSummary
+		var rawRole string
+		var currency string
+		if err := rows.Scan(
+			&s.ID,
+			&s.TenantID,
+			&s.TenantName,
+			&s.TenantSlug,
+			&s.Name,
+			&s.Slug,
+			&s.Status,
+			&s.TenantStatus,
+			&currency,
+			&s.TimeZone,
+			&rawRole,
+			&s.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan user store: %w", err)
+		}
+		role, err := ParseRole(rawRole)
+		if err != nil {
+			return nil, fmt.Errorf("parse user store role: %w", err)
+		}
+		s.CurrencyCode = strings.TrimSpace(currency)
+		s.Role = role
+		stores = append(stores, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate user stores: %w", err)
+	}
+	return stores, nil
 }

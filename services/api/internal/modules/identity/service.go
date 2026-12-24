@@ -226,6 +226,15 @@ func (s *Service) AuthorizeStore(
 	}, nil
 }
 
+// ListUserStores returns minimal workspace metadata for every store userID belongs to.
+func (s *Service) ListUserStores(ctx context.Context, userID string) ([]UserStoreSummary, error) {
+	normalizedUserID, ok := normalizeUUIDString(userID)
+	if !ok {
+		return nil, ErrUnauthenticated
+	}
+	return s.repo.ListUserStores(ctx, normalizedUserID)
+}
+
 // StoreAuthorization carries verified store membership and role alongside a ready TenantContext.
 type StoreAuthorization struct {
 	TenantID string
