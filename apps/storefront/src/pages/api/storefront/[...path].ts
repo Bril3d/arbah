@@ -17,8 +17,63 @@ const ALLOWED_EXACT_PATHS = new Set([
   'POST:public/orders/lookup',
 ]);
 
-const MAX_PROXY_BODY_BYTES = 64 * 1024; // 64 KiB cap prevents memory exhaustion in Node proxy.
+export const MAX_PROXY_BODY_BYTES = 64 * 1024; // 64 KiB cap prevents memory exhaustion in Node proxy.
 const CART_ITEM_ID_RE = /^public\/cart\/items\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * AUD-009: Streams the request body with a strict byte ceiling, cancelling the stream
+ * immediately if cumulative bytes exceed maxBytes (handles chunked bodies without Content-Length).
+ */
+export async function readBoundedBody(
+  request: Request,
+  maxBytes: number = MAX_PROXY_BODY_BYTES,
+): Promise<{ ok: true; text: string } | { ok: false; status: 413 }> {
+  const declaredLen = Number.parseInt(request.headers.get('content-length') ?? '', 10);
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    return { ok: false, status: 413 };
+  }
+
+  const stream = request.body;
+  if (!stream) {
+    return { ok: true, text: '' };
+  }
+
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try {
+          await reader.cancel('payload_too_large');
+        } catch {
+          // Ignore stream cancellation errors.
+        }
+        return { ok: false, status: 413 };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (total === 0) {
+    return { ok: true, text: '' };
+  }
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder('utf-8').decode(merged) };
+}
 
 export function isAllowedStorefrontProxyRoute(method: string, relPath: string): boolean {
   const upperMethod = method.toUpperCase();
@@ -95,14 +150,11 @@ export const ALL: APIRoute = async ({ params, request }) => {
 
   let bodyText: string | undefined;
   if (method !== 'GET' && method !== 'HEAD') {
-    const declaredLen = Number.parseInt(request.headers.get('content-length') ?? '', 10);
-    if (Number.isFinite(declaredLen) && declaredLen > MAX_PROXY_BODY_BYTES) {
+    const readRes = await readBoundedBody(request, MAX_PROXY_BODY_BYTES);
+    if (!readRes.ok) {
       return jsonError(413, 'payload_too_large', 'Request body exceeds maximum allowed size.');
     }
-    bodyText = await request.text();
-    if (Buffer.byteLength(bodyText, 'utf8') > MAX_PROXY_BODY_BYTES) {
-      return jsonError(413, 'payload_too_large', 'Request body exceeds maximum allowed size.');
-    }
+    bodyText = readRes.text;
     if (bodyText) {
       upstreamHeaders['Content-Type'] = 'application/json';
     }

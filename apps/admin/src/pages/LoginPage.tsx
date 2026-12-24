@@ -51,8 +51,10 @@ export function LoginPage() {
     clearSessionExpired();
     try {
       await login(values.email, values.password);
+      // AUD-011: Do not bounce a newly signed-in user back to a prior user's deep link
+      // after an expired-session redirect; let them choose from their own authorized stores.
       const target =
-        search.redirect && search.redirect.startsWith('/') && !search.redirect.startsWith('//')
+        !sessionExpired && search.redirect && search.redirect.startsWith('/') && !search.redirect.startsWith('//')
           ? search.redirect
           : '/stores';
       await navigate({ to: target });

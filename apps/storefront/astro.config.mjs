@@ -8,6 +8,7 @@ export default defineConfig({
   output: 'server',
   adapter: node({
     mode: 'standalone',
+    bodySizeLimit: 64 * 1024,
   }),
   integrations: [react()],
   // Multi-tenant custom domains are resolved dynamically per request;

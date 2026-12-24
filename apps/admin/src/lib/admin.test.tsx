@@ -637,4 +637,108 @@ describe('Admin dashboard workflows & isolation', () => {
     expect(router.state.location.searchStr).toBe('');
     expect(loggedOut).toBe(true);
   });
+
+  it('clears cached tenant/store/order data on 401 expiration before User B logs in (AUD-011)', async () => {
+    const userA = { id: 'user-a', email: 'alice@tenant-a.test', name: 'Alice A' };
+    const userB = { id: 'user-b', email: 'bob@tenant-b.test', name: 'Bob B' };
+    const storeA = { ...sampleStore, id: 'store-a', tenant_id: 'tenant-a', name: 'Alice Private Store', slug: 'alice-store' };
+    const storeB = { ...sampleStore, id: 'store-b', tenant_id: 'tenant-b', name: 'Bob Fresh Store', slug: 'bob-store' };
+    let sessionState: 'a' | 'expired' | 'b' = 'a';
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/auth/session')) {
+        if (sessionState === 'a') return jsonRes({ authenticated: true, user: userA }, 200);
+        if (sessionState === 'b') return jsonRes({ authenticated: true, user: userB }, 200);
+        return jsonRes({ authenticated: false, user: null }, 200);
+      }
+      if (url.endsWith('/auth/login') && init?.method === 'POST') {
+        sessionState = 'b';
+        return jsonRes({ user: userB, csrf_token: 'csrf-b' }, 200);
+      }
+      if (url.endsWith('/auth/stores')) {
+        return jsonRes({
+          stores: [
+            {
+              id: storeB.id,
+              tenant_id: storeB.tenant_id,
+              tenant_name: 'Tenant B Corp',
+              tenant_slug: 'tenant-b',
+              tenant_status: 'active',
+              name: storeB.name,
+              slug: storeB.slug,
+              status: 'active',
+              currency_code: 'USD',
+              time_zone: 'UTC',
+              role: 'owner',
+              created_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+        });
+      }
+      if (url.endsWith('/stores/store-a') && sessionState === 'b') {
+        return jsonRes({ error: { code: 'forbidden', message: 'cross-tenant access denied' } }, 403);
+      }
+      if (url.endsWith('/stores/store-a')) return jsonRes({ store: storeA }, 200);
+      if (url.endsWith('/stores/store-a/members')) {
+        return jsonRes({
+          members: [{ id: 'ma', tenant_id: 'tenant-a', store_id: 'store-a', user_id: userA.id, email: userA.email, name: userA.name, role: 'owner', created_at: '2026-01-01T00:00:00Z' }],
+        });
+      }
+      if (url.includes('/tenants/tenant-a/stores')) return jsonRes({ stores: [storeA] });
+      if (url.includes('/orders') && sessionState === 'expired') {
+        return jsonRes({ error: { code: 'unauthorized', message: 'session expired' } }, 401);
+      }
+      if (url.includes('/orders')) {
+        return jsonRes({
+          orders: [
+            {
+              id: 'ord-a-secret',
+              order_number: 'ORD-SECRET-A',
+              customer_name: 'Secret Customer A',
+              customer_email: 'secret@alice.test',
+              currency_code: 'USD',
+              grand_total: '999.00',
+              order_status: 'pending',
+              payment_status: 'pending',
+              fulfillment_status: 'unfulfilled',
+              created_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+          pagination: { page: 1, limit: 10, total: 1 },
+        });
+      }
+      if (url.includes('/products')) return jsonRes({ products: [], pagination: { page: 1, limit: 10, total: 0 } });
+      if (url.includes('/payments')) return jsonRes({ payments: [], pagination: { page: 1, limit: 10, total: 0 } });
+      return jsonRes({});
+    });
+
+    const { router, qc } = renderRoute('/stores/store-a');
+    await screen.findByText('ORD-SECRET-A');
+    expect(qc.getQueryData(['tenant', 'tenant-a', 'stores'])).toBeDefined();
+
+    // Simulate User A session expiration returning 401 on an authenticated store request.
+    sessionState = 'expired';
+    const { apiRequest } = await import('./api-client');
+    await expect(apiRequest('/orders', { storeId: 'store-a' })).rejects.toThrow();
+
+    await screen.findByText('Sign in to your account');
+    expect(router.state.location.pathname).toBe('/login');
+    expect(qc.getQueryData(['tenant', 'tenant-a', 'stores'])).toBeUndefined();
+    expect(
+      qc.getQueryCache().getAll().some((q) => JSON.stringify(q.state.data ?? '').includes('ORD-SECRET-A')),
+    ).toBe(false);
+
+    // Log in as User B in the same tab.
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: userB.email } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Bob-Strong-Password-1!' } });
+    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    await screen.findByText('Bob Fresh Store');
+    expect(screen.queryByText('Alice Private Store')).not.toBeInTheDocument();
+    expect(screen.queryByText('ORD-SECRET-A')).not.toBeInTheDocument();
+    expect(
+      qc.getQueryCache().getAll().some((q) => JSON.stringify(q.state.data ?? '').includes('tenant-a')),
+    ).toBe(false);
+  });
 });

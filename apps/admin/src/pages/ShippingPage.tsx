@@ -250,12 +250,27 @@ export function ShippingPage() {
       setMethodError('Select a shipping zone and enter a method name.');
       return;
     }
-    const conditions: Record<string, unknown> = {};
-    if (mMinOrder.trim()) conditions.min_order_amount = mMinOrder.trim();
-    if (mType === 'weight_based') {
-      if (mBaseWeight.trim()) conditions.base_weight_grams = Number.parseInt(mBaseWeight, 10);
-      if (mPerKg.trim()) conditions.per_kg_price = mPerKg.trim();
+    const baseConditions: Record<string, unknown> = editingMethod?.conditions
+      ? { ...(editingMethod.conditions as Record<string, unknown>) }
+      : {};
+    if (mMinOrder.trim()) {
+      baseConditions.min_order_amount = mMinOrder.trim();
+    } else {
+      delete baseConditions.min_order_amount;
     }
+    if (mType === 'weight_based') {
+      if (mBaseWeight.trim()) {
+        baseConditions.base_weight_grams = Number.parseInt(mBaseWeight, 10);
+      } else {
+        delete baseConditions.base_weight_grams;
+      }
+      if (mPerKg.trim()) {
+        baseConditions.per_kg_price = mPerKg.trim();
+      } else {
+        delete baseConditions.per_kg_price;
+      }
+    }
+    const conditions = baseConditions;
 
     if (editingMethod) {
       saveMethodMutation.mutate({
@@ -315,11 +330,22 @@ export function ShippingPage() {
           <CardTitle>Weight calculation policy</CardTitle>
           <CardDescription>Controls how weight-based shipping handles items without an explicit gram weight.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col sm:flex-row gap-4 sm:items-end">
+        <CardContent className="space-y-3">
+          {settingsQuery.isError && (
+            <InlineBanner
+              tone="error"
+              message={
+                settingsQuery.error instanceof Error
+                  ? `Could not load current weight policy: ${settingsQuery.error.message}. Saving is disabled to prevent overwriting existing settings.`
+                  : 'Could not load current weight policy. Saving is disabled to prevent overwriting existing settings.'
+              }
+            />
+          )}
+          <div className="flex flex-col sm:flex-row gap-4 sm:items-end">
           <div className="space-y-1.5 sm:w-56">
             <Label htmlFor="missing-weight-policy">Missing weight behavior</Label>
             <Select
-              disabled={!canManage}
+              disabled={!canManage || settingsQuery.isLoading || settingsQuery.isError}
               value={missingPolicy}
               onValueChange={(v) => setMissingPolicy(v as 'zero' | 'default' | 'reject')}
             >
@@ -340,17 +366,22 @@ export function ShippingPage() {
                 id="default-weight-grams"
                 type="number"
                 min={0}
-                disabled={!canManage}
+                disabled={!canManage || settingsQuery.isLoading || settingsQuery.isError}
                 value={defaultWeight}
                 onChange={(e) => setDefaultWeight(e.target.value)}
               />
             </div>
           )}
           {canManage && (
-            <Button size="sm" disabled={settingsMutation.isPending} onClick={() => settingsMutation.mutate()}>
+            <Button
+              size="sm"
+              disabled={settingsMutation.isPending || settingsQuery.isLoading || settingsQuery.isError}
+              onClick={() => settingsMutation.mutate()}
+            >
               {settingsMutation.isPending ? 'Saving…' : 'Save policy'}
             </Button>
           )}
+          </div>
         </CardContent>
       </Card>
 
@@ -419,6 +450,11 @@ export function ShippingPage() {
         <h2 className="text-sm font-semibold">Shipping methods</h2>
         {methodsQuery.isLoading ? (
           <LoadingRows rows={3} />
+        ) : methodsQuery.isError ? (
+          <InlineBanner
+            tone="error"
+            message={methodsQuery.error instanceof Error ? methodsQuery.error.message : 'Unable to load shipping methods.'}
+          />
         ) : methods.length === 0 ? (
           <EmptyState
             title="No shipping methods configured"
