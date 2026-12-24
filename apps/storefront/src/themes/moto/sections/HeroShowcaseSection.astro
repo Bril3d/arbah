@@ -1,8 +1,10 @@
 ---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import { formatPriceRange } from '@/lib/format';
 import type { HeroShowcaseSettings } from '@/lib/section-registry';
 import type { StorefrontContext } from '@/lib/store-context';
 import type { PublicProduct } from '@/lib/types';
+import { resolveMotoHeroImage } from '../demo-media';
 
 interface Props {
   ctx: StorefrontContext;
@@ -11,17 +13,20 @@ interface Props {
 }
 
 const { ctx, settings, leadProduct = null } = Astro.props;
+const demoHero = settings.image_url ? null : resolveMotoHeroImage(ctx.store.store_slug, settings.image_alt || ctx.theme.brandName);
+const heroSrc = settings.image_url || demoHero?.src || null;
+const heroAlt = settings.image_alt || demoHero?.alt || ctx.theme.brandName;
 ---
 
 <section class="border-b border-hairline bg-surface">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-    <div class="lg:col-span-7 space-y-5">
-      <h1 class="font-display text-3xl sm:text-5xl font-bold tracking-tight text-ink leading-[1.08] max-w-[22ch]">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+    <div class="lg:col-span-6 space-y-5">
+      <h1 class="font-display text-3xl sm:text-5xl font-bold tracking-tight text-ink leading-[1.06] max-w-[20ch]">
         {settings.heading}
       </h1>
 
       {settings.subheading && (
-        <p class="text-base sm:text-lg text-ink-muted leading-relaxed max-w-[60ch]">
+        <p class="text-base sm:text-lg text-ink-muted leading-relaxed max-w-[54ch]">
           {settings.subheading}
         </p>
       )}
@@ -80,16 +85,48 @@ const { ctx, settings, leadProduct = null } = Astro.props;
       )}
     </div>
 
-    <div class="lg:col-span-5">
-      {settings.image_url ? (
-        <div class="aspect-[4/3] border border-hairline bg-muted overflow-hidden card-radius">
-          <img
-            src={settings.image_url}
-            alt={settings.image_alt || ctx.theme.brandName}
-            loading="eager"
-            decoding="async"
-            class="w-full h-full object-cover"
-          />
+    <div class="lg:col-span-6 space-y-3">
+      {heroSrc ? (
+        <div class="border border-hairline bg-header overflow-hidden card-radius">
+          <div class="aspect-[4/3] w-full bg-header relative overflow-hidden">
+            <ResponsiveImage
+              src={heroSrc}
+              alt={heroAlt}
+              variants={demoHero?.variants}
+              width={demoHero?.width ?? 1200}
+              height={demoHero?.height ?? 900}
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              preferredWidth={1200}
+              loading="eager"
+              decoding="async"
+              fetchpriority="high"
+              class="w-full h-full object-cover"
+            />
+          </div>
+          {leadProduct && (
+            <div class="bg-header text-header-ink px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10">
+              <div class="min-w-0">
+                <div class="text-[11px] opacity-75 truncate">
+                  {leadProduct.brand ? `${leadProduct.brand} · Featured listing` : 'Featured active listing'}
+                </div>
+                <a
+                  href={`/products/${encodeURIComponent(leadProduct.slug)}`}
+                  class="font-display text-sm sm:text-base font-semibold hover:underline underline-offset-4 truncate block"
+                >
+                  {leadProduct.name}
+                </a>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <span class="text-sm font-bold tabular-nums">{formatPriceRange(leadProduct)}</span>
+                <a
+                  href={`/products/${encodeURIComponent(leadProduct.slug)}`}
+                  class="px-3 py-1.5 bg-surface text-ink text-xs font-semibold control-radius hover:opacity-90 transition-opacity"
+                >
+                  View
+                </a>
+              </div>
+            </div>
+          )}
         </div>
       ) : leadProduct ? (
         <div class="border border-hairline bg-canvas p-6 sm:p-7 space-y-4 card-radius">

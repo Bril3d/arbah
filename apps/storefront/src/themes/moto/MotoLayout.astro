@@ -4,6 +4,7 @@ import type { StorefrontContext } from '@/lib/store-context';
 import MotoFooter from './MotoFooter.astro';
 import MotoHeader from './MotoHeader.astro';
 import MotoPreviewBanner from './MotoPreviewBanner.astro';
+import { resolveMotoHeroImage } from './demo-media';
 
 interface Props {
   ctx: StorefrontContext;
@@ -39,6 +40,7 @@ const usesEditorialFonts =
   ctx.theme.tokens.fontDisplay.includes('Newsreader') ||
   ctx.theme.tokens.fontBody.includes('Plus Jakarta Sans');
 
+const fallbackOgImage = ctx.theme.heroImageUrl || resolveMotoHeroImage(ctx.store.store_slug)?.src || null;
 const fontHref = usesEditorialFonts
   ? 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap'
   : 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';
@@ -49,6 +51,7 @@ const fontHref = usesEditorialFonts
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -58,7 +61,7 @@ const fontHref = usesEditorialFonts
     <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content={ctx.theme.brandName} />
     {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
-    {ctx.theme.heroImageUrl && <meta property="og:image" content={ctx.theme.heroImageUrl} />}
+    {fallbackOgImage && <meta property="og:image" content={fallbackOgImage} />}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href={fontHref} rel="stylesheet" />

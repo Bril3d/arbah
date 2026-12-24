@@ -1,7 +1,9 @@
 ---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import type { CategoryGridSettings } from '@/lib/section-registry';
 import { sanitizeSafeAssetUrl } from '@/lib/theme';
 import type { PublicCategory } from '@/lib/types';
+import { resolveMotoCategoryImage } from '../demo-media';
 
 interface Props {
   settings: CategoryGridSettings;
@@ -35,41 +37,55 @@ const visibleCategories = categories.slice(0, settings.max_items);
       class={
         settings.layout === 'rail'
           ? 'flex gap-4 overflow-x-auto pb-2 snap-x'
-          : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+          : visibleCategories.length === 2
+            ? 'grid grid-cols-1 sm:grid-cols-2 gap-5'
+            : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
       }
     >
-      {visibleCategories.map((cat) => {
-        const imgUrl = sanitizeSafeAssetUrl(cat.image_url);
+      {visibleCategories.map((cat, idx) => {
+        const merchantImg = sanitizeSafeAssetUrl(cat.image_url);
+        const demoImg = merchantImg ? null : resolveMotoCategoryImage(cat, idx);
+        const imgUrl = merchantImg || demoImg?.src || null;
+        const imgAlt = merchantImg ? cat.name : (demoImg?.alt || cat.name);
         return (
           <a
             href={`/categories/${encodeURIComponent(cat.slug)}`}
-            class={`group border border-hairline bg-surface p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-ink transition-colors card-radius ${
-              settings.layout === 'rail' ? 'min-w-64 snap-start shrink-0' : ''
+            class={`group border border-hairline bg-surface overflow-hidden hover:border-ink transition-colors card-radius flex flex-col ${
+              settings.layout === 'rail' ? 'min-w-72 snap-start shrink-0' : ''
             }`}
           >
-            <div class="min-w-0 space-y-1">
-              <div class="font-display text-lg font-semibold text-ink group-hover:text-accent transition-colors truncate">
-                {cat.name}
+            {imgUrl && (
+              <div class={`w-full bg-muted border-b border-hairline overflow-hidden ${visibleCategories.length === 2 ? 'aspect-[16/9]' : 'aspect-[4/3]'}`}>
+                <ResponsiveImage
+                  src={imgUrl}
+                  alt={imgAlt}
+                  variants={demoImg?.variants}
+                  width={demoImg?.width ?? 800}
+                  height={demoImg?.height ?? 600}
+                  sizes={visibleCategories.length === 2 ? '(max-width: 640px) 100vw, 50vw' : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'}
+                  preferredWidth={800}
+                  loading="lazy"
+                  decoding="async"
+                  class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
               </div>
-              {cat.description && (
-                <p class="text-xs text-ink-muted line-clamp-2">{cat.description}</p>
-              )}
-            </div>
-            {imgUrl ? (
-              <img
-                src={imgUrl}
-                alt={cat.name}
-                loading="lazy"
-                class="w-14 h-14 object-cover border border-hairline shrink-0 control-radius"
-              />
-            ) : (
+            )}
+            <div class="p-4 sm:p-5 flex items-center justify-between gap-4">
+              <div class="min-w-0 space-y-1">
+                <div class="font-display text-lg font-semibold text-ink group-hover:text-accent transition-colors truncate">
+                  {cat.name}
+                </div>
+                {cat.description && (
+                  <p class="text-xs text-ink-muted line-clamp-2">{cat.description}</p>
+                )}
+              </div>
               <span
-                class="w-8 h-8 border border-hairline bg-canvas flex items-center justify-center text-xs font-semibold text-ink-muted group-hover:border-ink shrink-0 control-radius"
+                class="w-8 h-8 border border-hairline bg-canvas flex items-center justify-center text-xs font-semibold text-ink-muted group-hover:border-ink group-hover:text-ink shrink-0 control-radius"
                 aria-hidden="true"
               >
                 +
               </span>
-            )}
+            </div>
           </a>
         );
       })}

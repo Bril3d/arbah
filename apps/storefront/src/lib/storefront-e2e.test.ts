@@ -564,7 +564,7 @@ describe.runIf(hasBuild)('Storefront SSR & BFF Multi-Tenant Isolation E2E', () =
             price: '64.00',
             currency_code: 'USD',
             weight_grams: 340,
-            seo_title: 'Sintered Front Brake Pads — Apex Moto Supply',
+            seo_title: 'Sintered Front Brake Pads — Édition «Pro» · دراجة نارية & オートバイ',
             seo_description: 'Track-grade sintered front brake pad set.',
             categories: [{ id: 'cat-ma1', name: 'Brake Systems', slug: 'brake-systems', description: 'Pads', sort_order: 1 }],
             in_stock: true,
@@ -789,6 +789,8 @@ describe.runIf(hasBuild)('Storefront SSR & BFF Multi-Tenant Isolation E2E', () =
     expect(motoARes.text).toContain('Workshop Heritage');
     expect(motoARes.text).toContain('Sintered Front Brake Pads');
     expect(motoARes.text).toContain('BRK-4420');
+    expect(motoARes.text).toContain('images.unsplash.com/photo-');
+    expect(motoARes.text).toContain('/favicon.ico');
     expect(motoARes.text).not.toContain('<script>alert("xss")</script>');
     expect(motoARes.text).not.toContain('javascript:alert(1)');
     expect(motoARes.text).not.toContain('Draft Preview Mode');
@@ -828,6 +830,11 @@ describe.runIf(hasBuild)('Storefront SSR & BFF Multi-Tenant Isolation E2E', () =
     expect(pdpRes.text).toContain('Brembo');
     expect(pdpRes.text).toContain('Contact store support with your vehicle model or VIN to verify fitment before ordering.');
     expect(pdpRes.text).not.toContain('Verified vehicle compatibility');
+    // Verify Unicode, accented characters, punctuation, and non-Latin scripts survive SSR untouched
+    expect(pdpRes.text).toContain('Sintered Front Brake Pads — Édition «Pro» · دراجة نارية &amp; オートバイ');
+    expect(pdpRes.text).not.toContain('â€”');
+    // Verify PDP renders interactive 3-thumbnail demo gallery
+    expect(pdpRes.text).toContain('data-pdp-thumb');
   });
 
   it('enforces HttpOnly draft preview enter -> render -> expired 401 fallback -> same-origin exit', async () => {

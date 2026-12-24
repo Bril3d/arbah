@@ -67,9 +67,10 @@ const viewAllHref =
       </div>
     ) : (
       <div class={gridClass}>
-        {visibleProducts.map((product) => (
+        {visibleProducts.map((product, index) => (
           <MotoProductCard
             product={product}
+            index={index}
             showSku={showSku}
             showStockBadge={showStockBadge}
           />

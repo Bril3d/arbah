@@ -14,6 +14,7 @@ interface Props {
   decoding?: 'async' | 'auto' | 'sync';
   fetchpriority?: 'high' | 'low' | 'auto';
   class?: string;
+  id?: string;
 }
 
 const {
@@ -28,6 +29,7 @@ const {
   decoding = 'async',
   fetchpriority,
   class: className = 'w-full h-full object-cover',
+  id,
 } = Astro.props;
 
 const resolved = resolveResponsiveImageAttrs({
@@ -41,6 +43,7 @@ const resolved = resolveResponsiveImageAttrs({
 
 {resolved.src && (
   <img
+    id={id}
     src={resolved.src}
     srcset={resolved.srcset}
     sizes={resolved.srcset ? sizes : undefined}
@@ -50,6 +53,7 @@ const resolved = resolveResponsiveImageAttrs({
     loading={loading}
     decoding={decoding}
     fetchpriority={fetchpriority}
+    onerror="this.dataset.failed='1';this.style.display='none';"
     class={className}
   />
 )}

@@ -13,6 +13,7 @@ import {
 import { loadStorefrontContext } from '@/lib/store-context';
 import type { PublicProduct } from '@/lib/types';
 import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
+import { resolveMotoProductGallery } from '@/themes/moto/demo-media';
 
 const ctx = await loadStorefrontContext(Astro);
 const slug = Astro.params['slug'] ?? '';
@@ -38,8 +39,43 @@ const jsonLd =
   ctx.ok && product && canonical
     ? buildProductJsonLd(ctx.store, product, canonical)
     : undefined;
-const primaryImage = product ? (product.image_url ?? buildProductImageFallback(product)) : null;
-const primaryAlt = product ? (product.image_alt || product.name) : '';
+const merchantPrimaryImage = product ? (product.image_url ?? buildProductImageFallback(product)) : null;
+const hasMerchantPrimary = Boolean(
+  product && (merchantPrimaryImage || (product.image_variants && product.image_variants.length > 0)),
+);
+const demoGallery = product ? resolveMotoProductGallery(product) : [];
+const primaryDemo = !hasMerchantPrimary ? demoGallery[0] ?? null : null;
+const primaryImage = hasMerchantPrimary ? merchantPrimaryImage : primaryDemo?.src ?? null;
+const primaryVariants = hasMerchantPrimary ? product?.image_variants : primaryDemo?.variants;
+const primaryWidth = hasMerchantPrimary ? product?.image_width : primaryDemo?.width;
+const primaryHeight = hasMerchantPrimary ? product?.image_height : primaryDemo?.height;
+const primaryAlt = product
+  ? hasMerchantPrimary
+    ? product.image_alt || product.name
+    : primaryDemo?.alt || product.name
+  : '';
+
+interface GalleryThumb {
+  src: string;
+  alt: string;
+  srcset?: string;
+}
+const galleryThumbs: GalleryThumb[] = [];
+if (product && primaryImage) {
+  galleryThumbs.push({
+    src: primaryImage,
+    alt: primaryAlt,
+    srcset: primaryVariants?.map((v) => `${v.url} ${v.width}w`).join(', '),
+  });
+  for (const item of demoGallery) {
+    if (!hasMerchantPrimary && item.asset.id === primaryDemo?.asset.id) continue;
+    galleryThumbs.push({
+      src: item.src,
+      alt: item.alt,
+      srcset: item.variants.map((v) => `${v.url} ${v.width}w`).join(', '),
+    });
+  }
+}
 
 const productSettings = ctx.ok
   ? ctx.theme.pages.product.settings
@@ -152,15 +188,16 @@ const verifiedCompatibility =
       </nav>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        <div class="lg:col-span-7 space-y-6">
+        <div class="lg:col-span-7 space-y-4">
           <div class="aspect-[5/4] sm:aspect-[4/3] border border-hairline bg-muted overflow-hidden card-radius">
-            {primaryImage || (product.image_variants && product.image_variants.length > 0) ? (
+            {primaryImage || (primaryVariants && primaryVariants.length > 0) ? (
               <ResponsiveImage
+                id="pdp-main-image"
                 src={primaryImage}
                 alt={primaryAlt}
-                variants={product.image_variants}
-                width={product.image_width}
-                height={product.image_height}
+                variants={primaryVariants}
+                width={primaryWidth}
+                height={primaryHeight}
                 sizes="(max-width: 1024px) 100vw, 58vw"
                 preferredWidth={1200}
                 loading="eager"
@@ -188,6 +225,35 @@ const verifiedCompatibility =
               </div>
             )}
           </div>
+
+          {galleryThumbs.length > 1 && (
+            <div class="grid grid-cols-3 gap-3" role="group" aria-label="Product image gallery">
+              {galleryThumbs.map((thumb, idx) => (
+                <button
+                  type="button"
+                  data-pdp-thumb
+                  data-src={thumb.src}
+                  data-srcset={thumb.srcset ?? ''}
+                  data-alt={thumb.alt}
+                  aria-pressed={idx === 0 ? 'true' : 'false'}
+                  class={`aspect-[4/3] border overflow-hidden bg-muted cursor-pointer card-radius transition-colors ${
+                    idx === 0 ? 'border-ink ring-1 ring-ink' : 'border-hairline hover:border-ink'
+                  }`}
+                >
+                  <img
+                    src={thumb.src}
+                    alt={thumb.alt}
+                    loading="lazy"
+                    decoding="async"
+                    width="400"
+                    height="300"
+                    onerror="this.style.display='none';"
+                    class="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
 
           {product.description && (
             <div class="bg-surface border border-hairline p-6 sm:p-8 space-y-3 card-radius">
@@ -293,6 +359,38 @@ const verifiedCompatibility =
 
     {productSections.length > 0 && (
       <MotoSectionRenderer ctx={ctx} sections={productSections} />
+    )}
+
+    {galleryThumbs.length > 1 && (
+      <script is:inline>
+        document.querySelectorAll('[data-pdp-thumb]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const main = document.getElementById('pdp-main-image');
+            if (!main) return;
+            const nextSrc = btn.getAttribute('data-src');
+            const nextSrcSet = btn.getAttribute('data-srcset');
+            const nextAlt = btn.getAttribute('data-alt');
+            if (nextSrc) {
+              main.style.display = '';
+              main.setAttribute('src', nextSrc);
+            }
+            if (nextSrcSet) {
+              main.setAttribute('srcset', nextSrcSet);
+            } else {
+              main.removeAttribute('srcset');
+            }
+            if (nextAlt) main.setAttribute('alt', nextAlt);
+            document.querySelectorAll('[data-pdp-thumb]').forEach((other) => {
+              const active = other === btn;
+              other.setAttribute('aria-pressed', active ? 'true' : 'false');
+              other.classList.toggle('border-ink', active);
+              other.classList.toggle('ring-1', active);
+              other.classList.toggle('ring-ink', active);
+              other.classList.toggle('border-hairline', !active);
+            });
+          });
+        });
+      </script>
     )}
   </StoreLayout>
 )}

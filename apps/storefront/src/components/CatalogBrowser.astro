@@ -214,9 +214,10 @@ function pageHref(targetPage: number): string {
   ) : (
     <>
       <div class={gridClass}>
-        {products.map((product) => (
+        {products.map((product, index) => (
           <ProductCard
             product={product}
+            index={index}
             showSku={catalogSettings.show_sku_on_cards}
             showStockBadge={catalogSettings.show_stock_badge}
           />

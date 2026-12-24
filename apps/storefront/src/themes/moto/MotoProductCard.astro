@@ -2,12 +2,14 @@
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import { buildProductImageFallback, formatMoney, formatPriceRange } from '@/lib/format';
 import type { PublicProduct } from '@/lib/types';
+import { resolveMotoProductImage } from './demo-media';
 
 interface Props {
   product: PublicProduct;
   featured?: boolean;
   showSku?: boolean;
   showStockBadge?: boolean;
+  index?: number;
 }
 
 const {
@@ -15,11 +17,20 @@ const {
   featured = false,
   showSku = true,
   showStockBadge = true,
+  index,
 } = Astro.props;
 
-const cardImage = product.image_url ?? buildProductImageFallback(product);
-const hasImage = Boolean(cardImage || (product.image_variants && product.image_variants.length > 0));
-const cardAlt = product.image_alt || product.name;
+const merchantImage = product.image_url ?? buildProductImageFallback(product);
+const hasMerchantImage = Boolean(merchantImage || (product.image_variants && product.image_variants.length > 0));
+const demoImage = hasMerchantImage ? null : resolveMotoProductImage(product, index);
+
+const cardImage = hasMerchantImage ? merchantImage : demoImage?.src ?? null;
+const cardVariants = hasMerchantImage ? product.image_variants : demoImage?.variants;
+const cardWidth = hasMerchantImage ? product.image_width : demoImage?.width;
+const cardHeight = hasMerchantImage ? product.image_height : demoImage?.height;
+const cardAlt = hasMerchantImage ? (product.image_alt || product.name) : (demoImage?.alt || product.name);
+const hasImage = Boolean(cardImage || (cardVariants && cardVariants.length > 0));
+
 const primaryCategory = product.categories?.[0];
 const compareEligible =
   product.product_type === 'simple' &&
@@ -37,14 +48,14 @@ const compareEligible =
       <ResponsiveImage
         src={cardImage}
         alt={cardAlt}
-        variants={product.image_variants}
-        width={product.image_width}
-        height={product.image_height}
+        variants={cardVariants}
+        width={cardWidth}
+        height={cardHeight}
         sizes={featured ? '(max-width: 768px) 100vw, 50vw' : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw'}
         preferredWidth={featured ? 800 : 400}
         loading="lazy"
         decoding="async"
-        class="w-full h-full object-cover"
+        class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
       />
     ) : (
       <div class="w-full h-full flex flex-col justify-between p-5 text-ink bg-muted">
