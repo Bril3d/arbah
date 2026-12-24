@@ -396,3 +396,36 @@ func TestHandlerPublicCachingAndBodyLimits(t *testing.T) {
 		t.Fatalf("oversized draft PUT status = %d, want 413 body=%s", recBig.Code, recBig.Body.String())
 	}
 }
+
+func TestValidateThemeConfigUnicodeAndNonLatinPreservation(t *testing.T) {
+	reg := DefaultRegistry()
+	doc := DefaultThemeConfig(ThemeKeyMoto, "Café Racer — Édition 2026", nil)
+	doc.GlobalSettings.Branding.BrandName = `Café Racer — Édition 2026`
+	doc.GlobalSettings.Branding.Tagline = `Pièces d’origine & オートバイ部品 · دراجة نارية`
+	doc.GlobalSettings.SEO.Title = `Café Racer — Édition «Pro» · دراجة نارية`
+	doc.GlobalSettings.SEO.Description = `Matériaux vérifiés — Röhrl & Söhne’s "Spec" オートバイ`
+	doc.Pages.Home.Sections[0].Settings["heading"] = `Préparé pour la route — دراجة نارية`
+	doc.Pages.Home.Sections[0].Settings["subheading"] = `Équipement vérifié · オートバイ用ブレーキ`
+
+	clean, raw, err := ValidateThemeConfig(reg, ThemeKeyMoto, doc)
+	if err != nil {
+		t.Fatalf("ValidateThemeConfig() unicode error: %v", err)
+	}
+	if strings.Contains(string(raw), "â€") {
+		t.Fatalf("serialized JSON contains mojibake: %s", string(raw))
+	}
+
+	var roundTrip ThemeConfigDocument
+	if err := json.Unmarshal(raw, &roundTrip); err != nil {
+		t.Fatalf("json.Unmarshal round-trip failed: %v", err)
+	}
+	if roundTrip.GlobalSettings.SEO.Title != doc.GlobalSettings.SEO.Title {
+		t.Fatalf("SEO title corrupted: got %q, want %q", roundTrip.GlobalSettings.SEO.Title, doc.GlobalSettings.SEO.Title)
+	}
+	if roundTrip.GlobalSettings.Branding.Tagline != doc.GlobalSettings.Branding.Tagline {
+		t.Fatalf("tagline corrupted: got %q, want %q", roundTrip.GlobalSettings.Branding.Tagline, doc.GlobalSettings.Branding.Tagline)
+	}
+	if clean.Pages.Home.Sections[0].Settings["heading"] != doc.Pages.Home.Sections[0].Settings["heading"] {
+		t.Fatalf("heading corrupted: got %v, want %v", clean.Pages.Home.Sections[0].Settings["heading"], doc.Pages.Home.Sections[0].Settings["heading"])
+	}
+}

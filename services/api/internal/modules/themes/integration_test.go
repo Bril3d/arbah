@@ -792,3 +792,113 @@ func TestNonDestructiveThemeSwitchingIntegration(t *testing.T) {
 		t.Fatalf("expected moto preserved publicly after switch back, got %d %s", pubMoto.Code, pubMoto.Body.String())
 	}
 }
+
+func TestConcurrentPublishTokenHashingAndStoreIntegrityIntegration(t *testing.T) {
+	env := openIntegrationEnv(t, nil)
+	suffix := time.Now().UnixNano()
+	emailA := fmt.Sprintf("sec-a-%d@example.test", suffix)
+	emailB := fmt.Sprintf("sec-b-%d@example.test", suffix)
+	domainA := fmt.Sprintf("sec-a-%d.example.test", suffix)
+	domainB := fmt.Sprintf("sec-b-%d.example.test", suffix)
+
+	var tenantIDs []string
+	t.Cleanup(func() {
+		cleanupTenantsAndUsers(t, env.ownerDB, tenantIDs, []string{emailA, emailB})
+	})
+
+	ownerA := registerAndLogin(t, env, emailA, "Sec Owner A")
+	ownerB := registerAndLogin(t, env, emailB, "Sec Owner B")
+
+	tenantA, storeA, _ := onboardTenantAndVerifyDomain(t, env, ownerA, fmt.Sprintf("seca-%d", suffix), "USD", domainA)
+	tenantIDs = append(tenantIDs, tenantA)
+	tenantB, storeB, _ := onboardTenantAndVerifyDomain(t, env, ownerB, fmt.Sprintf("secb-%d", suffix), "EUR", domainB)
+	tenantIDs = append(tenantIDs, tenantB)
+
+	// Save unicode draft on Store A (revision 0 -> 1).
+	docA := themes.DefaultThemeConfig(themes.ThemeKeyMoto, "Café Moto — Édition", nil)
+	docA.GlobalSettings.SEO.Title = "Café Moto — Édition · دراجة نارية"
+	docA.GlobalSettings.Branding.BrandName = "Store A — オートバイ"
+	if rec := ownerA.do(http.MethodPut, "/api/v1/stores/"+storeA+"/themes/moto/draft", map[string]any{
+		"expected_revision": 0, "config": docA,
+	}, true, nil); rec.Code != http.StatusOK {
+		t.Fatalf("save unicode draft A failed: %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Verify Store A preview session stores ONLY SHA-256 hex hashes, never raw code or token.
+	psRec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA+"/themes/moto/preview-sessions", map[string]any{}, true, nil)
+	if psRec.Code != http.StatusCreated {
+		t.Fatalf("create preview session failed: %d", psRec.Code)
+	}
+	var ps themes.PreviewSessionCreated
+	_ = json.Unmarshal(psRec.Body.Bytes(), &ps)
+
+	anon := newAPIClient(t, env.srv)
+	exRec := anon.do(http.MethodPost, "/api/v1/public/theme-preview/exchange", map[string]string{
+		"exchange_code": ps.ExchangeCode,
+	}, false, map[string]string{"Host": domainA})
+	if exRec.Code != http.StatusOK {
+		t.Fatalf("exchange preview code failed: %d", exRec.Code)
+	}
+	var ex themes.PreviewExchangeResult
+	_ = json.Unmarshal(exRec.Body.Bytes(), &ex)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var codeHash, tokenHash string
+	if err := env.ownerDB.Pool().QueryRow(ctx, `
+		SELECT exchange_code_hash, COALESCE(preview_token_hash, '')
+		FROM public.store_theme_preview_sessions
+		WHERE store_id = $1::uuid
+		ORDER BY created_at DESC LIMIT 1`, storeA).Scan(&codeHash, &tokenHash); err != nil {
+		t.Fatalf("inspect preview session row failed: %v", err)
+	}
+	if codeHash == ps.ExchangeCode || len(codeHash) != 64 || tokenHash == ex.PreviewToken || len(tokenHash) != 64 {
+		t.Fatalf("preview session did not store SHA-256 hashes exclusively: codeLen=%d tokLen=%d", len(codeHash), len(tokenHash))
+	}
+
+	// Concurrent publish with expected_revision=1 -> exactly 1 succeeds, 1 conflicts (409).
+	var okCnt, conflictCnt, otherCnt atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA+"/themes/moto/publish", map[string]any{
+				"expected_revision": 1,
+			}, true, nil)
+			switch rec.Code {
+			case http.StatusOK:
+				okCnt.Add(1)
+			case http.StatusConflict:
+				conflictCnt.Add(1)
+			default:
+				otherCnt.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if okCnt.Load() != 1 || conflictCnt.Load() != 1 || otherCnt.Load() != 0 {
+		t.Fatalf("concurrent publish expected 1/1/0, got ok=%d conflict=%d other=%d", okCnt.Load(), conflictCnt.Load(), otherCnt.Load())
+	}
+
+	// Verify Store A public theme preserves Unicode intact and Store B remains completely isolated.
+	pubA := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA})
+	pubB := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainB})
+	if pubA.Code != http.StatusOK || !strings.Contains(pubA.Body.String(), "Café Moto — Édition · دراجة نارية") {
+		t.Fatalf("Store A unicode SEO title lost or corrupted: %d %s", pubA.Code, pubA.Body.String())
+	}
+	if pubB.Code != http.StatusOK || strings.Contains(pubB.Body.String(), "オートバイ") || strings.Contains(pubB.Body.String(), "Café Moto") {
+		t.Fatalf("Store B leaked Store A theme data: %d %s", pubB.Code, pubB.Body.String())
+	}
+	if pubA.Header().Get("ETag") == pubB.Header().Get("ETag") {
+		t.Fatalf("Store A and Store B shared identical ETag: %q", pubA.Header().Get("ETag"))
+	}
+
+	// Confirm stores table currency_code and store_id remain untouched.
+	var curA, curB string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT currency_code FROM public.stores WHERE id = $1::uuid`, storeA).Scan(&curA)
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT currency_code FROM public.stores WHERE id = $1::uuid`, storeB).Scan(&curB)
+	if strings.TrimSpace(curA) != "USD" || strings.TrimSpace(curB) != "EUR" {
+		t.Fatalf("theme publish unexpectedly altered store currencies: A=%q B=%q", curA, curB)
+	}
+}
