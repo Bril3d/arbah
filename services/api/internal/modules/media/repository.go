@@ -30,6 +30,7 @@ type Repository interface {
 	List(ctx context.Context, sc middleware.StoreContext, status *string, page, limit int) ([]Media, PageMeta, error)
 	UpdateAltText(ctx context.Context, sc middleware.StoreContext, mediaID, altText string) (Media, error)
 	DeleteWithKeys(ctx context.Context, sc middleware.StoreContext, mediaID string) (finalObjectKey, stagingObjectKey string, variantObjectKeys []string, err error)
+	ResolveReadyMedia(ctx context.Context, mediaID, variantName string) (ResolvedPublicMedia, error)
 }
 
 // PostgresRepository implements Repository with transaction-local PostgreSQL RLS.
@@ -486,6 +487,28 @@ func (r *PostgresRepository) DeleteWithKeys(
 		return "", "", nil, err
 	}
 	return finalObjectKey, stagingObjectKey, variantObjectKeys, nil
+}
+
+// ResolveReadyMedia looks up a verified, non-staging ready media asset (or named WebP variant)
+// belonging to an active store and tenant using public.resolve_ready_media.
+func (r *PostgresRepository) ResolveReadyMedia(ctx context.Context, mediaID, variantName string) (ResolvedPublicMedia, error) {
+	var out ResolvedPublicMedia
+	var variantArg *string
+	if variantName != "" {
+		variantArg = &variantName
+	}
+	err := r.db.Pool().QueryRow(ctx, `
+		SELECT object_key, mime_type, COALESCE(verified_sha256, ''), file_size_bytes
+		FROM public.resolve_ready_media($1::uuid, $2)`,
+		mediaID, variantArg,
+	).Scan(&out.ObjectKey, &out.MimeType, &out.VerifiedSHA256, &out.FileSizeBytes)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ResolvedPublicMedia{}, ErrNotFound
+		}
+		return ResolvedPublicMedia{}, fmt.Errorf("media: resolve ready media: %w", err)
+	}
+	return out, nil
 }
 
 func loadVariantsByMediaIDs(

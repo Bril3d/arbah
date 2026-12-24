@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ type ServiceConfig struct {
 	VerifyAcquireTimeout      time.Duration
 	ValidationLimits          ImageValidationLimits
 	Optimization              *OptimizationOptions
+	PublicMediaBaseURL        string
 	Clock                     func() time.Time
 }
 
@@ -46,6 +48,7 @@ type Service struct {
 	verifyAcquireTimeout time.Duration
 	limits               ImageValidationLimits
 	optOpts              OptimizationOptions
+	publicMediaBaseURL   string
 	now                  func() time.Time
 }
 
@@ -87,6 +90,7 @@ func NewService(repo Repository, store storage.ObjectStorage, cfg ServiceConfig)
 		verifyAcquireTimeout: acquireTimeout,
 		limits:               cfg.ValidationLimits.normalized(),
 		optOpts:              optOpts,
+		publicMediaBaseURL:   strings.TrimSuffix(strings.TrimSpace(cfg.PublicMediaBaseURL), "/"),
 		now:                  cfg.Clock,
 	}, nil
 }
@@ -568,12 +572,107 @@ func (s *Service) Delete(ctx context.Context, sc middleware.StoreContext, mediaI
 	return delErr
 }
 
+// BuildPublicMediaURL returns the permanent API delivery URL for a ready media asset or variant.
+func BuildPublicMediaURL(baseURL, mediaID, variantName string) string {
+	base := strings.TrimSuffix(strings.TrimSpace(baseURL), "/")
+	path := "/api/v1/public/media/" + url.PathEscape(strings.TrimSpace(mediaID))
+	if v := strings.ToLower(strings.TrimSpace(variantName)); v != "" {
+		path += "?variant=" + url.QueryEscape(v)
+	}
+	return base + path
+}
+
+var allowedVariantNames = map[string]struct{}{
+	"thumbnail": {},
+	"small":     {},
+	"medium":    {},
+	"large":     {},
+	"xlarge":    {},
+}
+
+// GetPublicMediaContent resolves a ready non-staging media asset (or named WebP variant)
+// for public storefront and admin delivery without exposing private object storage buckets.
+func (s *Service) GetPublicMediaContent(
+	ctx context.Context,
+	mediaID, variantName, ifNoneMatch string,
+	headOnly bool,
+) (PublicMediaContent, error) {
+	normID, ok := stores.NormalizeUUID(mediaID)
+	if !ok {
+		return PublicMediaContent{}, fmt.Errorf("%w: valid media id is required", ErrInvalidInput)
+	}
+	variant := strings.ToLower(strings.TrimSpace(variantName))
+	if variant != "" {
+		if _, valid := allowedVariantNames[variant]; !valid {
+			return PublicMediaContent{}, fmt.Errorf("%w: invalid variant name", ErrInvalidInput)
+		}
+	}
+
+	resolved, err := s.repo.ResolveReadyMedia(ctx, normID, variant)
+	if err != nil {
+		return PublicMediaContent{}, err
+	}
+	if resolved.ObjectKey == "" || strings.HasPrefix(resolved.ObjectKey, StagingKeyPrefix) {
+		return PublicMediaContent{}, ErrNotFound
+	}
+
+	etag := ""
+	if resolved.VerifiedSHA256 != "" {
+		etag = `"` + resolved.VerifiedSHA256 + `"`
+	}
+	if etag != "" && matchesIfNoneMatch(ifNoneMatch, etag) {
+		return PublicMediaContent{
+			MimeType:    resolved.MimeType,
+			ETag:        etag,
+			SizeBytes:   resolved.FileSizeBytes,
+			NotModified: true,
+		}, nil
+	}
+
+	if headOnly {
+		return PublicMediaContent{
+			MimeType:  resolved.MimeType,
+			ETag:      etag,
+			SizeBytes: resolved.FileSizeBytes,
+		}, nil
+	}
+
+	body, err := s.store.GetObjectBounded(ctx, resolved.ObjectKey, s.maxFileBytes)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return PublicMediaContent{}, ErrNotFound
+		}
+		return PublicMediaContent{}, fmt.Errorf("media: fetch ready object: %w", err)
+	}
+
+	return PublicMediaContent{
+		Body:      body,
+		MimeType:  resolved.MimeType,
+		ETag:      etag,
+		SizeBytes: int64(len(body)),
+	}, nil
+}
+
+func matchesIfNoneMatch(headerVal, etag string) bool {
+	if strings.TrimSpace(headerVal) == "" {
+		return false
+	}
+	target := strings.TrimPrefix(strings.TrimSpace(etag), "W/")
+	for _, part := range strings.Split(headerVal, ",") {
+		cand := strings.TrimPrefix(strings.TrimSpace(part), "W/")
+		if cand == "*" || cand == target {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) withURL(m Media) Media {
 	if m.UploadStatus == UploadStatusReady && !strings.HasPrefix(m.ObjectKey, StagingKeyPrefix) {
-		m.URL = s.store.ObjectURL(m.ObjectKey)
+		m.URL = BuildPublicMediaURL(s.publicMediaBaseURL, m.ID, "")
 		for i := range m.Variants {
 			if !strings.HasPrefix(m.Variants[i].ObjectKey, StagingKeyPrefix) {
-				m.Variants[i].URL = s.store.ObjectURL(m.Variants[i].ObjectKey)
+				m.Variants[i].URL = BuildPublicMediaURL(s.publicMediaBaseURL, m.ID, m.Variants[i].Name)
 			}
 		}
 	}

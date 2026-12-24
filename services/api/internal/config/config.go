@@ -109,6 +109,7 @@ type StorageConfig struct {
 	Endpoint                  string
 	PresignEndpoint           string
 	PublicBaseURL             string
+	MediaPublicBaseURL        string
 	Bucket                    string
 	Region                    string
 	AccessKeyID               string
@@ -593,6 +594,15 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			errs = append(errs, err)
 		} else {
 			cfg.Storage.PublicBaseURL = strings.TrimSuffix(u, "/")
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_PUBLIC_BASE_URL"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("MEDIA_PUBLIC_BASE_URL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.MediaPublicBaseURL = strings.TrimSuffix(u, "/")
 		}
 	}
 

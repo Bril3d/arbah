@@ -440,6 +440,9 @@ func (r *fakeRepo) UpdateAltText(context.Context, middleware.StoreContext, strin
 func (r *fakeRepo) DeleteWithKeys(context.Context, middleware.StoreContext, string) (string, string, []string, error) {
 	return "", "", nil, nil
 }
+func (r *fakeRepo) ResolveReadyMedia(context.Context, string, string) (ResolvedPublicMedia, error) {
+	return ResolvedPublicMedia{}, ErrNotFound
+}
 
 func TestCompleteUploadStorageFailuresAndRaces(t *testing.T) {
 	sc := middleware.StoreContext{TenantID: "11111111-1111-1111-1111-111111111111", StoreID: "22222222-2222-2222-2222-222222222222", UserID: "33333333-3333-3333-3333-333333333333"}

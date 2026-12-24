@@ -289,6 +289,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize catalog service", slog.Any("error", err))
 			return err
 		}
+		catalogSvc.SetMediaPublicBaseURL(cfg.Storage.MediaPublicBaseURL)
 		catalogHandler, err := catalog.NewHandler(
 			catalogSvc,
 			identitySvc,
@@ -476,6 +477,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 				PresignTTL:                cfg.Storage.PresignTTL,
 				MaxFileSizeBytes:          cfg.Storage.MaxFileSizeBytes,
 				MaxConcurrentVerification: cfg.Storage.OptimizationMaxConcurrent,
+				PublicMediaBaseURL:        cfg.Storage.MediaPublicBaseURL,
 				Optimization: &media.OptimizationOptions{
 					Enabled: cfg.Storage.OptimizationEnabled,
 					Quality: cfg.Storage.OptimizationWebPQuality,

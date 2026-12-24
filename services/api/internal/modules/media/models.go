@@ -151,3 +151,20 @@ type PageMeta struct {
 	Limit int `json:"limit"`
 	Total int `json:"total"`
 }
+
+// ResolvedPublicMedia holds immutable storage metadata for public delivery of a ready asset.
+type ResolvedPublicMedia struct {
+	ObjectKey      string
+	MimeType       string
+	VerifiedSHA256 string
+	FileSizeBytes  int64
+}
+
+// PublicMediaContent holds verified object bytes and HTTP caching metadata for delivery.
+type PublicMediaContent struct {
+	Body        []byte
+	MimeType    string
+	ETag        string
+	SizeBytes   int64
+	NotModified bool
+}

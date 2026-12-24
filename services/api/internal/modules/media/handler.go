@@ -65,8 +65,14 @@ func NewHandler(
 	}, nil
 }
 
-// RegisterRoutes attaches media management routes under /api/v1.
+// RegisterRoutes attaches public immutable media delivery and authenticated management routes under /api/v1.
 func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
+	pub := v1.Group("/public")
+	{
+		pub.GET("/media/:id", h.handleGetPublicMedia)
+		pub.HEAD("/media/:id", h.handleHeadPublicMedia)
+	}
+
 	authRequired := middleware.RequireAuth(h.authn, h.cookieName)
 	csrfRequired := h.csrf.RequireValidCSRF()
 	readStore := middleware.RequireStorePermission(h.authz, string(identity.PermStoreRead))
@@ -81,6 +87,48 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		grp.PATCH("/:id", csrfRequired, manageStore, h.handleUpdate)
 		grp.DELETE("/:id", csrfRequired, manageStore, h.handleDelete)
 	}
+}
+
+func (h *Handler) handleGetPublicMedia(c *gin.Context) {
+	h.servePublicMedia(c, false)
+}
+
+func (h *Handler) handleHeadPublicMedia(c *gin.Context) {
+	h.servePublicMedia(c, true)
+}
+
+func (h *Handler) servePublicMedia(c *gin.Context, headOnly bool) {
+	content, err := h.svc.GetPublicMediaContent(
+		c.Request.Context(),
+		c.Param("id"),
+		c.Query("variant"),
+		c.GetHeader("If-None-Match"),
+		headOnly,
+	)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	c.Header("Cache-Control", "public, max-age=31536000, immutable")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Cross-Origin-Resource-Policy", "cross-origin")
+	if content.ETag != "" {
+		c.Header("ETag", content.ETag)
+	}
+	if content.NotModified {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	if content.SizeBytes > 0 {
+		c.Header("Content-Length", strconv.FormatInt(content.SizeBytes, 10))
+	}
+	if headOnly {
+		c.Header("Content-Type", content.MimeType)
+		c.Status(http.StatusOK)
+		return
+	}
+	c.Data(http.StatusOK, content.MimeType, content.Body)
 }
 
 func (h *Handler) handleAuthorizeUpload(c *gin.Context) {
