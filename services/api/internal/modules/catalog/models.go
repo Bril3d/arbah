@@ -84,6 +84,46 @@ type ProductVariant struct {
 	UpdatedAt      time.Time         `json:"updated_at"`
 }
 
+// ProductMediaVariant represents a responsive WebP variant attached to a product image.
+type ProductMediaVariant struct {
+	Name          string `json:"name"`
+	URL           string `json:"url"`
+	MimeType      string `json:"mime_type"`
+	Width         int    `json:"width"`
+	Height        int    `json:"height"`
+	FileSizeBytes int64  `json:"file_size_bytes,omitempty"`
+}
+
+// ProductMedia represents a verified store media asset attached to a product.
+type ProductMedia struct {
+	ID            string                `json:"id"`
+	MediaID       string                `json:"media_id"`
+	ProductID     string                `json:"product_id"`
+	URL           string                `json:"url"`
+	AltText       string                `json:"alt_text"`
+	MimeType      string                `json:"mime_type"`
+	Width         *int                  `json:"width,omitempty"`
+	Height        *int                  `json:"height,omitempty"`
+	FileSizeBytes int64                 `json:"file_size_bytes"`
+	Position      int                   `json:"position"`
+	IsPrimary     bool                  `json:"is_primary"`
+	Variants      []ProductMediaVariant `json:"variants,omitempty"`
+	CreatedAt     time.Time             `json:"created_at"`
+}
+
+// AttachProductMediaInput links an existing ready store media record to a product.
+type AttachProductMediaInput struct {
+	MediaID   string
+	Position  *int
+	IsPrimary *bool
+}
+
+// UpdateProductMediaInput updates ordering or primary flag on a product-media link.
+type UpdateProductMediaInput struct {
+	Position  *int
+	IsPrimary *bool
+}
+
 // Product represents an administrative store-scoped simple or variable product.
 type Product struct {
 	ID               string           `json:"id"`
@@ -105,6 +145,7 @@ type Product struct {
 	SEODescription   string           `json:"seo_description"`
 	Categories       []Category       `json:"categories,omitempty"`
 	Variants         []ProductVariant `json:"variants,omitempty"`
+	Images           []ProductMedia   `json:"images,omitempty"`
 	CreatedAt        time.Time        `json:"created_at"`
 	UpdatedAt        time.Time        `json:"updated_at"`
 }
@@ -135,27 +176,33 @@ type PublicVariant struct {
 
 // PublicProduct exposes safe active product details publicly without tenant_id or internal logs.
 type PublicProduct struct {
-	ID                string           `json:"id"`
-	StoreID           string           `json:"store_id"`
-	Name              string           `json:"name"`
-	Slug              string           `json:"slug"`
-	Description       string           `json:"description"`
-	ShortDescription  string           `json:"short_description"`
-	ProductType       ProductType      `json:"product_type"`
-	Brand             *string          `json:"brand,omitempty"`
-	SKU               *string          `json:"sku,omitempty"`
-	Price             *string          `json:"price,omitempty"`
-	CompareAtPrice    *string          `json:"compare_at_price,omitempty"`
-	MinPrice          *string          `json:"min_price,omitempty"`
-	MaxPrice          *string          `json:"max_price,omitempty"`
-	CurrencyCode      string           `json:"currency_code"`
-	WeightGrams       *int             `json:"weight_grams,omitempty"`
-	SEOTitle          string           `json:"seo_title"`
-	SEODescription    string           `json:"seo_description"`
-	Categories        []PublicCategory `json:"categories,omitempty"`
-	Variants          []PublicVariant  `json:"variants,omitempty"`
-	InStock           bool             `json:"in_stock"`
-	AvailableQuantity *int             `json:"available_quantity,omitempty"`
+	ID                string                `json:"id"`
+	StoreID           string                `json:"store_id"`
+	Name              string                `json:"name"`
+	Slug              string                `json:"slug"`
+	Description       string                `json:"description"`
+	ShortDescription  string                `json:"short_description"`
+	ProductType       ProductType           `json:"product_type"`
+	Brand             *string               `json:"brand,omitempty"`
+	SKU               *string               `json:"sku,omitempty"`
+	Price             *string               `json:"price,omitempty"`
+	CompareAtPrice    *string               `json:"compare_at_price,omitempty"`
+	MinPrice          *string               `json:"min_price,omitempty"`
+	MaxPrice          *string               `json:"max_price,omitempty"`
+	CurrencyCode      string                `json:"currency_code"`
+	WeightGrams       *int                  `json:"weight_grams,omitempty"`
+	SEOTitle          string                `json:"seo_title"`
+	SEODescription    string                `json:"seo_description"`
+	Categories        []PublicCategory      `json:"categories,omitempty"`
+	Variants          []PublicVariant       `json:"variants,omitempty"`
+	ImageURL          *string               `json:"image_url,omitempty"`
+	ImageAlt          *string               `json:"image_alt,omitempty"`
+	ImageWidth        *int                  `json:"image_width,omitempty"`
+	ImageHeight       *int                  `json:"image_height,omitempty"`
+	ImageVariants     []ProductMediaVariant `json:"image_variants,omitempty"`
+	Images            []ProductMedia        `json:"images,omitempty"`
+	InStock           bool                  `json:"in_stock"`
+	AvailableQuantity *int                  `json:"available_quantity,omitempty"`
 }
 
 // PageMeta describes paginated listing metadata.

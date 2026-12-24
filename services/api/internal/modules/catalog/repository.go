@@ -33,6 +33,11 @@ type Repository interface {
 	UpdateVariant(ctx context.Context, sc middleware.StoreContext, productID, variantID string, input UpdateVariantInput, optionsJSON []byte, optionSig string) (ProductVariant, error)
 	ArchiveVariant(ctx context.Context, sc middleware.StoreContext, productID, variantID string) error
 
+	ListProductMedia(ctx context.Context, sc middleware.StoreContext, productID string) ([]ProductMedia, error)
+	AttachProductMedia(ctx context.Context, sc middleware.StoreContext, productID string, input AttachProductMediaInput) (ProductMedia, error)
+	UpdateProductMedia(ctx context.Context, sc middleware.StoreContext, productID, mediaID string, input UpdateProductMediaInput) (ProductMedia, error)
+	DetachProductMedia(ctx context.Context, sc middleware.StoreContext, productID, mediaID string) error
+
 	ListPublicProducts(ctx context.Context, tc database.TenantContext, filter ProductFilter) ([]PublicProduct, PageMeta, error)
 	GetPublicProductBySlug(ctx context.Context, tc database.TenantContext, slug string) (PublicProduct, error)
 	ListPublicCategories(ctx context.Context, tc database.TenantContext) ([]PublicCategory, error)
@@ -444,7 +449,23 @@ func (r *PostgresRepository) ListProducts(ctx context.Context, sc middleware.Sto
 			}
 			items = append(items, p)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(items) > 0 {
+			ids := make([]string, len(items))
+			for i := range items {
+				ids[i] = items[i].ID
+			}
+			byProd, err := loadProductMediaByProductIDs(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			for i := range items {
+				items[i].Images = byProd[items[i].ID]
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, PageMeta{}, fmt.Errorf("catalog: list products: %w", err)
@@ -482,6 +503,11 @@ func (r *PostgresRepository) GetProduct(ctx context.Context, sc middleware.Store
 				return err
 			}
 		}
+		byProd, err := loadProductMediaByProductIDs(ctx, tx, []string{p.ID})
+		if err != nil {
+			return err
+		}
+		p.Images = byProd[p.ID]
 		out = p
 		return nil
 	})
@@ -1030,6 +1056,19 @@ func (r *PostgresRepository) ListPublicProducts(ctx context.Context, tc database
 				return err
 			}
 		}
+		if len(items) > 0 {
+			ids := make([]string, len(items))
+			for i := range items {
+				ids[i] = items[i].ID
+			}
+			byProd, err := loadProductMediaByProductIDs(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			for i := range items {
+				applyPublicProductMedia(&items[i], byProd[items[i].ID])
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -1090,6 +1129,11 @@ func (r *PostgresRepository) GetPublicProductBySlug(ctx context.Context, tc data
 		if err := populatePublicProductAvailability(ctx, tx, &p, true); err != nil {
 			return err
 		}
+		byProd, err := loadProductMediaByProductIDs(ctx, tx, []string{p.ID})
+		if err != nil {
+			return err
+		}
+		applyPublicProductMedia(&p, byProd[p.ID])
 		out = p
 		return nil
 	})
@@ -1426,6 +1470,321 @@ func scanVariant(row pgx.Row) (ProductVariant, error) {
 		return ProductVariant{}, err
 	}
 	return v, nil
+}
+
+// ListProductMedia returns verified media assets linked to productID ordered by primary flag then position.
+func (r *PostgresRepository) ListProductMedia(ctx context.Context, sc middleware.StoreContext, productID string) ([]ProductMedia, error) {
+	var out []ProductMedia
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.products WHERE id = $1::uuid)`, productID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return ErrNotFound
+		}
+		byProd, err := loadProductMediaByProductIDs(ctx, tx, []string{productID})
+		if err != nil {
+			return err
+		}
+		out = byProd[productID]
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []ProductMedia{}
+	}
+	return out, nil
+}
+
+// AttachProductMedia links a ready, non-staging store media asset to productID atomically.
+func (r *PostgresRepository) AttachProductMedia(ctx context.Context, sc middleware.StoreContext, productID string, input AttachProductMediaInput) (ProductMedia, error) {
+	var out ProductMedia
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		var prodExists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.products WHERE id = $1::uuid FOR UPDATE)`, productID).Scan(&prodExists); err != nil {
+			return err
+		}
+		if !prodExists {
+			return fmt.Errorf("%w: product not found", ErrNotFound)
+		}
+
+		var uploadStatus, objectKey string
+		err := tx.QueryRow(ctx, `
+			SELECT upload_status, object_key
+			FROM public.media
+			WHERE id = $1::uuid`, input.MediaID).Scan(&uploadStatus, &objectKey)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w: media asset not found in this store", ErrNotFound)
+			}
+			return err
+		}
+		if uploadStatus != "ready" || strings.HasPrefix(objectKey, "staging/") {
+			return fmt.Errorf("%w: only verified ready media assets can be attached to products", ErrConflict)
+		}
+
+		var existingCount, nextPos int
+		var hasPrimary bool
+		if err := tx.QueryRow(ctx, `
+			SELECT COUNT(*), COALESCE(MAX(position) + 1, 0), COALESCE(BOOL_OR(is_primary), FALSE)
+			FROM public.product_media
+			WHERE product_id = $1::uuid`, productID,
+		).Scan(&existingCount, &nextPos, &hasPrimary); err != nil {
+			return err
+		}
+
+		position := nextPos
+		if input.Position != nil {
+			position = *input.Position
+		}
+		isPrimary := !hasPrimary
+		if input.IsPrimary != nil {
+			isPrimary = *input.IsPrimary
+		}
+		if isPrimary {
+			if _, err := tx.Exec(ctx, `
+				UPDATE public.product_media
+				SET is_primary = FALSE
+				WHERE product_id = $1::uuid AND is_primary = TRUE`, productID); err != nil {
+				return err
+			}
+		}
+
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO public.product_media (tenant_id, store_id, product_id, media_id, position, is_primary)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6)`,
+			sc.TenantID, sc.StoreID, productID, input.MediaID, position, isPrimary,
+		); err != nil {
+			if isUniqueViolation(err, "product_media_product_media_unique") {
+				return fmt.Errorf("%w: media asset is already attached to this product", ErrConflict)
+			}
+			return err
+		}
+
+		byProd, err := loadProductMediaByProductIDs(ctx, tx, []string{productID})
+		if err != nil {
+			return err
+		}
+		for _, pm := range byProd[productID] {
+			if pm.MediaID == input.MediaID {
+				out = pm
+				return nil
+			}
+		}
+		return ErrNotFound
+	})
+	if err != nil {
+		return ProductMedia{}, err
+	}
+	return out, nil
+}
+
+// UpdateProductMedia updates ordering or promotes a different attached image to primary atomically.
+func (r *PostgresRepository) UpdateProductMedia(ctx context.Context, sc middleware.StoreContext, productID, mediaID string, input UpdateProductMediaInput) (ProductMedia, error) {
+	var out ProductMedia
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		var linkID string
+		var curPos int
+		var curPrimary bool
+		if err := tx.QueryRow(ctx, `
+			SELECT id::text, position, is_primary
+			FROM public.product_media
+			WHERE product_id = $1::uuid AND media_id = $2::uuid
+			FOR UPDATE`, productID, mediaID,
+		).Scan(&linkID, &curPos, &curPrimary); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+
+		newPos := curPos
+		if input.Position != nil {
+			newPos = *input.Position
+		}
+		newPrimary := curPrimary
+		if input.IsPrimary != nil {
+			newPrimary = *input.IsPrimary
+		}
+
+		if newPrimary && !curPrimary {
+			if _, err := tx.Exec(ctx, `
+				UPDATE public.product_media
+				SET is_primary = FALSE
+				WHERE product_id = $1::uuid AND is_primary = TRUE`, productID); err != nil {
+				return err
+			}
+		}
+
+		if _, err := tx.Exec(ctx, `
+			UPDATE public.product_media
+			SET position = $2, is_primary = $3
+			WHERE id = $1::uuid`, linkID, newPos, newPrimary); err != nil {
+			return err
+		}
+
+		byProd, err := loadProductMediaByProductIDs(ctx, tx, []string{productID})
+		if err != nil {
+			return err
+		}
+		for _, pm := range byProd[productID] {
+			if pm.MediaID == mediaID {
+				out = pm
+				return nil
+			}
+		}
+		return ErrNotFound
+	})
+	if err != nil {
+		return ProductMedia{}, err
+	}
+	return out, nil
+}
+
+// DetachProductMedia unlinks a media asset from productID without deleting the underlying Media Library asset.
+// If the removed image was primary, the next remaining image by position is promoted automatically.
+func (r *PostgresRepository) DetachProductMedia(ctx context.Context, sc middleware.StoreContext, productID, mediaID string) error {
+	return r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		var wasPrimary bool
+		if err := tx.QueryRow(ctx, `
+			DELETE FROM public.product_media
+			WHERE product_id = $1::uuid AND media_id = $2::uuid
+			RETURNING is_primary`, productID, mediaID,
+		).Scan(&wasPrimary); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if wasPrimary {
+			_, err := tx.Exec(ctx, `
+				WITH next_primary AS (
+					SELECT id
+					FROM public.product_media
+					WHERE product_id = $1::uuid
+					ORDER BY position ASC, created_at ASC, id ASC
+					LIMIT 1
+				)
+				UPDATE public.product_media pm
+				SET is_primary = TRUE
+				FROM next_primary np
+				WHERE pm.id = np.id`, productID)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func loadProductMediaByProductIDs(ctx context.Context, tx pgx.Tx, productIDs []string) (map[string][]ProductMedia, error) {
+	out := make(map[string][]ProductMedia, len(productIDs))
+	if len(productIDs) == 0 {
+		return out, nil
+	}
+
+	rows, err := tx.Query(ctx, `
+		SELECT
+			pm.id::text, pm.media_id::text, pm.product_id::text,
+			m.alt_text, m.mime_type, m.width, m.height, m.file_size_bytes,
+			pm.position, pm.is_primary, pm.created_at
+		FROM public.product_media pm
+		INNER JOIN public.media m
+			ON m.tenant_id = pm.tenant_id AND m.store_id = pm.store_id AND m.id = pm.media_id
+		WHERE pm.product_id = ANY($1::uuid[])
+		  AND m.upload_status = 'ready'
+		  AND m.object_key NOT LIKE 'staging/%'
+		ORDER BY pm.product_id ASC, pm.is_primary DESC, pm.position ASC, pm.created_at ASC`,
+		productIDs,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var mediaIDs []string
+	seenMedia := make(map[string]struct{})
+	for rows.Next() {
+		var pm ProductMedia
+		if err := rows.Scan(
+			&pm.ID, &pm.MediaID, &pm.ProductID,
+			&pm.AltText, &pm.MimeType, &pm.Width, &pm.Height, &pm.FileSizeBytes,
+			&pm.Position, &pm.IsPrimary, &pm.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		pm.URL = "/api/v1/public/media/" + pm.MediaID
+		out[pm.ProductID] = append(out[pm.ProductID], pm)
+		if _, ok := seenMedia[pm.MediaID]; !ok {
+			seenMedia[pm.MediaID] = struct{}{}
+			mediaIDs = append(mediaIDs, pm.MediaID)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	if len(mediaIDs) > 0 {
+		vRows, err := tx.Query(ctx, `
+			SELECT media_id::text, variant_name, mime_type, width, height, file_size_bytes
+			FROM public.media_variants
+			WHERE media_id = ANY($1::uuid[])
+			  AND object_key NOT LIKE 'staging/%'
+			ORDER BY width ASC, variant_name ASC`,
+			mediaIDs,
+		)
+		if err != nil {
+			return nil, err
+		}
+		defer vRows.Close()
+
+		byMedia := make(map[string][]ProductMediaVariant, len(mediaIDs))
+		for vRows.Next() {
+			var mid string
+			var mv ProductMediaVariant
+			if err := vRows.Scan(&mid, &mv.Name, &mv.MimeType, &mv.Width, &mv.Height, &mv.FileSizeBytes); err != nil {
+				return nil, err
+			}
+			mv.URL = "/api/v1/public/media/" + mid + "?variant=" + mv.Name
+			byMedia[mid] = append(byMedia[mid], mv)
+		}
+		if err := vRows.Err(); err != nil {
+			return nil, err
+		}
+		for pid := range out {
+			for i := range out[pid] {
+				out[pid][i].Variants = byMedia[out[pid][i].MediaID]
+			}
+		}
+	}
+
+	return out, nil
+}
+
+func applyPublicProductMedia(p *PublicProduct, images []ProductMedia) {
+	if len(images) == 0 {
+		return
+	}
+	p.Images = images
+	primary := images[0]
+	for _, img := range images {
+		if img.IsPrimary {
+			primary = img
+			break
+		}
+	}
+	u := primary.URL
+	p.ImageURL = &u
+	if primary.AltText != "" {
+		alt := primary.AltText
+		p.ImageAlt = &alt
+	}
+	p.ImageWidth = primary.Width
+	p.ImageHeight = primary.Height
+	p.ImageVariants = primary.Variants
 }
 
 func toPublicCategory(c Category) PublicCategory {

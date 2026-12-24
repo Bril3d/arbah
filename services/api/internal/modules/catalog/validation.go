@@ -28,8 +28,9 @@ const (
 )
 
 var (
-	decimalPriceRegex = regexp.MustCompile(`^\d{1,10}(?:\.\d{1,2})?$`)
-	skuRegex          = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	decimalPriceRegex      = regexp.MustCompile(`^\d{1,10}(?:\.\d{1,2})?$`)
+	skuRegex               = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	publicMediaPathPattern = regexp.MustCompile(`^/api/v1/public/media/[0-9a-fA-F-]{36}(?:\?variant=(?:thumbnail|small|medium|large|xlarge))?$`)
 )
 
 // ParseDecimalPrice parses a non-negative decimal price string without floating-point arithmetic,
@@ -89,11 +90,14 @@ func NormalizeSKU(raw string) (string, error) {
 	return sku, nil
 }
 
-// NormalizeImageURL validates an optional http/https image URL.
+// NormalizeImageURL validates an optional http/https image URL or canonical internal public media path.
 func NormalizeImageURL(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" || len(trimmed) > maxImageURLLength {
 		return "", fmt.Errorf("%w: image_url must be 1-%d characters", ErrInvalidInput, maxImageURLLength)
+	}
+	if publicMediaPathPattern.MatchString(trimmed) {
+		return trimmed, nil
 	}
 	u, err := url.Parse(trimmed)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

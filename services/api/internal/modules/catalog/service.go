@@ -13,8 +13,9 @@ import (
 
 // Service implements business rules and validation for catalog and public storefront endpoints.
 type Service struct {
-	repo     Repository
-	resolver StoreResolver
+	repo               Repository
+	resolver           StoreResolver
+	mediaPublicBaseURL string
 }
 
 // NewService constructs a catalog Service.
@@ -26,6 +27,43 @@ func NewService(repo Repository, resolver StoreResolver) (*Service, error) {
 		return nil, errors.New("catalog: store resolver must not be nil")
 	}
 	return &Service{repo: repo, resolver: resolver}, nil
+}
+
+// SetMediaPublicBaseURL configures an optional origin prepended to /api/v1/public/media/{id} URLs.
+func (s *Service) SetMediaPublicBaseURL(baseURL string) {
+	s.mediaPublicBaseURL = strings.TrimSuffix(strings.TrimSpace(baseURL), "/")
+}
+
+func (s *Service) qualifyProductMedia(items []ProductMedia) {
+	if s.mediaPublicBaseURL == "" {
+		return
+	}
+	for i := range items {
+		if strings.HasPrefix(items[i].URL, "/") {
+			items[i].URL = s.mediaPublicBaseURL + items[i].URL
+		}
+		for j := range items[i].Variants {
+			if strings.HasPrefix(items[i].Variants[j].URL, "/") {
+				items[i].Variants[j].URL = s.mediaPublicBaseURL + items[i].Variants[j].URL
+			}
+		}
+	}
+}
+
+func (s *Service) qualifyPublicProduct(p *PublicProduct) {
+	if s.mediaPublicBaseURL == "" {
+		return
+	}
+	if p.ImageURL != nil && strings.HasPrefix(*p.ImageURL, "/") {
+		full := s.mediaPublicBaseURL + *p.ImageURL
+		p.ImageURL = &full
+	}
+	for i := range p.ImageVariants {
+		if strings.HasPrefix(p.ImageVariants[i].URL, "/") {
+			p.ImageVariants[i].URL = s.mediaPublicBaseURL + p.ImageVariants[i].URL
+		}
+	}
+	s.qualifyProductMedia(p.Images)
 }
 
 // CreateCategory validates and creates a category in the authorized store.
@@ -276,16 +314,28 @@ func (s *Service) ListProducts(ctx context.Context, sc middleware.StoreContext, 
 	if err != nil {
 		return nil, PageMeta{}, err
 	}
-	return s.repo.ListProducts(ctx, sc, norm)
+	items, meta, err := s.repo.ListProducts(ctx, sc, norm)
+	if err != nil {
+		return nil, PageMeta{}, err
+	}
+	for i := range items {
+		s.qualifyProductMedia(items[i].Images)
+	}
+	return items, meta, nil
 }
 
-// GetProduct returns one store-scoped product with categories and variants.
+// GetProduct returns one store-scoped product with categories, variants, and attached images.
 func (s *Service) GetProduct(ctx context.Context, sc middleware.StoreContext, productID string) (Product, error) {
 	normID, ok := stores.NormalizeUUID(productID)
 	if !ok {
 		return Product{}, fmt.Errorf("%w: valid product id is required", ErrInvalidInput)
 	}
-	return s.repo.GetProduct(ctx, sc, normID)
+	p, err := s.repo.GetProduct(ctx, sc, normID)
+	if err != nil {
+		return Product{}, err
+	}
+	s.qualifyProductMedia(p.Images)
+	return p, nil
 }
 
 // UpdateProduct validates and applies partial updates to a store-scoped product.
@@ -568,6 +618,84 @@ func (s *Service) ArchiveVariant(ctx context.Context, sc middleware.StoreContext
 	return s.repo.ArchiveVariant(ctx, sc, normProdID, normVarID)
 }
 
+// ListProductMedia returns verified media assets attached to productID.
+func (s *Service) ListProductMedia(ctx context.Context, sc middleware.StoreContext, productID string) ([]ProductMedia, error) {
+	normProdID, ok := stores.NormalizeUUID(productID)
+	if !ok {
+		return nil, fmt.Errorf("%w: valid product id is required", ErrInvalidInput)
+	}
+	items, err := s.repo.ListProductMedia(ctx, sc, normProdID)
+	if err != nil {
+		return nil, err
+	}
+	s.qualifyProductMedia(items)
+	return items, nil
+}
+
+// AttachProductMedia attaches a ready store media record to productID.
+func (s *Service) AttachProductMedia(ctx context.Context, sc middleware.StoreContext, productID string, input AttachProductMediaInput) (ProductMedia, error) {
+	normProdID, ok := stores.NormalizeUUID(productID)
+	if !ok {
+		return ProductMedia{}, fmt.Errorf("%w: valid product id is required", ErrInvalidInput)
+	}
+	normMediaID, ok := stores.NormalizeUUID(input.MediaID)
+	if !ok {
+		return ProductMedia{}, fmt.Errorf("%w: valid media_id is required", ErrInvalidInput)
+	}
+	if input.Position != nil && *input.Position < 0 {
+		return ProductMedia{}, fmt.Errorf("%w: position must be non-negative", ErrInvalidInput)
+	}
+	pm, err := s.repo.AttachProductMedia(ctx, sc, normProdID, AttachProductMediaInput{
+		MediaID:   normMediaID,
+		Position:  input.Position,
+		IsPrimary: input.IsPrimary,
+	})
+	if err != nil {
+		return ProductMedia{}, err
+	}
+	slice := []ProductMedia{pm}
+	s.qualifyProductMedia(slice)
+	return slice[0], nil
+}
+
+// UpdateProductMedia updates position or primary flag on an attached product media record.
+func (s *Service) UpdateProductMedia(ctx context.Context, sc middleware.StoreContext, productID, mediaID string, input UpdateProductMediaInput) (ProductMedia, error) {
+	normProdID, ok := stores.NormalizeUUID(productID)
+	if !ok {
+		return ProductMedia{}, fmt.Errorf("%w: valid product id is required", ErrInvalidInput)
+	}
+	normMediaID, ok := stores.NormalizeUUID(mediaID)
+	if !ok {
+		return ProductMedia{}, fmt.Errorf("%w: valid media id is required", ErrInvalidInput)
+	}
+	if input.Position == nil && input.IsPrimary == nil {
+		return ProductMedia{}, fmt.Errorf("%w: at least one of position or is_primary is required", ErrInvalidInput)
+	}
+	if input.Position != nil && *input.Position < 0 {
+		return ProductMedia{}, fmt.Errorf("%w: position must be non-negative", ErrInvalidInput)
+	}
+	pm, err := s.repo.UpdateProductMedia(ctx, sc, normProdID, normMediaID, input)
+	if err != nil {
+		return ProductMedia{}, err
+	}
+	slice := []ProductMedia{pm}
+	s.qualifyProductMedia(slice)
+	return slice[0], nil
+}
+
+// DetachProductMedia removes a product-media link without deleting the library asset.
+func (s *Service) DetachProductMedia(ctx context.Context, sc middleware.StoreContext, productID, mediaID string) error {
+	normProdID, ok := stores.NormalizeUUID(productID)
+	if !ok {
+		return fmt.Errorf("%w: valid product id is required", ErrInvalidInput)
+	}
+	normMediaID, ok := stores.NormalizeUUID(mediaID)
+	if !ok {
+		return fmt.Errorf("%w: valid media id is required", ErrInvalidInput)
+	}
+	return s.repo.DetachProductMedia(ctx, sc, normProdID, normMediaID)
+}
+
 // ListPublicProducts resolves the verified storefront host and returns active public products.
 func (s *Service) ListPublicProducts(ctx context.Context, host string, filter ProductFilter) ([]PublicProduct, PageMeta, error) {
 	tc, err := s.resolveTenantContext(ctx, host)
@@ -578,7 +706,14 @@ func (s *Service) ListPublicProducts(ctx context.Context, host string, filter Pr
 	if err != nil {
 		return nil, PageMeta{}, err
 	}
-	return s.repo.ListPublicProducts(ctx, tc, norm)
+	items, meta, err := s.repo.ListPublicProducts(ctx, tc, norm)
+	if err != nil {
+		return nil, PageMeta{}, err
+	}
+	for i := range items {
+		s.qualifyPublicProduct(&items[i])
+	}
+	return items, meta, nil
 }
 
 // GetPublicProductBySlug resolves the verified storefront host and returns one active public product.
@@ -591,7 +726,12 @@ func (s *Service) GetPublicProductBySlug(ctx context.Context, host, slug string)
 	if err != nil {
 		return PublicProduct{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
-	return s.repo.GetPublicProductBySlug(ctx, tc, normSlug)
+	item, err := s.repo.GetPublicProductBySlug(ctx, tc, normSlug)
+	if err != nil {
+		return PublicProduct{}, err
+	}
+	s.qualifyPublicProduct(&item)
+	return item, nil
 }
 
 // ListPublicCategories resolves the verified storefront host and returns active public categories.
@@ -617,7 +757,14 @@ func (s *Service) ListPublicCategoryProducts(ctx context.Context, host, category
 	if err != nil {
 		return nil, PageMeta{}, err
 	}
-	return s.repo.ListPublicCategoryProducts(ctx, tc, normCatSlug, normFilter)
+	items, meta, err := s.repo.ListPublicCategoryProducts(ctx, tc, normCatSlug, normFilter)
+	if err != nil {
+		return nil, PageMeta{}, err
+	}
+	for i := range items {
+		s.qualifyPublicProduct(&items[i])
+	}
+	return items, meta, nil
 }
 
 func (s *Service) resolveTenantContext(ctx context.Context, host string) (database.TenantContext, error) {

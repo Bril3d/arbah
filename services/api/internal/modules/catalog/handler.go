@@ -98,6 +98,17 @@ type updateVariantRequest struct {
 	Options             map[string]string `json:"options"`
 }
 
+type attachProductMediaRequest struct {
+	MediaID   string `json:"media_id"`
+	Position  *int   `json:"position"`
+	IsPrimary *bool  `json:"is_primary"`
+}
+
+type updateProductMediaRequest struct {
+	Position  *int  `json:"position"`
+	IsPrimary *bool `json:"is_primary"`
+}
+
 // HandlerConfig holds HTTP configuration for catalog and public storefront endpoints.
 type HandlerConfig struct {
 	SessionCookieName string
@@ -190,6 +201,11 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		prods.GET("/:id/variants/:variantID", readStore, h.handleGetVariant)
 		prods.PATCH("/:id/variants/:variantID", csrfRequired, manageStore, h.handleUpdateVariant)
 		prods.DELETE("/:id/variants/:variantID", csrfRequired, manageStore, h.handleDeleteVariant)
+
+		prods.GET("/:id/media", readStore, h.handleListProductMedia)
+		prods.POST("/:id/media", csrfRequired, manageStore, h.handleAttachProductMedia)
+		prods.PATCH("/:id/media/:mediaID", csrfRequired, manageStore, h.handleUpdateProductMedia)
+		prods.DELETE("/:id/media/:mediaID", csrfRequired, manageStore, h.handleDetachProductMedia)
 	}
 }
 
@@ -508,6 +524,76 @@ func (h *Handler) handleDeleteVariant(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "archived", "request_id": middleware.RequestIDFromGin(c)})
+}
+
+func (h *Handler) handleListProductMedia(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		middleware.WriteError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	items, err := h.svc.ListProductMedia(c.Request.Context(), sc, c.Param("id"))
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"media": items, "request_id": middleware.RequestIDFromGin(c)})
+}
+
+func (h *Handler) handleAttachProductMedia(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		middleware.WriteError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	var req attachProductMediaRequest
+	if !middleware.DecodeStrictJSON(c, &req) {
+		return
+	}
+	pm, err := h.svc.AttachProductMedia(c.Request.Context(), sc, c.Param("id"), AttachProductMediaInput{
+		MediaID:   req.MediaID,
+		Position:  req.Position,
+		IsPrimary: req.IsPrimary,
+	})
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"media": pm, "request_id": middleware.RequestIDFromGin(c)})
+}
+
+func (h *Handler) handleUpdateProductMedia(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		middleware.WriteError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	var req updateProductMediaRequest
+	if !middleware.DecodeStrictJSON(c, &req) {
+		return
+	}
+	pm, err := h.svc.UpdateProductMedia(c.Request.Context(), sc, c.Param("id"), c.Param("mediaID"), UpdateProductMediaInput{
+		Position:  req.Position,
+		IsPrimary: req.IsPrimary,
+	})
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"media": pm, "request_id": middleware.RequestIDFromGin(c)})
+}
+
+func (h *Handler) handleDetachProductMedia(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		middleware.WriteError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	if err := h.svc.DetachProductMedia(c.Request.Context(), sc, c.Param("id"), c.Param("mediaID")); err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "detached", "request_id": middleware.RequestIDFromGin(c)})
 }
 
 func (h *Handler) handlePublicListProducts(c *gin.Context) {
