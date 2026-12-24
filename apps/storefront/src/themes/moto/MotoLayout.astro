@@ -1,0 +1,105 @@
+---
+import '@/styles/global.css';
+import type { StorefrontContext } from '@/lib/store-context';
+import MotoFooter from './MotoFooter.astro';
+import MotoHeader from './MotoHeader.astro';
+import MotoPreviewBanner from './MotoPreviewBanner.astro';
+
+interface Props {
+  ctx: StorefrontContext;
+  title?: string;
+  description?: string;
+  canonicalUrl?: string;
+  ogType?: string;
+  jsonLd?: Record<string, unknown>;
+  minimalNav?: boolean;
+  searchQuery?: string;
+}
+
+const {
+  ctx,
+  title = ctx.theme.seoTitle,
+  description = ctx.theme.seoDescription,
+  canonicalUrl,
+  ogType = 'website',
+  jsonLd,
+  minimalNav = false,
+  searchQuery = '',
+} = Astro.props;
+
+const currentPath = Astro.url.pathname;
+const jsonLdText = jsonLd
+  ? JSON.stringify(jsonLd)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029')
+  : null;
+
+const usesEditorialFonts =
+  ctx.theme.tokens.fontDisplay.includes('Newsreader') ||
+  ctx.theme.tokens.fontBody.includes('Plus Jakarta Sans');
+
+const fontHref = usesEditorialFonts
+  ? 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap'
+  : 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';
+---
+
+<!doctype html>
+<html lang="en" style={ctx.theme.styleVars}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={ctx.theme.brandName} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+    {ctx.theme.heroImageUrl && <meta property="og:image" content={ctx.theme.heroImageUrl} />}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href={fontHref} rel="stylesheet" />
+    {jsonLdText && <script is:inline type="application/ld+json" set:html={jsonLdText} />}
+  </head>
+  <body class="min-h-screen flex flex-col bg-canvas text-ink font-ui selection:bg-accent selection:text-accent-ink">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-accent focus:text-accent-ink focus:px-4 focus:py-2 control-radius text-sm font-medium"
+    >
+      Skip to content
+    </a>
+
+    {ctx.isPreview && (
+      <MotoPreviewBanner
+        themeName={ctx.theme.themeDefinition.name}
+        revision={ctx.previewRevision}
+      />
+    )}
+
+    <MotoHeader
+      ctx={ctx}
+      currentPath={currentPath}
+      minimalNav={minimalNav}
+      searchQuery={searchQuery}
+    />
+
+    <main id="main-content" class="flex-1">
+      <slot />
+    </main>
+
+    <MotoFooter ctx={ctx} />
+
+    <script is:inline>
+      window.addEventListener('arbah:cart-updated', (ev) => {
+        const badge = document.getElementById('header-cart-badge');
+        if (!badge || !ev || !ev.detail) return;
+        if (typeof ev.detail.itemCount === 'number') {
+          badge.textContent = String(ev.detail.itemCount);
+        }
+      });
+    </script>
+  </body>
+</html>

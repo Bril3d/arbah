@@ -1,33 +1,41 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
-  --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --color-canvas: var(--arbah-bg-canvas, #F8F8F6);
+  --font-display: "Space Grotesk", "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-canvas: var(--arbah-bg-canvas, #F4F5F6);
   --color-surface: var(--arbah-bg-surface, #FFFFFF);
-  --color-muted: var(--arbah-bg-muted, #EFECE6);
-  --color-ink: var(--arbah-text-ink, #181816);
-  --color-ink-muted: var(--arbah-text-muted, #5B5A55);
-  --color-hairline: var(--arbah-border-hairline, #DEDCD6);
-  --color-accent: var(--arbah-accent-primary, #1B4332);
+  --color-muted: var(--arbah-bg-muted, #E8EBEE);
+  --color-header: var(--arbah-header-bg, #14181F);
+  --color-header-ink: var(--arbah-header-ink, #FFFFFF);
+  --color-ink: var(--arbah-text-ink, #14181F);
+  --color-ink-muted: var(--arbah-text-muted, #4A5568);
+  --color-hairline: var(--arbah-border-hairline, #D2D7DF);
+  --color-accent: var(--arbah-accent-primary, #C83E1D);
   --color-accent-ink: var(--arbah-accent-primary-ink, #FFFFFF);
-  --color-highlight: var(--arbah-accent-secondary, #9A6B2F);
+  --color-highlight: var(--arbah-accent-secondary, #1E3A5F);
   --color-danger: #9B2226;
-  --color-success: #2D6A4F;
+  --color-success: #1E6B45;
 }
 
 :root {
-  --arbah-bg-canvas: #F8F8F6;
+  --arbah-bg-canvas: #F4F5F6;
   --arbah-bg-surface: #FFFFFF;
-  --arbah-bg-muted: #EFECE6;
-  --arbah-text-ink: #181816;
-  --arbah-text-muted: #5B5A55;
-  --arbah-border-hairline: #DEDCD6;
-  --arbah-accent-primary: #1B4332;
+  --arbah-bg-muted: #E8EBEE;
+  --arbah-header-bg: #14181F;
+  --arbah-header-ink: #FFFFFF;
+  --arbah-text-ink: #14181F;
+  --arbah-text-muted: #4A5568;
+  --arbah-border-hairline: #D2D7DF;
+  --arbah-accent-primary: #C83E1D;
   --arbah-accent-primary-ink: #FFFFFF;
-  --arbah-accent-secondary: #9A6B2F;
+  --arbah-accent-secondary: #1E3A5F;
   --arbah-radius-control: 2px;
-  --arbah-radius-card: 0px;
+  --arbah-radius-card: 2px;
+  --arbah-font-display: "Space Grotesk", "Inter", system-ui, -apple-system, sans-serif;
+  --arbah-font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --arbah-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 html {
@@ -38,12 +46,17 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.font-editorial {
+.font-editorial,
+.font-display {
   font-family: var(--arbah-font-display, var(--font-display));
 }
 
 .font-ui {
   font-family: var(--arbah-font-body, var(--font-sans));
+}
+
+.font-mono-code {
+  font-family: var(--arbah-font-mono, var(--font-mono));
 }
 
 .tabular-nums {
@@ -55,14 +68,15 @@ html {
 }
 
 .card-radius {
-  border-radius: var(--arbah-radius-card, 0px);
+  border-radius: var(--arbah-radius-card, 2px);
 }
 
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--arbah-accent-primary);
   outline-offset: 2px;
 }

@@ -68,7 +68,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
       } & ApiErrorPayload;
 
       if (!resp.ok || !data.cart) {
-        setErrorMsg(data.error?.message ?? 'Unable to update your shopping bag.');
+        setErrorMsg(data.error?.message ?? 'Unable to update your shopping cart.');
         return;
       }
       setCart(data.cart);
@@ -80,7 +80,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
         setShippingMethods(data.shipping_methods);
       }
     } catch {
-      setErrorMsg('Connection issue while updating your bag. Please try again.');
+      setErrorMsg('Connection issue while updating your cart. Please try again.');
     } finally {
       setBusyKey(null);
     }
@@ -108,7 +108,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
   if (!cart || cart.items.length === 0) {
     return (
       <div className="bg-surface border border-hairline p-10 sm:p-14 text-center space-y-5 card-radius">
-        <h1 className="font-editorial text-3xl sm:text-4xl text-ink">Your shopping bag is empty</h1>
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-ink">Your shopping cart is empty</h1>
         <p className="text-sm text-ink-muted max-w-md mx-auto">
           Add products from the catalog to preview live server-calculated shipping, discounts, and taxes.
         </p>
@@ -130,8 +130,8 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
     <div className="space-y-8">
       <div className="border-b border-hairline pb-5 flex flex-wrap items-baseline justify-between gap-4">
         <div>
-          <h1 className="font-editorial text-3xl sm:text-5xl font-medium tracking-tight text-ink">
-            Shopping bag
+          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink">
+            Shopping cart
           </h1>
           <p className="text-sm text-ink-muted mt-1 tabular-nums">
             {cart.item_count} {cart.item_count === 1 ? 'item' : 'items'} · {cur}
@@ -144,7 +144,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
           onClick={() => mutateCart('clear', '/api/storefront/public/cart', 'DELETE')}
           className="text-xs font-medium text-ink-muted hover:text-danger underline underline-offset-4 cursor-pointer disabled:opacity-40"
         >
-          Clear bag
+          Clear cart
         </button>
       </div>
 
@@ -180,11 +180,11 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <a
                       href={`/products/${encodeURIComponent(item.product_slug)}`}
-                      className="font-editorial text-xl text-ink hover:underline underline-offset-4"
+                      className="font-display text-lg font-semibold text-ink hover:underline underline-offset-4"
                     >
                       {item.name}
                     </a>
-                    <span className="text-xs text-ink-muted tabular-nums">SKU: {item.sku}</span>
+                    <span className="font-mono-code text-xs text-ink-muted">SKU: {item.sku}</span>
                   </div>
 
                   {optionList && <div className="text-xs text-ink-muted">{optionList}</div>}
@@ -265,7 +265,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
 
         <aside className="lg:col-span-4 space-y-6">
           <div className="bg-surface border border-hairline p-6 space-y-5 card-radius">
-            <h2 className="font-editorial text-2xl text-ink border-b border-hairline pb-3">
+            <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
               Order summary
             </h2>
 

@@ -1,0 +1,33 @@
+---
+interface Props {
+  themeName: string;
+  revision?: number | null;
+}
+
+const { themeName, revision } = Astro.props;
+---
+
+<aside
+  aria-label="Draft preview notice"
+  class="bg-[#14181F] text-white border-b-2 border-[#F59E0B] text-xs sm:text-sm"
+>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <span class="inline-flex items-center px-2 py-0.5 bg-[#F59E0B] text-[#14181F] font-semibold text-xs control-radius">
+        Draft Preview
+      </span>
+      <span class="font-medium">
+        Draft Preview Mode — Changes are not live to shoppers ({themeName}{typeof revision === 'number' ? ` · Rev ${revision}` : ''}).
+      </span>
+    </div>
+
+    <form method="post" action="/api/storefront/preview/exit" class="shrink-0">
+      <button
+        type="submit"
+        class="px-3 py-1.5 border border-white/40 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold control-radius transition-colors cursor-pointer"
+      >
+        Exit preview
+      </button>
+    </form>
+  </div>
+</aside>

@@ -336,9 +336,9 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
   if (!cart || cart.items.length === 0) {
     return (
       <div className="bg-surface border border-hairline p-10 sm:p-14 text-center space-y-5 card-radius">
-        <h1 className="font-editorial text-3xl text-ink">No items ready for checkout</h1>
+        <h1 className="font-display text-3xl font-bold text-ink">No items ready for checkout</h1>
         <p className="text-sm text-ink-muted max-w-md mx-auto">
-          Your shopping bag is currently empty. Add items before checking out.
+          Your shopping cart is currently empty. Add items before checking out.
         </p>
         <div>
           <a
@@ -362,7 +362,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
         )}
 
         <section className="bg-surface border border-hairline p-6 sm:p-8 space-y-5 card-radius">
-          <h2 className="font-editorial text-2xl text-ink border-b border-hairline pb-3">
+          <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
             Contact details
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -426,7 +426,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
         </section>
 
         <section className="bg-surface border border-hairline p-6 sm:p-8 space-y-5 card-radius">
-          <h2 className="font-editorial text-2xl text-ink border-b border-hairline pb-3">
+          <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
             Shipping address
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -614,7 +614,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
 
         <section className="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius">
           <div className="flex items-center justify-between border-b border-hairline pb-3">
-            <h2 className="font-editorial text-2xl text-ink">Delivery method</h2>
+            <h2 className="font-display text-xl font-bold text-ink">Delivery method</h2>
             <button
               type="button"
               onClick={() =>
@@ -683,7 +683,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
         </section>
 
         <section className="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius">
-          <h2 className="font-editorial text-2xl text-ink border-b border-hairline pb-3">
+          <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
             Payment method
           </h2>
           {paymentMethods.length > 0 ? (
@@ -722,8 +722,8 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
         </section>
       </div>
 
-      <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-surface border border-hairline p-6 sm:p-8 space-y-5 card-radius">
-        <h2 className="font-editorial text-2xl text-ink border-b border-hairline pb-3">
+      <aside className="lg:col-span-5 lg:sticky lg:top-28 bg-surface border border-hairline p-6 sm:p-8 space-y-5 card-radius">
+        <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
           Order review
         </h2>
 

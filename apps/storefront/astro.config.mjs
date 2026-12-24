@@ -10,8 +10,10 @@ export default defineConfig({
     mode: 'standalone',
   }),
   integrations: [react()],
+  // Multi-tenant custom domains are resolved dynamically per request;
+  // strict same-origin and Sec-Fetch-Site verification is enforced in src/middleware.ts.
   security: {
-    checkOrigin: true,
+    checkOrigin: false,
   },
   vite: {
     plugins: [tailwindcss()],

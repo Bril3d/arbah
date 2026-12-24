@@ -1,0 +1,81 @@
+---
+import type { SanitizedPageSection } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+import type { PublicProduct } from '@/lib/types';
+import BrandStorySection from './sections/BrandStorySection.astro';
+import CategoryGridSection from './sections/CategoryGridSection.astro';
+import FaqOrNoticesSection from './sections/FaqOrNoticesSection.astro';
+import FeaturedProductsSection from './sections/FeaturedProductsSection.astro';
+import FeatureStripSection from './sections/FeatureStripSection.astro';
+import HeroShowcaseSection from './sections/HeroShowcaseSection.astro';
+import PromoBannerSection from './sections/PromoBannerSection.astro';
+
+interface Props {
+  ctx: StorefrontContext;
+  sections: SanitizedPageSection[];
+  newestProducts?: PublicProduct[];
+  categoryProductsBySlug?: Record<string, PublicProduct[]>;
+  storeHasAnyProducts?: boolean;
+}
+
+const {
+  ctx,
+  sections,
+  newestProducts = [],
+  categoryProductsBySlug = {},
+  storeHasAnyProducts = newestProducts.length > 0,
+} = Astro.props;
+
+const leadProduct = newestProducts[0] ?? null;
+const showSku = ctx.theme.pages.catalog.settings.show_sku_on_cards;
+const showStockBadge = ctx.theme.pages.catalog.settings.show_stock_badge;
+---
+
+{sections.map((section) => {
+  if (section.type === 'hero_showcase') {
+    return (
+      <HeroShowcaseSection
+        ctx={ctx}
+        settings={section.settings}
+        leadProduct={leadProduct}
+      />
+    );
+  }
+  if (section.type === 'category_grid') {
+    return (
+      <CategoryGridSection
+        settings={section.settings}
+        categories={ctx.categories}
+      />
+    );
+  }
+  if (section.type === 'featured_products') {
+    const items =
+      section.settings.filter === 'category' && section.settings.category_slug
+        ? categoryProductsBySlug[section.settings.category_slug] ?? []
+        : newestProducts;
+    return (
+      <FeaturedProductsSection
+        settings={section.settings}
+        products={items}
+        storeHasAnyProducts={storeHasAnyProducts}
+        currencyCode={ctx.store.currency_code}
+        showSku={showSku}
+        showStockBadge={showStockBadge}
+      />
+    );
+  }
+  if (section.type === 'feature_strip') {
+    return <FeatureStripSection settings={section.settings} />;
+  }
+  if (section.type === 'promo_banner') {
+    return <PromoBannerSection settings={section.settings} />;
+  }
+  if (section.type === 'brand_story') {
+    return <BrandStorySection settings={section.settings} />;
+  }
+  if (section.type === 'faq_or_notices') {
+    return <FaqOrNoticesSection settings={section.settings} />;
+  }
+  return null;
+})}

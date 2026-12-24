@@ -41,7 +41,7 @@ const billingAddr = order?.addresses.find((a) => a.address_type === 'billing');
   <StoreLayout ctx={ctx} title={`Verify order access — ${ctx.theme.brandName}`}>
     <section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-6">
       <div class="space-y-2 border-b border-hairline pb-5">
-        <h1 class="font-editorial text-3xl font-medium text-ink">Access required for {rawOrderNumber}</h1>
+        <h1 class="font-display text-3xl font-bold text-ink">Access required for {rawOrderNumber}</h1>
         <p class="text-sm text-ink-muted">
           Enter your guest access token to view this order's status and receipt.
         </p>
@@ -61,7 +61,7 @@ const billingAddr = order?.addresses.find((a) => a.address_type === 'billing');
           <div class="text-xs font-medium text-success">
             {justPlaced ? 'Order confirmed' : 'Order record'}
           </div>
-          <h1 class="font-editorial text-3xl sm:text-5xl font-medium tracking-tight text-ink tabular-nums">
+          <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink tabular-nums">
             {order.order_number}
           </h1>
           <p class="text-xs text-ink-muted">
@@ -91,7 +91,7 @@ const billingAddr = order?.addresses.find((a) => a.address_type === 'billing');
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div class="lg:col-span-8 space-y-6">
           <div class="bg-surface border border-hairline p-6 space-y-4 card-radius">
-            <h2 class="font-editorial text-2xl text-ink border-b border-hairline pb-3">Items</h2>
+            <h2 class="font-display text-xl font-bold text-ink border-b border-hairline pb-3">Items</h2>
             <ul class="divide-y divide-hairline">
               {order.items.map((item) => (
                 <li class="py-4 flex justify-between gap-4 text-sm">
@@ -156,7 +156,7 @@ const billingAddr = order?.addresses.find((a) => a.address_type === 'billing');
 
           {order.timeline && order.timeline.length > 0 && (
             <div class="bg-surface border border-hairline p-6 space-y-4 card-radius">
-              <h2 class="font-editorial text-2xl text-ink border-b border-hairline pb-3">Status history</h2>
+              <h2 class="font-display text-xl font-bold text-ink border-b border-hairline pb-3">Status history</h2>
               <ul class="space-y-3 text-sm">
                 {order.timeline.map((ev) => (
                   <li class="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline/60 pb-2 last:border-b-0">
@@ -175,7 +175,7 @@ const billingAddr = order?.addresses.find((a) => a.address_type === 'billing');
         </div>
 
         <aside class="lg:col-span-4 bg-surface border border-hairline p-6 space-y-4 card-radius">
-          <h2 class="font-editorial text-2xl text-ink border-b border-hairline pb-3">Totals</h2>
+          <h2 class="font-display text-xl font-bold text-ink border-b border-hairline pb-3">Totals</h2>
           <dl class="space-y-2 text-sm tabular-nums">
             <div class="flex justify-between">
               <dt class="text-ink-muted">Subtotal</dt>

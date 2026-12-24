@@ -106,7 +106,7 @@ export default function ProductPurchaseIsland({ product }: Props) {
 
       const body = (await resp.json().catch(() => ({}))) as { cart?: Cart } & ApiErrorPayload;
       if (!resp.ok || !body.cart) {
-        setErrorMsg(body.error?.message ?? 'Unable to add this item to your bag.');
+        setErrorMsg(body.error?.message ?? 'Unable to add this item to your cart.');
         return;
       }
 
@@ -117,7 +117,7 @@ export default function ProductPurchaseIsland({ product }: Props) {
         }),
       );
     } catch {
-      setErrorMsg('Network error while adding to your bag. Please try again.');
+      setErrorMsg('Network error while adding to your cart. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -147,7 +147,11 @@ export default function ProductPurchaseIsland({ product }: Props) {
                 ? 'Combination unavailable'
                 : 'Out of stock'}
           </span>
-          {displaySku && <span className="tabular-nums">SKU: {displaySku}</span>}
+          {displaySku && (
+            <span className="font-mono-code bg-muted px-2 py-0.5 border border-hairline text-ink">
+              SKU: {displaySku}
+            </span>
+          )}
           {typeof displayWeight === 'number' && displayWeight > 0 && (
             <span className="tabular-nums">{displayWeight}g</span>
           )}
@@ -235,7 +239,7 @@ export default function ProductPurchaseIsland({ product }: Props) {
           disabled={!isAvailable || submitting}
           className="flex-1 bg-accent text-accent-ink px-6 py-3 text-sm font-semibold control-radius transition-opacity hover:opacity-90 disabled:opacity-40 cursor-pointer"
         >
-          {submitting ? 'Adding to bag...' : isAvailable ? 'Add to bag' : 'Out of stock'}
+          {submitting ? 'Adding to cart...' : isAvailable ? 'Add to cart' : 'Out of stock'}
         </button>
       </div>
 
@@ -251,7 +255,7 @@ export default function ProductPurchaseIsland({ product }: Props) {
           className="border border-hairline bg-muted/60 p-4 control-radius space-y-3"
         >
           <div className="flex items-center justify-between text-sm">
-            <span className="font-medium text-ink">Added to your bag</span>
+            <span className="font-medium text-ink">Added to your cart</span>
             <span className="tabular-nums text-ink-muted">
               {addedCart.item_count} {addedCart.item_count === 1 ? 'item' : 'items'} · {formatMoney(addedCart.grand_total, addedCart.currency_code)}
             </span>
@@ -261,7 +265,7 @@ export default function ProductPurchaseIsland({ product }: Props) {
               href="/cart"
               className="flex-1 text-center border border-ink bg-surface text-ink py-2 text-xs font-semibold control-radius hover:bg-muted transition-colors"
             >
-              View bag
+              View cart
             </a>
             <a
               href="/checkout"

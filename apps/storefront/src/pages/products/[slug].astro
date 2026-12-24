@@ -4,9 +4,15 @@ import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import UnavailableView from '@/components/UnavailableView.astro';
 import StoreLayout from '@/layouts/StoreLayout.astro';
 import { fetchPublicProduct } from '@/lib/api-server';
-import { buildCanonicalUrl, buildProductImageFallback, buildProductJsonLd } from '@/lib/format';
+import {
+  buildCanonicalUrl,
+  buildProductImageFallback,
+  buildProductJsonLd,
+  extractOptionAxes,
+} from '@/lib/format';
 import { loadStorefrontContext } from '@/lib/store-context';
 import type { PublicProduct } from '@/lib/types';
+import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 const slug = Astro.params['slug'] ?? '';
@@ -34,6 +40,69 @@ const jsonLd =
     : undefined;
 const primaryImage = product ? (product.image_url ?? buildProductImageFallback(product)) : null;
 const primaryAlt = product ? (product.image_alt || product.name) : '';
+
+const productSettings = ctx.ok
+  ? ctx.theme.pages.product.settings
+  : { show_specs_table: true, show_weight: true, show_compatibility_notice: false };
+const productSections = ctx.ok ? ctx.theme.pages.product.sections : [];
+
+interface SpecRow {
+  label: string;
+  value: string;
+  mono?: boolean;
+}
+
+const specRows: SpecRow[] = [];
+if (product) {
+  if (product.brand) {
+    specRows.push({ label: 'Brand', value: product.brand });
+  }
+  const primarySku =
+    product.product_type === 'simple'
+      ? product.sku
+      : product.variants && product.variants.length > 0
+        ? product.variants.map((v) => v.sku).filter(Boolean).join(', ')
+        : product.sku;
+  if (primarySku) {
+    specRows.push({ label: 'SKU', value: primarySku, mono: true });
+  }
+  specRows.push({
+    label: 'Configuration',
+    value: product.product_type === 'variable' ? 'Variable options' : 'Standard specification',
+  });
+  const variantWeights = (product.variants ?? [])
+    .map((v) => v.weight_grams)
+    .filter((w): w is number => typeof w === 'number' && w > 0);
+  const resolvedWeight =
+    typeof product.weight_grams === 'number' && product.weight_grams > 0
+      ? `${product.weight_grams} g`
+      : variantWeights.length > 0
+        ? `${Array.from(new Set(variantWeights)).join(' / ')} g`
+        : null;
+  if (productSettings.show_weight && resolvedWeight) {
+    specRows.push({ label: 'Weight', value: resolvedWeight });
+  }
+  if (product.categories && product.categories.length > 0) {
+    specRows.push({
+      label: 'Categories',
+      value: product.categories.map((c) => c.name).join(', '),
+    });
+  }
+  if (product.variants && product.variants.length > 0) {
+    const axes = extractOptionAxes(product.variants);
+    for (const axis of axes) {
+      specRows.push({
+        label: axis.name,
+        value: axis.values.join(', '),
+      });
+    }
+  }
+}
+
+const verifiedCompatibility =
+  product && Array.isArray(product.compatibility) && product.compatibility.length > 0
+    ? product.compatibility
+    : null;
 ---
 
 {!ctx.ok ? (
@@ -41,12 +110,12 @@ const primaryAlt = product ? (product.image_alt || product.name) : '';
 ) : notFound || !product ? (
   <StoreLayout ctx={ctx} title={`Product not found — ${ctx.theme.brandName}`}>
     <section class="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
-      <h1 class="font-editorial text-4xl text-ink">Product not found</h1>
+      <h1 class="font-display text-3xl sm:text-4xl font-bold text-ink">Product not found</h1>
       <p class="text-sm text-ink-muted">This product is unavailable or no longer active in this storefront.</p>
       <div>
         <a
           href="/products"
-          class="inline-block bg-accent text-accent-ink px-5 py-2.5 text-sm font-medium control-radius"
+          class="inline-block bg-accent text-accent-ink px-5 py-2.5 text-sm font-semibold control-radius"
         >
           Browse all products
         </a>
@@ -62,8 +131,8 @@ const primaryAlt = product ? (product.image_alt || product.name) : '';
     ogType="product"
     jsonLd={jsonLd}
   >
-    <article class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-      <nav aria-label="Breadcrumb" class="mb-8 text-xs text-ink-muted flex flex-wrap items-center gap-2">
+    <article class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <nav aria-label="Breadcrumb" class="mb-6 text-xs text-ink-muted flex flex-wrap items-center gap-2">
         <a href="/" class="hover:text-ink">Home</a>
         <span>/</span>
         <a href="/products" class="hover:text-ink">Products</a>
@@ -82,9 +151,9 @@ const primaryAlt = product ? (product.image_alt || product.name) : '';
         <span class="text-ink font-medium">{product.name}</span>
       </nav>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
-        <div class="lg:col-span-7">
-          <div class="aspect-[5/4] sm:aspect-[4/3] lg:aspect-[5/4] border border-hairline bg-muted overflow-hidden card-radius">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        <div class="lg:col-span-7 space-y-6">
+          <div class="aspect-[5/4] sm:aspect-[4/3] border border-hairline bg-muted overflow-hidden card-radius">
             {primaryImage || (product.image_variants && product.image_variants.length > 0) ? (
               <ResponsiveImage
                 src={primaryImage}
@@ -100,27 +169,103 @@ const primaryAlt = product ? (product.image_alt || product.name) : '';
                 class="w-full h-full object-cover"
               />
             ) : (
-              <div class="w-full h-full p-7 sm:p-12 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-ink-muted border-b border-hairline pb-4">
-                  <span>{product.brand || ctx.theme.brandName}</span>
-                  <span>{product.product_type === 'variable' ? 'Variable edition' : 'Standard edition'}</span>
+              <div class="w-full h-full p-6 sm:p-10 flex flex-col justify-between bg-muted">
+                <div class="flex items-center justify-between gap-2 text-xs text-ink-muted border-b border-hairline pb-3">
+                  <span class="font-semibold text-ink">{product.brand || ctx.theme.brandName}</span>
+                  {product.sku && (
+                    <span class="font-mono-code bg-surface px-2 py-0.5 border border-hairline text-ink">
+                      {product.sku}
+                    </span>
+                  )}
                 </div>
-                <div class="font-editorial text-3xl sm:text-5xl text-ink tracking-tight leading-tight max-w-lg">
+                <div class="font-display text-3xl sm:text-4xl font-bold text-ink tracking-tight leading-tight max-w-lg">
                   {product.name}
                 </div>
-                <div class="flex items-center justify-between text-xs text-ink-muted border-t border-hairline pt-4">
+                <div class="flex items-center justify-between text-xs text-ink-muted border-t border-hairline pt-3">
                   <span>{product.categories?.map((c) => c.name).join(', ') || 'Store catalog'}</span>
-                  <span class="tabular-nums">{product.currency_code}</span>
+                  <span class="tabular-nums font-medium">{product.currency_code}</span>
                 </div>
               </div>
             )}
           </div>
+
+          {product.description && (
+            <div class="bg-surface border border-hairline p-6 sm:p-8 space-y-3 card-radius">
+              <h2 class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
+                Product overview
+              </h2>
+              <p class="text-sm sm:text-base text-ink-muted leading-relaxed whitespace-pre-line max-w-[70ch]">
+                {product.description}
+              </p>
+            </div>
+          )}
+
+          {productSettings.show_specs_table && specRows.length > 0 && (
+            <section class="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius" aria-labelledby="specs-heading">
+              <h2 id="specs-heading" class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
+                Technical specifications
+              </h2>
+              <dl class="divide-y divide-hairline text-sm">
+                {specRows.map((row) => (
+                  <div class="py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
+                    <dt class="text-ink-muted font-medium">{row.label}</dt>
+                    <dd class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs sm:text-sm' : ''}`}>
+                      {row.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
+          {verifiedCompatibility ? (
+            <section class="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius" aria-labelledby="compat-heading">
+              <h2 id="compat-heading" class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
+                Verified vehicle compatibility
+              </h2>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm border-collapse">
+                  <thead>
+                    <tr class="border-b border-hairline text-xs text-ink-muted">
+                      <th class="py-2 pr-4 font-semibold">Make</th>
+                      <th class="py-2 pr-4 font-semibold">Model</th>
+                      <th class="py-2 pr-4 font-semibold">Years</th>
+                      <th class="py-2 font-semibold">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-hairline">
+                    {verifiedCompatibility.map((fit) => (
+                      <tr>
+                        <td class="py-2.5 pr-4 font-medium text-ink">{fit.make}</td>
+                        <td class="py-2.5 pr-4 text-ink">{fit.model}</td>
+                        <td class="py-2.5 pr-4 tabular-nums text-ink-muted">
+                          {fit.year_start && fit.year_end
+                            ? `${fit.year_start}–${fit.year_end}`
+                            : fit.year_start ?? fit.year_end ?? '—'}
+                        </td>
+                        <td class="py-2.5 text-ink-muted">{fit.notes || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : productSettings.show_compatibility_notice ? (
+            <section class="bg-surface border border-hairline p-5 sm:p-6 space-y-1.5 card-radius" aria-labelledby="compat-notice-heading">
+              <h2 id="compat-notice-heading" class="font-display text-base font-bold text-ink">
+                Fitment verification
+              </h2>
+              <p class="text-sm text-ink-muted leading-relaxed">
+                Contact store support with your vehicle model or VIN to verify fitment before ordering.
+              </p>
+            </section>
+          ) : null}
         </div>
 
-        <div class="lg:col-span-5 lg:row-span-2 lg:sticky lg:top-24 bg-surface border border-hairline p-6 sm:p-8 space-y-6 card-radius">
+        <aside class="lg:col-span-5 lg:sticky lg:top-28 bg-surface border border-hairline p-6 sm:p-8 space-y-6 card-radius">
           <div class="space-y-2">
-            {product.brand && <div class="text-xs font-medium text-ink-muted">{product.brand}</div>}
-            <h1 class="font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-ink leading-tight">
+            {product.brand && <div class="text-xs font-semibold text-ink-muted">{product.brand}</div>}
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink leading-tight">
               {product.name}
             </h1>
             {product.short_description && (
@@ -142,17 +287,12 @@ const primaryAlt = product ? (product.image_alt || product.name) : '';
               ))}
             </div>
           )}
-        </div>
-
-        {product.description && (
-          <div class="lg:col-span-7 bg-surface border border-hairline p-6 sm:p-8 space-y-3 card-radius">
-            <h2 class="text-sm font-semibold text-ink">Product details</h2>
-            <p class="text-sm sm:text-base text-ink-muted leading-relaxed whitespace-pre-line max-w-[70ch]">
-              {product.description}
-            </p>
-          </div>
-        )}
+        </aside>
       </div>
     </article>
+
+    {productSections.length > 0 && (
+      <MotoSectionRenderer ctx={ctx} sections={productSections} />
+    )}
   </StoreLayout>
 )}

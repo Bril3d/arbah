@@ -1,8 +1,12 @@
 ---
+import type { SanitizedPageSection } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+import type { CatalogPageSettings, PageMeta, PublicCategory, PublicProduct } from '@/lib/types';
+import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
 import ProductCard from './ProductCard.astro';
-import type { PageMeta, PublicCategory, PublicProduct } from '@/lib/types';
 
 interface Props {
+  ctx?: StorefrontContext;
   heading: string;
   description?: string;
   products: PublicProduct[];
@@ -15,9 +19,12 @@ interface Props {
   minPrice: string;
   maxPrice: string;
   errorMsg?: string | null;
+  catalogSettings?: CatalogPageSettings;
+  catalogSections?: SanitizedPageSection[];
 }
 
 const {
+  ctx,
   heading,
   description,
   products,
@@ -30,11 +37,24 @@ const {
   minPrice,
   maxPrice,
   errorMsg,
+  catalogSettings = {
+    grid_columns: 4,
+    show_sku_on_cards: true,
+    show_stock_badge: true,
+    show_category_pills: true,
+  },
+  catalogSections = [],
 } = Astro.props;
 
 const totalPages = Math.max(1, Math.ceil((pagination.total || 0) / Math.max(1, pagination.limit || 20)));
 const currentPage = Math.max(1, pagination.page || 1);
-const hasActiveFilters = Boolean(q || minPrice || maxPrice || (sort && sort !== 'newest') || (activeCategorySlug && basePath === '/products'));
+const hasActiveFilters = Boolean(
+  q || minPrice || maxPrice || (sort && sort !== 'newest') || (activeCategorySlug && basePath === '/products'),
+);
+const gridClass =
+  catalogSettings.grid_columns === 3
+    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
+    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5';
 
 function pageHref(targetPage: number): string {
   const qs = new URLSearchParams();
@@ -49,20 +69,20 @@ function pageHref(targetPage: number): string {
 }
 ---
 
-<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8">
-  <div class="border-b border-hairline pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
-    <div class="space-y-2 max-w-2xl">
-      <h1 class="font-editorial text-3xl sm:text-5xl font-medium tracking-tight text-ink">
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-7">
+  <div class="border-b border-hairline pb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div class="space-y-1.5 max-w-2xl">
+      <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink">
         {heading}
       </h1>
       {description && <p class="text-sm sm:text-base text-ink-muted leading-relaxed">{description}</p>}
     </div>
-    <div class="text-xs text-ink-muted tabular-nums">
+    <div class="text-xs font-medium text-ink-muted tabular-nums">
       {pagination.total} {pagination.total === 1 ? 'item' : 'items'}
     </div>
   </div>
 
-  {categories.length > 0 && (
+  {catalogSettings.show_category_pills && categories.length > 0 && (
     <div class="flex flex-wrap items-center gap-2" aria-label="Category filter">
       <a
         href="/products"
@@ -72,7 +92,7 @@ function pageHref(targetPage: number): string {
             : 'bg-surface text-ink border-hairline hover:border-ink'
         }`}
       >
-        All goods
+        All products
       </a>
       {categories.map((cat) => (
         <a
@@ -89,13 +109,17 @@ function pageHref(targetPage: number): string {
     </div>
   )}
 
-  <form method="get" action={basePath} class="bg-surface border border-hairline p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+  <form
+    method="get"
+    action={basePath}
+    class="bg-surface border border-hairline p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end card-radius"
+  >
     {activeCategorySlug && basePath === '/products' && (
       <input type="hidden" name="category" value={activeCategorySlug} />
     )}
 
     <div class="lg:col-span-4 space-y-1">
-      <label for="catalog-q" class="block text-xs font-medium text-ink-muted">Search</label>
+      <label for="catalog-q" class="block text-xs font-semibold text-ink-muted">Search</label>
       <input
         id="catalog-q"
         type="search"
@@ -107,7 +131,7 @@ function pageHref(targetPage: number): string {
     </div>
 
     <div class="lg:col-span-2 space-y-1">
-      <label for="catalog-min" class="block text-xs font-medium text-ink-muted">Min price</label>
+      <label for="catalog-min" class="block text-xs font-semibold text-ink-muted">Min price</label>
       <input
         id="catalog-min"
         type="text"
@@ -120,7 +144,7 @@ function pageHref(targetPage: number): string {
     </div>
 
     <div class="lg:col-span-2 space-y-1">
-      <label for="catalog-max" class="block text-xs font-medium text-ink-muted">Max price</label>
+      <label for="catalog-max" class="block text-xs font-semibold text-ink-muted">Max price</label>
       <input
         id="catalog-max"
         type="text"
@@ -133,7 +157,7 @@ function pageHref(targetPage: number): string {
     </div>
 
     <div class="lg:col-span-2 space-y-1">
-      <label for="catalog-sort" class="block text-xs font-medium text-ink-muted">Sort</label>
+      <label for="catalog-sort" class="block text-xs font-semibold text-ink-muted">Sort</label>
       <select
         id="catalog-sort"
         name="sort"
@@ -149,14 +173,14 @@ function pageHref(targetPage: number): string {
     <div class="lg:col-span-2 flex gap-2">
       <button
         type="submit"
-        class="flex-1 h-10 bg-accent text-accent-ink px-4 text-sm font-medium control-radius hover:opacity-90 transition-opacity cursor-pointer"
+        class="flex-1 h-10 bg-accent text-accent-ink px-4 text-sm font-semibold control-radius hover:opacity-90 transition-opacity cursor-pointer"
       >
         Apply
       </button>
       {hasActiveFilters && (
         <a
           href={basePath}
-          class="h-10 px-3 inline-flex items-center justify-center border border-hairline text-xs text-ink-muted hover:text-ink hover:border-ink control-radius"
+          class="h-10 px-3 inline-flex items-center justify-center border border-hairline text-xs font-medium text-ink-muted hover:text-ink hover:border-ink control-radius"
         >
           Clear
         </a>
@@ -165,22 +189,22 @@ function pageHref(targetPage: number): string {
   </form>
 
   {errorMsg ? (
-    <div role="alert" class="border border-danger/30 bg-danger/5 p-6 text-sm text-danger">
+    <div role="alert" class="border border-danger/30 bg-danger/5 p-6 text-sm text-danger card-radius">
       {errorMsg}
     </div>
   ) : products.length === 0 ? (
-    <div class="bg-surface border border-hairline p-10 text-center space-y-4">
-      <h2 class="font-editorial text-2xl text-ink">No matching items found</h2>
+    <div class="bg-surface border border-hairline p-10 text-center space-y-4 card-radius">
+      <h2 class="font-display text-2xl font-bold text-ink">No matching items found</h2>
       <p class="text-sm text-ink-muted max-w-md mx-auto">
         {hasActiveFilters
-          ? 'No active products match your current search or price bounds.'
+          ? 'No active products match your current search, SKU, or price bounds.'
           : 'This store has not published active catalog items here yet.'}
       </p>
       {hasActiveFilters && (
         <div>
           <a
             href={basePath}
-            class="inline-block bg-accent text-accent-ink px-5 py-2.5 text-sm font-medium control-radius hover:opacity-90"
+            class="inline-block bg-accent text-accent-ink px-5 py-2.5 text-sm font-semibold control-radius hover:opacity-90"
           >
             Reset filters
           </a>
@@ -189,8 +213,14 @@ function pageHref(targetPage: number): string {
     </div>
   ) : (
     <>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        {products.map((product) => <ProductCard product={product} />)}
+      <div class={gridClass}>
+        {products.map((product) => (
+          <ProductCard
+            product={product}
+            showSku={catalogSettings.show_sku_on_cards}
+            showStockBadge={catalogSettings.show_stock_badge}
+          />
+        ))}
       </div>
 
       {totalPages > 1 && (
@@ -221,3 +251,7 @@ function pageHref(targetPage: number): string {
     </>
   )}
 </section>
+
+{ctx && catalogSections.length > 0 && (
+  <MotoSectionRenderer ctx={ctx} sections={catalogSections} />
+)}

@@ -51,8 +51,10 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/products') : un
     title={`Catalog — ${ctx.theme.brandName}`}
     description={`Browse products at ${ctx.theme.brandName}.`}
     canonicalUrl={canonical}
+    searchQuery={q}
   >
     <CatalogBrowser
+      ctx={ctx}
       heading="All products"
       description={`Active assortment priced in ${ctx.store.currency_code}.`}
       products={products}
@@ -65,6 +67,8 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/products') : un
       minPrice={minPrice}
       maxPrice={maxPrice}
       errorMsg={errorMsg}
+      catalogSettings={ctx.theme.pages.catalog.settings}
+      catalogSections={ctx.theme.pages.catalog.sections}
     />
   </StoreLayout>
 )}

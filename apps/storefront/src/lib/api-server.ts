@@ -2,12 +2,14 @@ import type {
   ApiErrorPayload,
   Cart,
   PageMeta,
+  PreviewExchangeResult,
   PublicCategory,
   PublicOrder,
   PublicPaymentMethod,
   PublicProduct,
   PublicShippingMethod,
   PublicStoreResolution,
+  PublicThemeResolution,
 } from './types';
 
 export interface BackendResponse<T> {
@@ -135,6 +137,66 @@ export function buildProductQueryString(params: ProductQueryParams): string {
 
 export async function resolvePublicStore(host: string): Promise<BackendResponse<{ store: PublicStoreResolution }>> {
   return callBackendApi<{ store: PublicStoreResolution }>(host, '/public/store-resolution');
+}
+
+export function unwrapThemeResolution(payload: unknown): PublicThemeResolution | null {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return null;
+  }
+  const obj = payload as Record<string, unknown>;
+  const candidate =
+    obj['theme'] && typeof obj['theme'] === 'object'
+      ? obj['theme']
+      : obj['preview'] && typeof obj['preview'] === 'object'
+        ? obj['preview']
+        : obj;
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    return null;
+  }
+  const rec = candidate as Record<string, unknown>;
+  if (typeof rec['store_id'] === 'string' && rec['config'] && typeof rec['config'] === 'object') {
+    return rec as unknown as PublicThemeResolution;
+  }
+  return null;
+}
+
+export async function fetchPublicTheme(
+  host: string,
+): Promise<BackendResponse<PublicThemeResolution | { theme?: PublicThemeResolution }>> {
+  return callBackendApi<PublicThemeResolution | { theme?: PublicThemeResolution }>(host, '/public/theme');
+}
+
+export async function exchangeThemePreviewCode(
+  host: string,
+  code: string,
+): Promise<BackendResponse<PreviewExchangeResult>> {
+  return callBackendApi<PreviewExchangeResult>(host, '/public/theme-preview/exchange', {
+    method: 'POST',
+    body: JSON.stringify({ exchange_code: code, code }),
+  });
+}
+
+export async function fetchPublicThemePreview(
+  host: string,
+  previewToken: string,
+): Promise<BackendResponse<PublicThemeResolution | { preview?: PublicThemeResolution; theme?: PublicThemeResolution }>> {
+  return callBackendApi<PublicThemeResolution | { preview?: PublicThemeResolution; theme?: PublicThemeResolution }>(
+    host,
+    '/public/theme-preview',
+    {
+      headers: { 'X-Theme-Preview-Token': previewToken },
+    },
+  );
+}
+
+export async function exitThemePreview(
+  host: string,
+  previewToken: string,
+): Promise<BackendResponse<unknown>> {
+  return callBackendApi(host, '/public/theme-preview/exit', {
+    method: 'POST',
+    headers: { 'X-Theme-Preview-Token': previewToken },
+  });
 }
 
 export async function fetchPublicCategories(host: string): Promise<BackendResponse<{ categories: PublicCategory[] }>> {

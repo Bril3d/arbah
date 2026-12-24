@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeAccessibleInk, resolveStoreTheme, sanitizeSafeAssetUrl } from './theme';
-import type { PublicStoreResolution } from './types';
+import {
+  computeAccessibleInk,
+  resolveConfiguredTheme,
+  resolveStoreTheme,
+  sanitizeSafeAssetUrl,
+} from './theme';
+import type { PublicStoreResolution, PublicThemeResolution } from './types';
 
 function makeStore(publicSettings: Record<string, unknown>): PublicStoreResolution {
   return {
@@ -12,6 +17,94 @@ function makeStore(publicSettings: Record<string, unknown>): PublicStoreResoluti
     time_zone: 'UTC',
     domain: 'atelier.example.com',
     public_settings: publicSettings,
+  };
+}
+
+function makeThemeResolution(overrides: Partial<PublicThemeResolution> = {}): PublicThemeResolution {
+  return {
+    store_id: '00000000-0000-0000-0000-000000000101',
+    store_name: 'Apex Moto Supply',
+    store_slug: 'apex-moto',
+    currency_code: 'USD',
+    time_zone: 'UTC',
+    domain: 'apex.localhost',
+    theme_key: 'moto',
+    theme_version: '1.0.0',
+    revision: 2,
+    published_at: '2026-12-24T12:00:00Z',
+    is_draft: false,
+    config: {
+      global_settings: {
+        branding: {
+          brand_name: 'Apex Moto Supply',
+          tagline: 'OEM & track-tested components',
+          logo_url: 'https://cdn.example.com/apex.webp',
+          announcement: 'Free shipping over $150',
+        },
+        tokens: {
+          palette_preset: 'paddock_light',
+          bg_canvas: '#F4F5F6',
+          bg_surface: '#FFFFFF',
+          bg_muted: '#E8EBEE',
+          header_bg: '#14181F',
+          text_ink: '#14181F',
+          text_muted: '#4A5568',
+          border_hairline: '#D2D7DF',
+          accent_primary: '#C83E1D',
+          accent_secondary: '#1E3A5F',
+          font_preset: 'moto_industrial',
+          radius_preset: 'machined',
+        },
+        header: {
+          show_search: true,
+          search_placeholder: 'Search parts, SKUs, bikes',
+          show_order_lookup: true,
+        },
+        footer: {
+          support_note: 'Workshop support Mon-Sat',
+          show_store_meta: true,
+        },
+        seo: {
+          title: 'Apex Moto Supply',
+          description: 'Motorcycle parts and gear',
+        },
+      },
+      pages: {
+        home: {
+          sections: [
+            {
+              id: 'hero-main',
+              type: 'hero_showcase',
+              enabled: true,
+              settings: {
+                heading: 'Precision parts for street and track',
+                subheading: 'Verified stock and SKU search.',
+                primary_cta_label: 'Shop catalog',
+                primary_cta_href: '/products',
+              },
+            },
+          ],
+        },
+        catalog: {
+          sections: [],
+          settings: {
+            grid_columns: 4,
+            show_sku_on_cards: true,
+            show_stock_badge: true,
+            show_category_pills: true,
+          },
+        },
+        product: {
+          sections: [],
+          settings: {
+            show_specs_table: true,
+            show_weight: true,
+            show_compatibility_notice: false,
+          },
+        },
+      },
+    },
+    ...overrides,
   };
 }
 
@@ -61,7 +154,39 @@ describe('resolveStoreTheme', () => {
   it('computes accessible contrast and validates asset URLs cleanly', () => {
     expect(computeAccessibleInk('#FFFFFF')).toBe('#181816');
     expect(computeAccessibleInk('#1B4332')).toBe('#FFFFFF');
+    expect(computeAccessibleInk('#C83E1D')).toBe('#FFFFFF');
+    expect(computeAccessibleInk('#14181F')).toBe('#FFFFFF');
     expect(sanitizeSafeAssetUrl('/images/hero.jpg')).toBe('/images/hero.jpg');
     expect(sanitizeSafeAssetUrl('data:text/html,<script>')).toBeNull();
+  });
+});
+
+describe('resolveConfiguredTheme', () => {
+  it('resolves Moto tokens, accessible header/accent inks, and sanitized sections', () => {
+    const resolved = resolveConfiguredTheme(makeThemeResolution());
+    expect(resolved.themeKey).toBe('moto');
+    expect(resolved.fellBackFromTheme).toBeNull();
+    expect(resolved.tokens.headerBg).toBe('#14181F');
+    expect(resolved.tokens.headerInk).toBe('#FFFFFF');
+    expect(resolved.tokens.accentPrimary).toBe('#C83E1D');
+    expect(resolved.tokens.accentPrimaryInk).toBe('#FFFFFF');
+    expect(resolved.tokens.fontDisplay).toContain('Space Grotesk');
+    expect(resolved.styleVars).toContain('--arbah-header-bg:#14181F');
+    expect(resolved.styleVars).toContain('--arbah-header-ink:#FFFFFF');
+    expect(resolved.pages.home.sections).toHaveLength(1);
+  });
+
+  it('computes dark header ink on light header_bg and falls back cleanly from unimplemented themes', () => {
+    const res = makeThemeResolution({ theme_key: 'atelier' });
+    res.config.global_settings.tokens.header_bg = '#F4F5F6';
+    res.config.global_settings.tokens.accent_primary = '#F59E0B';
+    res.config.global_settings.branding.logo_url = 'javascript:alert(1)';
+
+    const resolved = resolveConfiguredTheme(res);
+    expect(resolved.themeKey).toBe('moto');
+    expect(resolved.fellBackFromTheme).toBe('atelier');
+    expect(resolved.tokens.headerInk).toBe('#181816');
+    expect(resolved.tokens.accentPrimaryInk).toBe('#181816');
+    expect(resolved.logoUrl).toBeNull();
   });
 });
