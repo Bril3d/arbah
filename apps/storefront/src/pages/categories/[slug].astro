@@ -4,6 +4,7 @@ import UnavailableView from '@/components/UnavailableView.astro';
 import StoreLayout from '@/layouts/StoreLayout.astro';
 import { fetchPublicCategoryProducts } from '@/lib/api-server';
 import { buildCanonicalUrl } from '@/lib/format';
+import { DEFAULT_CATALOG_PAGE_SIZE, parseCatalogPageParam } from '@/lib/pagination';
 import { loadStorefrontContext } from '@/lib/store-context';
 import type { PageMeta, PublicProduct } from '@/lib/types';
 
@@ -15,19 +16,19 @@ const q = (url.searchParams.get('q') ?? '').trim();
 const sort = (url.searchParams.get('sort') ?? 'newest').trim();
 const minPrice = (url.searchParams.get('min_price') ?? '').trim();
 const maxPrice = (url.searchParams.get('max_price') ?? '').trim();
-const rawPage = parseInt(url.searchParams.get('page') ?? '1', 10);
-const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+const page = parseCatalogPageParam(url.searchParams.get('page'));
+const limit = DEFAULT_CATALOG_PAGE_SIZE;
 
 const matchedCategory = ctx.ok ? ctx.categories.find((c) => c.slug === slug) : undefined;
 let products: PublicProduct[] = [];
-let pagination: PageMeta = { page, limit: 20, total: 0 };
+let pagination: PageMeta = { page, limit, total: 0 };
 let errorMsg: string | null = null;
 let notFound = false;
 
 if (ctx.ok) {
   const res = await fetchPublicCategoryProducts(ctx.host, slug, {
     page,
-    limit: 20,
+    limit,
     q,
     sort,
     min_price: minPrice,

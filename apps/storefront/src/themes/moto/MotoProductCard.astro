@@ -128,18 +128,18 @@ const compareEligible =
       )}
     </div>
 
-    <div class="pt-3 border-t border-hairline flex items-baseline justify-between gap-3">
-      <div class="flex items-baseline gap-2 tabular-nums">
-        <span class="text-base font-bold text-ink">{formatPriceRange(product)}</span>
+    <div class="pt-3 border-t border-hairline flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums min-w-0">
+        <span class="text-base font-bold text-ink whitespace-nowrap">{formatPriceRange(product)}</span>
         {compareEligible && (
-          <span class="text-xs text-ink-muted line-through">
+          <span class="text-xs text-ink-muted line-through whitespace-nowrap">
             {formatMoney(product.compare_at_price, product.currency_code)}
           </span>
         )}
       </div>
       <a
         href={`/products/${encodeURIComponent(product.slug)}`}
-        class="text-xs font-semibold text-ink hover:text-accent underline underline-offset-4 shrink-0"
+        class="text-xs font-semibold text-ink hover:text-accent underline underline-offset-4 shrink-0 whitespace-nowrap"
       >
         View details
       </a>

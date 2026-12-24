@@ -39,7 +39,9 @@ const visibleCategories = categories.slice(0, settings.max_items);
           ? 'flex gap-4 overflow-x-auto pb-2 snap-x'
           : visibleCategories.length === 2
             ? 'grid grid-cols-1 sm:grid-cols-2 gap-5'
-            : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
+            : visibleCategories.length === 5 || visibleCategories.length === 10
+              ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4'
+              : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
       }
     >
       {visibleCategories.map((cat, idx) => {
@@ -72,7 +74,7 @@ const visibleCategories = categories.slice(0, settings.max_items);
             )}
             <div class="p-4 sm:p-5 flex items-center justify-between gap-4">
               <div class="min-w-0 space-y-1">
-                <div class="font-display text-lg font-semibold text-ink group-hover:text-accent transition-colors truncate">
+                <div class={`font-display font-semibold text-ink group-hover:text-accent transition-colors leading-snug ${visibleCategories.length === 5 || visibleCategories.length === 10 ? 'text-sm sm:text-base line-clamp-2' : 'text-lg truncate'}`}>
                   {cat.name}
                 </div>
                 {cat.description && (
@@ -80,10 +82,13 @@ const visibleCategories = categories.slice(0, settings.max_items);
                 )}
               </div>
               <span
-                class="w-8 h-8 border border-hairline bg-canvas flex items-center justify-center text-xs font-semibold text-ink-muted group-hover:border-ink group-hover:text-ink shrink-0 control-radius"
+                class="w-8 h-8 border border-hairline bg-canvas flex items-center justify-center text-ink-muted group-hover:border-ink group-hover:text-ink shrink-0 control-radius transition-colors"
                 aria-hidden="true"
               >
-                +
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
               </span>
             </div>
           </a>

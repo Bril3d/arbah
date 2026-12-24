@@ -59,9 +59,14 @@ const headerSettings = ctx.theme.header;
         />
         <button
           type="submit"
-          class="px-4 h-9 bg-accent text-accent-ink text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+          aria-label="Search catalog"
+          class="px-3.5 h-9 inline-flex items-center gap-1.5 bg-accent text-accent-ink text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0"
         >
-          Search
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <span>Search</span>
         </button>
       </form>
     )}
@@ -70,9 +75,14 @@ const headerSettings = ctx.theme.header;
       {headerSettings.show_order_lookup && (
         <a
           href="/orders/lookup"
-          class="hidden sm:inline-block text-xs sm:text-sm font-medium opacity-85 hover:opacity-100 transition-opacity"
+          class="hidden sm:inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium opacity-85 hover:opacity-100 transition-opacity"
         >
-          Track order
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+            <path d="M12 22V12" />
+            <path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7" />
+          </svg>
+          <span>Track order</span>
         </a>
       )}
 
@@ -82,9 +92,10 @@ const headerSettings = ctx.theme.header;
         style="border-color: color-mix(in srgb, var(--arbah-header-ink) 28%, transparent); background-color: color-mix(in srgb, var(--arbah-header-ink) 8%, transparent);"
         aria-label="Shopping cart"
       >
-        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M6 7h12l-1 13H7L6 7Z" />
-          <path d="M9 7V6a3 3 0 0 1 6 0v1" />
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+          <path d="M3 6h18" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
         </svg>
         <span>Cart</span>
         <span
