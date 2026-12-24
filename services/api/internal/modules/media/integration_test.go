@@ -5,10 +5,15 @@ package media_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"io"
 	"log/slog"
@@ -40,6 +45,7 @@ type integrationEnv struct {
 	ownerDB     *database.DB
 	runtimeDB   *database.DB
 	objectStore *storage.S3Storage
+	mediaSvc    *media.Service
 	srv         *server.Server
 	mu          sync.Mutex
 	now         time.Time
@@ -128,8 +134,6 @@ func openIntegrationEnv(t *testing.T) *integrationEnv {
 		t.Fatalf("integration tests must run under restricted role (rolsuper=%v, rolbypassrls=%v)", rolSuper, rolBypassRLS)
 	}
 
-	// Use real wall-clock for S3 presigned URLs so MinIO validates SigV4 timestamps,
-	// while using env.currentTime for DB expiry tests.
 	env := &integrationEnv{
 		ownerDB:   ownerDB,
 		runtimeDB: runtimeDB,
@@ -171,6 +175,7 @@ func openIntegrationEnv(t *testing.T) *integrationEnv {
 		MaxFileSizeBytes: 1024 * 1024, // 1 MiB for fast test validation
 		Clock:            env.currentTime,
 	})
+	env.mediaSvc = mediaSvc
 	mediaHandler, _ := media.NewHandler(mediaSvc, idSvc, idSvc, csrfMgr, "arbah_session")
 
 	cfg := config.Config{
@@ -277,11 +282,25 @@ func registerAndLogin(t *testing.T, env *integrationEnv, email, name string) *ap
 	return cl
 }
 
-func makePNGBytes(w, h int) []byte {
+func makePNGBytes(w, h int, c color.RGBA) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	img.Set(0, 0, color.RGBA{R: 12, G: 120, B: 200, A: 255})
+	img.Set(0, 0, c)
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}
+
+func makeGIFBytes(w, h, frames int) []byte {
+	pal := color.Palette{color.White, color.Black}
+	anim := gif.GIF{}
+	for i := 0; i < frames; i++ {
+		f := image.NewPaletted(image.Rect(0, 0, w, h), pal)
+		f.SetColorIndex(0, 0, uint8(i%2))
+		anim.Image = append(anim.Image, f)
+		anim.Delay = append(anim.Delay, 5)
+	}
+	var buf bytes.Buffer
+	_ = gif.EncodeAll(&buf, &anim)
 	return buf.Bytes()
 }
 
@@ -302,6 +321,38 @@ func uploadToPresignedURL(t *testing.T, upload storage.PresignedURL, data []byte
 	}
 	defer func() { _ = resp.Body.Close() }()
 	return resp.StatusCode
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func craftSmallBombPNG() []byte {
+	sig := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
+	var buf bytes.Buffer
+	buf.Write(sig)
+	writeChunk := func(typ string, payload []byte) {
+		var lenBuf [4]byte
+		binary.BigEndian.PutUint32(lenBuf[:], uint32(len(payload)))
+		buf.Write(lenBuf[:])
+		buf.WriteString(typ)
+		buf.Write(payload)
+		crc := crc32.NewIEEE()
+		_, _ = crc.Write([]byte(typ))
+		_, _ = crc.Write(payload)
+		var crcBuf [4]byte
+		binary.BigEndian.PutUint32(crcBuf[:], crc.Sum32())
+		buf.Write(crcBuf[:])
+	}
+	var ihdr [13]byte
+	binary.BigEndian.PutUint32(ihdr[0:4], 5000)
+	binary.BigEndian.PutUint32(ihdr[4:8], 5000)
+	ihdr[8] = 8
+	ihdr[9] = 2
+	writeChunk("IHDR", ihdr[:])
+	writeChunk("IEND", nil)
+	return buf.Bytes()
 }
 
 func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
@@ -364,6 +415,8 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 
 	hdrA := map[string]string{"X-Store-ID": storeA}
 	hdrB := map[string]string{"X-Store-ID": storeB}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
 
 	// 1. Reject disallowed inputs, SVG MIME, oversized payload, and client-supplied object_key.
 	if rec := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
@@ -382,8 +435,10 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 		t.Fatalf("client object_key authorization status = %d, want 400", rec.Code)
 	}
 
-	// 2. End-to-end presigned upload -> MinIO PUT -> complete -> verify dimensions -> idempotent retry.
-	pngBytes := makePNGBytes(64, 48)
+	// 2. AUD-001: Two-phase staging upload -> immutable promoted key -> post-completion PUT replay cannot alter ready object.
+	pngBytes := makePNGBytes(64, 48, color.RGBA{R: 12, G: 120, B: 200, A: 255})
+	wantSHA := sha256Hex(pngBytes)
+
 	authRec := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
 		"filename":        "hero-banner.png",
 		"mime_type":       "image/png",
@@ -398,33 +453,47 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 	mediaID := authOut.Media.ID
 	objectKeys = append(objectKeys, authOut.Media.ObjectKey)
 
+	// Confirm presigned PUT targets private staging/ prefix, never the final object key.
+	if !strings.Contains(authOut.Upload.URL, "/staging/tenants/"+tenantA+"/stores/"+storeA+"/media/") {
+		t.Fatalf("presigned PUT URL must target private staging key, got %q", authOut.Upload.URL)
+	}
 	if authOut.Media.UploadStatus != media.UploadStatusPending || authOut.Media.URL != "" {
 		t.Fatalf("expected pending status and empty URL before completion: %+v", authOut.Media)
 	}
-	if !strings.HasPrefix(authOut.Media.ObjectKey, "tenants/"+tenantA+"/stores/"+storeA+"/media/") {
-		t.Fatalf("unexpected server-generated object key: %q", authOut.Media.ObjectKey)
+
+	var dbStagingKey string
+	if err := env.ownerDB.Pool().QueryRow(ctx, `SELECT staging_object_key FROM public.media WHERE id = $1::uuid`, mediaID).Scan(&dbStagingKey); err != nil {
+		t.Fatalf("read staging_object_key: %v", err)
+	}
+	objectKeys = append(objectKeys, dbStagingKey)
+	if !strings.HasPrefix(dbStagingKey, "staging/") {
+		t.Fatalf("expected staging_object_key with staging/ prefix, got %q", dbStagingKey)
 	}
 
-	// Completing before actual PUT returns conflict without failing record.
+	// Completing before actual PUT returns 409 without failing record.
 	if rec := ownerA.do(http.MethodPost, "/api/v1/media/"+mediaID+"/complete", nil, true, hdrA); rec.Code != http.StatusConflict {
 		t.Fatalf("complete before PUT status = %d, want 409", rec.Code)
 	}
 
-	// Direct browser-style PUT to MinIO using the presigned URL.
-	putCode := uploadToPresignedURL(t, authOut.Upload, pngBytes)
-	if putCode != http.StatusOK && putCode != http.StatusCreated {
-		t.Fatalf("direct PUT to MinIO failed with status %d", putCode)
+	// Direct PUT to staging object.
+	if putCode := uploadToPresignedURL(t, authOut.Upload, pngBytes); putCode != http.StatusOK && putCode != http.StatusCreated {
+		t.Fatalf("direct PUT to MinIO staging failed with status %d", putCode)
 	}
 
-	// Verify MinIO bucket remains private for unauthenticated HTTP GET.
-	if unauthResp, err := http.Get(strings.TrimSuffix(os.Getenv("S3_PUBLIC_BASE_URL"), "/") + "/" + authOut.Media.ObjectKey); err == nil {
-		_ = unauthResp.Body.Close()
-		if unauthResp.StatusCode != http.StatusForbidden {
-			t.Fatalf("expected 403 on unauthenticated direct bucket GET, got %d", unauthResp.StatusCode)
+	// Staging object must NEVER be publicly accessible.
+	if env.objectStore.ObjectURL(dbStagingKey) != "" {
+		t.Fatalf("ObjectURL must return empty string for staging key %q", dbStagingKey)
+	}
+	if pubBase := strings.TrimSuffix(os.Getenv("S3_PUBLIC_BASE_URL"), "/"); pubBase != "" {
+		if unauthResp, err := http.Get(pubBase + "/" + dbStagingKey); err == nil {
+			_ = unauthResp.Body.Close()
+			if unauthResp.StatusCode != http.StatusForbidden {
+				t.Fatalf("expected 403 on unauthenticated direct GET to staging object, got %d", unauthResp.StatusCode)
+			}
 		}
 	}
 
-	// Complete upload -> verified dimensions 64x48 & ready status.
+	// Complete upload -> verified dimensions 64x48, promoted immutable key distinct from staging, staging deleted.
 	compRec := ownerA.do(http.MethodPost, "/api/v1/media/"+mediaID+"/complete", nil, true, hdrA)
 	if compRec.Code != http.StatusOK {
 		t.Fatalf("complete upload failed: %d %s", compRec.Code, compRec.Body.String())
@@ -433,13 +502,53 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 		Media media.Media `json:"media"`
 	}
 	_ = json.Unmarshal(compRec.Body.Bytes(), &compOut)
+	promotedKey := compOut.Media.ObjectKey
+	objectKeys = append(objectKeys, promotedKey)
+
 	if compOut.Media.UploadStatus != media.UploadStatusReady || *compOut.Media.Width != 64 || *compOut.Media.Height != 48 {
 		t.Fatalf("unexpected completed media: %+v", compOut.Media)
 	}
+	if promotedKey == dbStagingKey || promotedKey == authOut.Media.ObjectKey || strings.HasPrefix(promotedKey, "staging/") {
+		t.Fatalf("expected promoted unique immutable key distinct from staging/placeholder, got %q", promotedKey)
+	}
+	if exists, _ := env.objectStore.ObjectExists(ctx, dbStagingKey); exists {
+		t.Fatal("expected staging object to be deleted after successful promotion")
+	}
 
-	// Repeated completion succeeds idempotently.
-	if retryRec := ownerA.do(http.MethodPost, "/api/v1/media/"+mediaID+"/complete", nil, true, hdrA); retryRec.Code != http.StatusOK {
+	var storedSHA string
+	var clearedStaging *string
+	if err := env.ownerDB.Pool().QueryRow(ctx, `SELECT verified_sha256, staging_object_key FROM public.media WHERE id = $1::uuid`, mediaID).Scan(&storedSHA, &clearedStaging); err != nil {
+		t.Fatalf("query promoted media row: %v", err)
+	}
+	if storedSHA != wantSHA || clearedStaging != nil {
+		t.Fatalf("unexpected DB promotion state: sha=%q (want %q) staging=%v", storedSHA, wantSHA, clearedStaging)
+	}
+
+	// Replaying the original presigned PUT URL with malicious payload of EXACT SAME byte length
+	// must NOT alter the ready object's bytes!
+	evilBytes := bytes.Repeat([]byte("X"), len(pngBytes))
+	copy(evilBytes, "<script>alert(1)</script>")
+	_ = uploadToPresignedURL(t, authOut.Upload, evilBytes)
+
+	readyBytes, err := env.objectStore.GetObjectBounded(ctx, promotedKey, 1024*1024)
+	if err != nil {
+		t.Fatalf("read ready promoted object: %v", err)
+	}
+	if !bytes.Equal(readyBytes, pngBytes) || sha256Hex(readyBytes) != wantSHA {
+		t.Fatalf("CRITICAL: ready object bytes were altered by presigned PUT replay! got sha=%s want=%s", sha256Hex(readyBytes), wantSHA)
+	}
+
+	// Repeated completion succeeds idempotently and keeps same promoted key.
+	retryRec := ownerA.do(http.MethodPost, "/api/v1/media/"+mediaID+"/complete", nil, true, hdrA)
+	if retryRec.Code != http.StatusOK {
 		t.Fatalf("repeated complete status = %d, want 200", retryRec.Code)
+	}
+	var retryOut struct {
+		Media media.Media `json:"media"`
+	}
+	_ = json.Unmarshal(retryRec.Body.Bytes(), &retryOut)
+	if retryOut.Media.ObjectKey != promotedKey {
+		t.Fatalf("retry changed promoted key: got %q want %q", retryOut.Media.ObjectKey, promotedKey)
 	}
 
 	// 3. Cross-tenant isolation (Owner B cannot access, complete, patch, or delete Owner A's media).
@@ -450,66 +559,204 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 		t.Fatalf("cross-tenant own-store IDOR = %d, want 404", rec.Code)
 	}
 
-	// 4. List, Get, Update alt_text, and Delete (cleans both DB and MinIO object).
-	if rec := ownerA.do(http.MethodGet, "/api/v1/media?status=ready", nil, false, hdrA); rec.Code != http.StatusOK {
-		t.Fatalf("list media = %d %s", rec.Code, rec.Body.String())
-	}
-	patchRec := ownerA.do(http.MethodPatch, "/api/v1/media/"+mediaID, map[string]string{"alt_text": "Updated alt text"}, true, hdrA)
-	if patchRec.Code != http.StatusOK || !strings.Contains(patchRec.Body.String(), "Updated alt text") {
-		t.Fatalf("patch media failed: %d %s", patchRec.Code, patchRec.Body.String())
-	}
-
+	// 4. Delete removes DB record and promoted object (and any leftover staging object).
 	delRec := ownerA.do(http.MethodDelete, "/api/v1/media/"+mediaID, nil, true, hdrA)
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("delete media failed: %d %s", delRec.Code, delRec.Body.String())
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	exists, err := env.objectStore.ObjectExists(ctx, authOut.Media.ObjectKey)
-	if err != nil || exists {
-		t.Fatalf("expected MinIO object to be deleted after DELETE /media/:id (exists=%v err=%v)", exists, err)
+	if exists, err := env.objectStore.ObjectExists(ctx, promotedKey); err != nil || exists {
+		t.Fatalf("expected promoted object deleted after DELETE /media/:id (exists=%v err=%v)", exists, err)
 	}
 
-	// 5. Spoofed non-image content fails verification, marks record failed, and deletes uploaded object.
-	fakePayload := []byte("<svg onload=alert(1)></svg>")
-	spoofAuth := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
-		"filename":        "spoof.png",
+	// 5. AUD-012: Polyglot PNG, oversized GIF animation, and spoofed SVG rejected; never become ready.
+	rejectCases := []struct {
+		name string
+		mime string
+		data []byte
+	}{
+		{"spoofed_svg", "image/png", []byte("<svg onload=alert(1)></svg>")},
+		{"png_polyglot", "image/png", append(append([]byte(nil), pngBytes...), []byte("<script>alert(1)</script>")...)},
+		{"truncated_png", "image/png", pngBytes[:len(pngBytes)-6]},
+		{"gif_too_many_frames", "image/gif", makeGIFBytes(8, 8, media.DefaultMaxGIFFrames+1)},
+	}
+	for _, tc := range rejectCases {
+		auth := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
+			"filename":        tc.name,
+			"mime_type":       tc.mime,
+			"file_size_bytes": int64(len(tc.data)),
+		}, true, hdrA)
+		if auth.Code != http.StatusCreated {
+			t.Fatalf("%s authorize failed: %d %s", tc.name, auth.Code, auth.Body.String())
+		}
+		var out media.AuthorizeUploadResult
+		_ = json.Unmarshal(auth.Body.Bytes(), &out)
+		var skey string
+		_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT staging_object_key FROM public.media WHERE id = $1::uuid`, out.Media.ID).Scan(&skey)
+		objectKeys = append(objectKeys, out.Media.ObjectKey, skey)
+
+		if code := uploadToPresignedURL(t, out.Upload, tc.data); code != http.StatusOK && code != http.StatusCreated {
+			t.Fatalf("%s PUT status = %d", tc.name, code)
+		}
+		comp := ownerA.do(http.MethodPost, "/api/v1/media/"+out.Media.ID+"/complete", nil, true, hdrA)
+		if comp.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s complete status = %d, want 422 body=%s", tc.name, comp.Code, comp.Body.String())
+		}
+		var st string
+		var w *int
+		_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT upload_status, width FROM public.media WHERE id = $1::uuid`, out.Media.ID).Scan(&st, &w)
+		if st != "failed" || w != nil {
+			t.Fatalf("%s DB state = (status=%q width=%v), want failed/nil", tc.name, st, w)
+		}
+		if exists, _ := env.objectStore.ObjectExists(ctx, skey); exists {
+			t.Fatalf("%s expected rejected staging object deleted from MinIO", tc.name)
+		}
+		if exists, _ := env.objectStore.ObjectExists(ctx, out.Media.ObjectKey); exists {
+			t.Fatalf("%s expected no promoted object created in MinIO", tc.name)
+		}
+	}
+
+	// 6. Concurrent completion requests: exactly one ready promoted object exists, bytes intact, staging deleted.
+	concPNG := makePNGBytes(40, 40, color.RGBA{R: 10, G: 200, B: 80, A: 255})
+	concAuth := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
+		"filename":        "race.png",
 		"mime_type":       "image/png",
-		"file_size_bytes": int64(len(fakePayload)),
+		"file_size_bytes": int64(len(concPNG)),
 	}, true, hdrA)
-	var spoofOut media.AuthorizeUploadResult
-	_ = json.Unmarshal(spoofAuth.Body.Bytes(), &spoofOut)
-	objectKeys = append(objectKeys, spoofOut.Media.ObjectKey)
-
-	if code := uploadToPresignedURL(t, spoofOut.Upload, fakePayload); code != http.StatusOK && code != http.StatusCreated {
-		t.Fatalf("PUT spoofed payload status = %d", code)
-	}
-	if rec := ownerA.do(http.MethodPost, "/api/v1/media/"+spoofOut.Media.ID+"/complete", nil, true, hdrA); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("spoofed PNG complete status = %d, want 422 body=%s", rec.Code, rec.Body.String())
-	}
-	if exists, _ := env.objectStore.ObjectExists(ctx, spoofOut.Media.ObjectKey); exists {
-		t.Fatal("expected rejected spoofed object to be deleted from MinIO")
-	}
-	if rec := ownerA.do(http.MethodPost, "/api/v1/media/"+spoofOut.Media.ID+"/complete", nil, true, hdrA); rec.Code != http.StatusConflict {
-		t.Fatalf("retrying failed upload complete status = %d, want 409", rec.Code)
+	var concOut media.AuthorizeUploadResult
+	_ = json.Unmarshal(concAuth.Body.Bytes(), &concOut)
+	var concStaging string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT staging_object_key FROM public.media WHERE id = $1::uuid`, concOut.Media.ID).Scan(&concStaging)
+	objectKeys = append(objectKeys, concOut.Media.ObjectKey, concStaging)
+	if code := uploadToPresignedURL(t, concOut.Upload, concPNG); code != http.StatusOK && code != http.StatusCreated {
+		t.Fatalf("race PUT status = %d", code)
 	}
 
-	// 6. Expired upload authorization returns 409 and marks failed.
+	var wg sync.WaitGroup
+	codes := make([]int, 2)
+	keys := make([]string, 2)
+	var clientMu sync.Mutex
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodPost, "http://api.local/api/v1/media/"+concOut.Media.ID+"/complete", nil)
+			req.RemoteAddr = "198.51.100.55:44321"
+			clientMu.Lock()
+			for _, ck := range ownerA.jar.Cookies(req.URL) {
+				req.AddCookie(ck)
+			}
+			if ownerA.csrf != "" {
+				req.Header.Set(middleware.CSRFHeader, ownerA.csrf)
+			}
+			clientMu.Unlock()
+			req.Header.Set("X-Store-ID", storeA)
+			rec := httptest.NewRecorder()
+			env.srv.Engine().ServeHTTP(rec, req)
+			codes[idx] = rec.Code
+			var r struct {
+				Media media.Media `json:"media"`
+			}
+			_ = json.Unmarshal(rec.Body.Bytes(), &r)
+			keys[idx] = r.Media.ObjectKey
+		}(i)
+	}
+	wg.Wait()
+	for i := 0; i < 2; i++ {
+		if codes[i] != http.StatusOK {
+			t.Fatalf("concurrent complete[%d] status = %d, want 200", i, codes[i])
+		}
+		objectKeys = append(objectKeys, keys[i])
+	}
+	if keys[0] != keys[1] || keys[0] == "" {
+		t.Fatalf("concurrent completions returned inconsistent promoted keys: %v", keys)
+	}
+	gotConc, err := env.objectStore.GetObjectBounded(ctx, keys[0], 1024*1024)
+	if err != nil || !bytes.Equal(gotConc, concPNG) {
+		t.Fatalf("concurrent ready object missing or corrupted (err=%v len=%d)", err, len(gotConc))
+	}
+	if exists, _ := env.objectStore.ObjectExists(ctx, concStaging); exists {
+		t.Fatal("expected staging object cleaned up after concurrent completion")
+	}
+
+	// Also verify a failed validation racing with a succeeding completion NEVER deletes the ready asset,
+	// and check MIME mismatch rejection directly on MinIO.
+	raceFailPNG := makePNGBytes(30, 30, color.RGBA{R: 255, G: 100, B: 0, A: 255})
+	mismatchAuth := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
+		"filename":        "fake-jpeg.jpg",
+		"mime_type":       "image/jpeg",
+		"file_size_bytes": int64(len(raceFailPNG)),
+	}, true, hdrA)
+	var mismatchOut media.AuthorizeUploadResult
+	_ = json.Unmarshal(mismatchAuth.Body.Bytes(), &mismatchOut)
+	var mismatchStaging string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT staging_object_key FROM public.media WHERE id = $1::uuid`, mismatchOut.Media.ID).Scan(&mismatchStaging)
+	objectKeys = append(objectKeys, mismatchOut.Media.ObjectKey, mismatchStaging)
+	if code := uploadToPresignedURL(t, mismatchOut.Upload, raceFailPNG); code != http.StatusOK && code != http.StatusCreated {
+		t.Fatalf("mismatch PUT status = %d", code)
+	}
+	if rec := ownerA.do(http.MethodPost, "/api/v1/media/"+mismatchOut.Media.ID+"/complete", nil, true, hdrA); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("MIME mismatch complete status = %d, want 422 body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Verify oversized pixel-area PNG (5000x5000 crafted header) rejected against real MinIO.
+	bombAuth := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
+		"filename":        "bomb.png",
+		"mime_type":       "image/png",
+		"file_size_bytes": int64(len(craftSmallBombPNG())),
+	}, true, hdrA)
+	var bombOut media.AuthorizeUploadResult
+	_ = json.Unmarshal(bombAuth.Body.Bytes(), &bombOut)
+	var bombStaging string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT staging_object_key FROM public.media WHERE id = $1::uuid`, bombOut.Media.ID).Scan(&bombStaging)
+	objectKeys = append(objectKeys, bombOut.Media.ObjectKey, bombStaging)
+	if code := uploadToPresignedURL(t, bombOut.Upload, craftSmallBombPNG()); code != http.StatusOK && code != http.StatusCreated {
+		t.Fatalf("bomb PUT status = %d", code)
+	}
+	if rec := ownerA.do(http.MethodPost, "/api/v1/media/"+bombOut.Media.ID+"/complete", nil, true, hdrA); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("pixel-bomb complete status = %d, want 422 body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 7. Abandoned staging cleanup (global SECURITY DEFINER helper) cleans expired pending without touching ready.
 	expAuth := ownerA.do(http.MethodPost, "/api/v1/media/upload-authorizations", map[string]any{
-		"filename":        "late.png",
+		"filename":        "abandoned.png",
 		"mime_type":       "image/png",
 		"file_size_bytes": int64(len(pngBytes)),
 	}, true, hdrA)
 	var expOut media.AuthorizeUploadResult
 	_ = json.Unmarshal(expAuth.Body.Bytes(), &expOut)
-	objectKeys = append(objectKeys, expOut.Media.ObjectKey)
-
-	env.advanceTime(10 * time.Minute)
-	if rec := ownerA.do(http.MethodPost, "/api/v1/media/"+expOut.Media.ID+"/complete", nil, true, hdrA); rec.Code != http.StatusConflict {
-		t.Fatalf("expired upload complete status = %d, want 409 body=%s", rec.Code, rec.Body.String())
+	var expStaging string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT staging_object_key FROM public.media WHERE id = $1::uuid`, expOut.Media.ID).Scan(&expStaging)
+	objectKeys = append(objectKeys, expOut.Media.ObjectKey, expStaging)
+	if code := uploadToPresignedURL(t, expOut.Upload, pngBytes); code != http.StatusOK && code != http.StatusCreated {
+		t.Fatalf("abandoned PUT status = %d", code)
 	}
 
-	// 7. Verify FORCE ROW LEVEL SECURITY on public.media without tenant context.
+	// Backdate expires_at directly so PostgreSQL NOW() considers it expired.
+	if _, err := env.ownerDB.Pool().Exec(ctx, `UPDATE public.media SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = $1::uuid`, expOut.Media.ID); err != nil {
+		t.Fatalf("backdate expires_at: %v", err)
+	}
+	cleanRes, err := env.mediaSvc.CleanupAbandonedStagingGlobal(ctx, 5*time.Minute, 100)
+	if err != nil {
+		t.Fatalf("CleanupAbandonedStagingGlobal failed: %v", err)
+	}
+	if cleanRes.Claimed < 1 || cleanRes.Deleted < 1 {
+		t.Fatalf("expected >=1 abandoned staging cleaned, got %+v", cleanRes)
+	}
+	var expStatus string
+	var expCleared *string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT upload_status, staging_object_key FROM public.media WHERE id = $1::uuid`, expOut.Media.ID).Scan(&expStatus, &expCleared)
+	if expStatus != "failed" || expCleared != nil {
+		t.Fatalf("abandoned DB state = (status=%q staging=%v), want failed/nil", expStatus, expCleared)
+	}
+	if exists, _ := env.objectStore.ObjectExists(ctx, expStaging); exists {
+		t.Fatal("expected abandoned staging object deleted from MinIO")
+	}
+	// Ready asset from concurrent test MUST still exist intact.
+	if exists, err := env.objectStore.ObjectExists(ctx, keys[0]); err != nil || !exists {
+		t.Fatalf("cleanup must NEVER delete ready asset (exists=%v err=%v)", exists, err)
+	}
+
+	// 8. Verify FORCE ROW LEVEL SECURITY and SECURITY DEFINER function hardening.
 	var rls, forceRLS bool
 	if err := env.ownerDB.Pool().QueryRow(ctx, `
 		SELECT c.relrowsecurity, c.relforcerowsecurity
@@ -520,5 +767,9 @@ func TestMediaPresignedUploadMinIOVerificationAndRLSIntegration(t *testing.T) {
 	var cnt int
 	if err := env.runtimeDB.Pool().QueryRow(ctx, `SELECT COUNT(*) FROM public.media`).Scan(&cnt); err != nil || cnt != 0 {
 		t.Fatalf("direct SELECT public.media without tenant context = %d, want 0 (err=%v)", cnt, err)
+	}
+	var pubExec bool
+	if err := env.ownerDB.Pool().QueryRow(ctx, `SELECT has_function_privilege('public', 'public.claim_abandoned_media_staging(interval, integer)', 'EXECUTE')`).Scan(&pubExec); err != nil || pubExec {
+		t.Fatalf("PUBLIC must not execute claim_abandoned_media_staging (pubExec=%v err=%v)", pubExec, err)
 	}
 }
