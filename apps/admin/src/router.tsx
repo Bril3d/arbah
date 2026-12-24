@@ -31,6 +31,7 @@ import { ShippingPage } from '@/pages/ShippingPage';
 import { StoreSelectorPage } from '@/pages/StoreSelectorPage';
 import { TaxesPage } from '@/pages/TaxesPage';
 import { TeamPage } from '@/pages/TeamPage';
+import { ThemesPage } from '@/pages/ThemesPage';
 
 function RootLayout() {
   return <Outlet />;
@@ -251,6 +252,12 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const themesRoute = createRoute({
+  getParentRoute: () => storeLayoutRoute,
+  path: '/themes',
+  component: ThemesPage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
@@ -272,6 +279,7 @@ const routeTree = rootRoute.addChildren([
       domainsRoute,
       teamRoute,
       settingsRoute,
+      themesRoute,
     ]),
   ]),
 ]);

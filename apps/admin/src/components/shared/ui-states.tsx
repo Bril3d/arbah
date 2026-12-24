@@ -36,11 +36,13 @@ export function InlineBanner({
   tone = 'error',
   title,
   message,
+  action,
   className,
 }: {
   tone?: 'error' | 'success' | 'info' | 'warning';
   title?: string;
   message: string;
+  action?: React.ReactNode;
   className?: string;
 }) {
   const styles = {
@@ -55,13 +57,20 @@ export function InlineBanner({
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={cn('flex items-start gap-2.5 rounded-md border px-3.5 py-3 text-sm', styles, className)}
+      className={cn(
+        'flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border px-3.5 py-3 text-sm',
+        styles,
+        className,
+      )}
     >
-      <Icon className="h-4 w-4 mt-0.5 shrink-0" />
-      <div className="space-y-0.5 min-w-0">
-        {title && <div className="font-medium leading-snug">{title}</div>}
-        <div className="text-xs sm:text-sm leading-relaxed opacity-95">{message}</div>
+      <div className="flex items-start gap-2.5 min-w-0">
+        <Icon className="h-4 w-4 mt-0.5 shrink-0" />
+        <div className="space-y-0.5 min-w-0">
+          {title && <div className="font-medium leading-snug">{title}</div>}
+          <div className="text-xs sm:text-sm leading-relaxed opacity-95">{message}</div>
+        </div>
       </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -105,6 +114,7 @@ export function ConfirmActionDialog({
   title,
   description,
   confirmLabel = 'Confirm',
+  confirmTone = 'destructive',
   busy = false,
   onConfirm,
 }: {
@@ -113,6 +123,7 @@ export function ConfirmActionDialog({
   title: string;
   description: string;
   confirmLabel?: string;
+  confirmTone?: 'destructive' | 'default';
   busy?: boolean;
   onConfirm: () => void;
 }) {
@@ -125,7 +136,15 @@ export function ConfirmActionDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction disabled={busy} onClick={onConfirm}>
+          <AlertDialogAction
+            disabled={busy}
+            className={
+              confirmTone === 'default'
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                : undefined
+            }
+            onClick={onConfirm}
+          >
             {busy ? 'Working…' : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

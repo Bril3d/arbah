@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Palette,
   Percent,
   Plus,
   Receipt,
@@ -78,6 +79,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     {
       label: 'Store',
       items: [
+        { label: 'Themes', to: `${base}/themes`, icon: Palette },
         { label: 'Media library', to: `${base}/media`, icon: ImageIcon },
         { label: 'Domains', to: `${base}/domains`, icon: Globe, manageOnly: true },
         { label: 'Team', to: `${base}/team`, icon: Users, manageOnly: true },

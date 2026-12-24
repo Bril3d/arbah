@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
@@ -218,8 +218,15 @@ export function SettingsPage() {
 
           <InlineBanner
             tone="info"
-            title="Theme & branding JSON settings"
-            message="Public storefront theme tokens live in PostgreSQL store_settings, but no authenticated GET/PATCH /stores/:storeID/settings endpoint exists in the Go API yet."
+            title="Storefront themes & branding"
+            message="Customize your storefront theme, palette tokens, branding, and bounded page sections in the Theme Editor."
+            action={
+              <Button asChild size="sm" variant="outline">
+                <Link to="/stores/$storeId/themes" params={{ storeId: store.id }}>
+                  Open theme editor
+                </Link>
+              </Button>
+            }
           />
         </div>
       </div>

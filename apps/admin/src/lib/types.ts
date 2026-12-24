@@ -463,3 +463,230 @@ export interface ApiErrorEnvelope {
   };
   request_id?: string;
 }
+
+// --- Multi-Theme Storefront Engine Types ---
+
+export type ThemeKey = 'moto' | 'atelier' | 'maison';
+
+export type ThemeStatus = 'implemented' | 'planned';
+
+export type SectionType =
+  | 'hero_showcase'
+  | 'category_grid'
+  | 'featured_products'
+  | 'feature_strip'
+  | 'promo_banner'
+  | 'brand_story'
+  | 'faq_or_notices';
+
+export type PageKey = 'home' | 'catalog' | 'product';
+
+export type PalettePreset = 'paddock_light' | 'asphalt_contrast' | 'custom';
+export type FontPreset = 'moto_industrial' | 'moto_technical' | 'editorial' | 'modern';
+export type RadiusPreset = 'machined' | 'sharp' | 'soft';
+export type FeatureStripIcon = 'wrench' | 'shield' | 'truck' | 'gauge' | 'check';
+
+export interface ThemeMetadata {
+  key: ThemeKey;
+  name: string;
+  version: string;
+  description: string;
+  status: ThemeStatus;
+  selectable: boolean;
+  font_presets: string[];
+  radius_presets: string[];
+  allowed_sections: Record<PageKey, SectionType[]>;
+}
+
+export type ThemeSummary = ThemeMetadata;
+
+export interface ThemeBranding {
+  brand_name: string;
+  tagline: string;
+  logo_url: string | null;
+  announcement: string | null;
+}
+
+export interface ThemeTokens {
+  palette_preset: PalettePreset | string;
+  bg_canvas: string;
+  bg_surface: string;
+  bg_muted: string;
+  header_bg: string;
+  text_ink: string;
+  text_muted: string;
+  border_hairline: string;
+  accent_primary: string;
+  accent_secondary: string;
+  font_preset: FontPreset | string;
+  radius_preset: RadiusPreset | string;
+}
+
+export interface ThemeHeaderSettings {
+  show_search: boolean;
+  search_placeholder: string;
+  show_order_lookup: boolean;
+}
+
+export interface ThemeFooterSettings {
+  support_note: string;
+  show_store_meta: boolean;
+}
+
+export interface ThemeSEOSettings {
+  title: string;
+  description: string;
+}
+
+export interface GlobalSettings {
+  branding: ThemeBranding;
+  tokens: ThemeTokens;
+  header: ThemeHeaderSettings;
+  footer: ThemeFooterSettings;
+  seo: ThemeSEOSettings;
+}
+
+export interface HeroShowcaseSettings {
+  heading: string;
+  subheading: string;
+  primary_cta_label: string;
+  primary_cta_href: string;
+  secondary_cta_label?: string;
+  secondary_cta_href?: string;
+  image_url?: string | null;
+  image_alt?: string;
+  show_search_bar: boolean;
+  highlights: string[];
+}
+
+export interface CategoryGridSettings {
+  heading: string;
+  subheading: string;
+  max_items: number;
+  layout: 'grid' | 'rail';
+}
+
+export interface FeaturedProductsSettings {
+  heading: string;
+  subheading: string;
+  filter: 'newest' | 'category';
+  category_slug?: string;
+  limit: number;
+  columns: 3 | 4;
+}
+
+export interface FeatureStripItem {
+  title: string;
+  description: string;
+  icon: FeatureStripIcon;
+}
+
+export interface FeatureStripSettings {
+  heading?: string;
+  items: FeatureStripItem[];
+}
+
+export interface PromoBannerSettings {
+  label?: string;
+  title: string;
+  description: string;
+  cta_label: string;
+  cta_href: string;
+  tone: 'accent' | 'dark' | 'surface';
+}
+
+export interface BrandStoryCallout {
+  label: string;
+  value: string;
+}
+
+export interface BrandStorySettings {
+  heading: string;
+  body: string;
+  image_url?: string | null;
+  image_alt?: string;
+  callouts: BrandStoryCallout[];
+}
+
+export interface FAQItem {
+  question: string;
+  answer: string;
+}
+
+export interface FAQOrNoticesSettings {
+  heading: string;
+  items: FAQItem[];
+}
+
+export interface PageSection {
+  id: string;
+  type: SectionType;
+  enabled: boolean;
+  settings: Record<string, unknown>;
+}
+
+export interface HomePageConfig {
+  sections: PageSection[];
+}
+
+export interface CatalogPageSettings {
+  grid_columns: 3 | 4;
+  show_sku_on_cards: boolean;
+  show_stock_badge: boolean;
+  show_category_pills: boolean;
+}
+
+export interface CatalogPageConfig {
+  sections: PageSection[];
+  settings: CatalogPageSettings;
+}
+
+export interface ProductPageSettings {
+  show_specs_table: boolean;
+  show_weight: boolean;
+  show_compatibility_notice: boolean;
+}
+
+export interface ProductPageConfig {
+  sections: PageSection[];
+  settings: ProductPageSettings;
+}
+
+export interface PagesConfig {
+  home: HomePageConfig;
+  catalog: CatalogPageConfig;
+  product: ProductPageConfig;
+}
+
+export interface ThemeConfigDocument {
+  global_settings: GlobalSettings;
+  pages: PagesConfig;
+}
+
+export interface StoreThemeConfig {
+  theme_key: ThemeKey;
+  theme_version: string;
+  draft_config: ThemeConfigDocument;
+  published_config: ThemeConfigDocument | null;
+  revision: number;
+  published_revision: number | null;
+  has_unpublished_changes: boolean;
+  published_at: string | null;
+  updated_at: string | null;
+  active: boolean;
+}
+
+export interface StoreThemesOverview {
+  active_theme_key: ThemeKey;
+  selection_revision: number;
+  registry: ThemeMetadata[];
+  configs: StoreThemeConfig[];
+}
+
+export type StoreThemeState = StoreThemesOverview;
+
+export interface PreviewSessionCreated {
+  exchange_code: string;
+  expires_at: string;
+  preview_domains: string[];
+}

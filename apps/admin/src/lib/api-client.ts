@@ -1,5 +1,46 @@
 import type { ApiErrorEnvelope } from './types';
 
+export type {
+  BrandStoryCallout,
+  BrandStorySettings,
+  CatalogPageConfig,
+  CatalogPageSettings,
+  CategoryGridSettings,
+  FAQItem,
+  FAQOrNoticesSettings,
+  FeatureStripIcon,
+  FeatureStripItem,
+  FeatureStripSettings,
+  FeaturedProductsSettings,
+  FontPreset,
+  GlobalSettings,
+  HeroShowcaseSettings,
+  HomePageConfig,
+  PageKey,
+  PageSection,
+  PagesConfig,
+  PalettePreset,
+  PreviewSessionCreated,
+  ProductPageConfig,
+  ProductPageSettings,
+  PromoBannerSettings,
+  RadiusPreset,
+  SectionType,
+  StoreThemeConfig,
+  StoreThemeState,
+  StoreThemesOverview,
+  ThemeBranding,
+  ThemeConfigDocument,
+  ThemeFooterSettings,
+  ThemeHeaderSettings,
+  ThemeKey,
+  ThemeMetadata,
+  ThemeSEOSettings,
+  ThemeStatus,
+  ThemeSummary,
+  ThemeTokens,
+} from './types';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;

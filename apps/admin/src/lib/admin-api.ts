@@ -13,6 +13,7 @@ import type {
   Payment,
   PaymentMethodConfig,
   PresignedUpload,
+  PreviewSessionCreated,
   Product,
   ProductVariant,
   ShippingMethod,
@@ -21,8 +22,12 @@ import type {
   StoreDomain,
   StoreMember,
   StorePricingSettings,
+  StoreThemeConfig,
+  StoreThemesOverview,
   TaxRule,
   Tenant,
+  ThemeConfigDocument,
+  ThemeKey,
   User,
 } from './types';
 
@@ -433,4 +438,69 @@ export const adminApi = {
       method: 'DELETE',
       storeId,
     }),
+
+  // Themes
+  getStoreThemes: (storeId: string) =>
+    apiRequest<StoreThemesOverview>(`/stores/${encodeURIComponent(storeId)}/themes`, { storeId }),
+  getStoreTheme: (storeId: string, themeKey: ThemeKey) =>
+    apiRequest<{ theme: StoreThemeConfig; active: boolean }>(
+      `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}`,
+      { storeId },
+    ),
+  saveThemeDraft: (
+    storeId: string,
+    themeKey: ThemeKey,
+    payload: { expected_revision: number; config: ThemeConfigDocument },
+  ) =>
+    apiRequest<{ theme: StoreThemeConfig }>(
+      `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}/draft`,
+      {
+        method: 'PUT',
+        storeId,
+        body: payload,
+      },
+    ),
+  publishTheme: (
+    storeId: string,
+    themeKey: ThemeKey,
+    payload: { expected_revision?: number; activate?: boolean } = {},
+  ) =>
+    apiRequest<{ theme: StoreThemeConfig; active_theme_key: ThemeKey }>(
+      `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}/publish`,
+      {
+        method: 'POST',
+        storeId,
+        body: payload,
+      },
+    ),
+  resetThemeDraft: (storeId: string, themeKey: ThemeKey, payload: { expected_revision: number }) =>
+    apiRequest<{ theme: StoreThemeConfig }>(
+      `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}/reset-draft`,
+      {
+        method: 'POST',
+        storeId,
+        body: payload,
+      },
+    ),
+  switchActiveTheme: (
+    storeId: string,
+    payload: { theme_key: ThemeKey; expected_selection_revision?: number },
+  ) =>
+    apiRequest<{ active_theme_key: ThemeKey; selection_revision: number; theme: StoreThemeConfig }>(
+      `/stores/${encodeURIComponent(storeId)}/themes/switch`,
+      {
+        method: 'POST',
+        storeId,
+        body: payload,
+      },
+    ),
+  createThemePreviewSession: (storeId: string, themeKey: ThemeKey) =>
+    apiRequest<PreviewSessionCreated>(
+      `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}/preview-sessions`,
+      {
+        method: 'POST',
+        storeId,
+        body: {},
+      },
+    ),
 };
