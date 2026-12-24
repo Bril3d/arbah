@@ -70,7 +70,7 @@ function LoginGuard() {
 }
 
 function ProtectedLayout() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, wasManualSignOut, clearManualSignOut } = useAuth();
   const navigate = useNavigate();
   const { pathname, href } = useRouterState({
     select: (s) => ({ pathname: s.location.pathname, href: s.location.href }),
@@ -78,13 +78,17 @@ function ProtectedLayout() {
 
   useEffect(() => {
     if (!isLoading && !user && pathname !== '/login') {
+      const manual = wasManualSignOut();
+      if (manual) {
+        clearManualSignOut();
+      }
       void navigate({
         to: '/login',
-        search: { redirect: href.startsWith('/login') ? undefined : href },
+        search: manual || href.startsWith('/login') ? {} : { redirect: href },
         replace: true,
       });
     }
-  }, [isLoading, user, pathname, href, navigate]);
+  }, [isLoading, user, pathname, href, navigate, wasManualSignOut, clearManualSignOut]);
 
   if (isLoading || !user) {
     return <AuthLoadingScreen />;

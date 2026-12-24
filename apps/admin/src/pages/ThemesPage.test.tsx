@@ -272,7 +272,7 @@ describe('ThemesPage — Merchant Admin Theme Editor', () => {
     let switched = false;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser });
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser });
       if (url.endsWith('/auth/csrf')) return jsonRes({ csrf_token: 'csrf-1' });
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore });
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
@@ -351,7 +351,7 @@ describe('ThemesPage — Merchant Admin Theme Editor', () => {
     const overview = makeThemesOverview();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser });
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser });
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore });
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
         return jsonRes({
@@ -402,7 +402,7 @@ describe('ThemesPage — Merchant Admin Theme Editor', () => {
     const overview = makeThemesOverview();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser });
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser });
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore });
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
         return jsonRes({
@@ -469,7 +469,7 @@ describe('ThemesPage — Merchant Admin Theme Editor', () => {
     const overview = makeThemesOverview();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser });
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser });
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore });
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
         return jsonRes({
@@ -543,7 +543,7 @@ describe('ThemesPage — Merchant Admin Theme Editor', () => {
 
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser });
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser });
       if (url.endsWith('/auth/csrf')) return jsonRes({ csrf_token: 'csrf-1' });
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore });
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
@@ -661,7 +661,7 @@ describe('ThemesPage — Merchant Admin Theme Editor', () => {
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser });
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser });
       if (url.endsWith('/auth/csrf')) return jsonRes({ csrf_token: 'csrf-1' });
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore });
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
@@ -708,7 +708,7 @@ describe('ThemesPage — Merchant Admin Theme Editor', () => {
     const overview = makeThemesOverview();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser });
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser });
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore });
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
         return jsonRes({
@@ -769,7 +769,7 @@ describe('ThemesPage — Merchant Admin Theme Editor', () => {
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser });
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser });
       if (url.endsWith('/auth/csrf')) return jsonRes({ csrf_token: 'csrf-1' });
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore });
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {

@@ -48,7 +48,7 @@ interface NavGroup {
 }
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, logout, isSigningOut } = useAuth();
   const { store, role, canManage, tenantStores } = useStoreSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -89,8 +89,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   ];
 
   async function handleLogout() {
+    if (isSigningOut) return;
+    setMobileOpen(false);
     await logout();
-    await navigate({ to: '/login' });
   }
 
   function isActivePath(to: string): boolean {
@@ -198,10 +199,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           variant="outline"
           size="sm"
           className="w-full justify-start text-muted-foreground hover:text-foreground"
+          disabled={isSigningOut}
           onClick={handleLogout}
         >
           <LogOut className="h-3.5 w-3.5" />
-          <span>Sign out</span>
+          <span>{isSigningOut ? 'Signing out…' : 'Sign out'}</span>
         </Button>
       </div>
     </div>

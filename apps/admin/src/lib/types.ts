@@ -4,7 +4,27 @@ export interface User {
   name: string;
 }
 
+export interface SessionResponse {
+  authenticated: boolean;
+  user: User | null;
+}
+
 export type StoreRole = 'owner' | 'admin' | 'staff' | 'unknown';
+
+export interface UserStoreSummary {
+  id: string;
+  tenant_id: string;
+  tenant_name: string;
+  tenant_slug: string;
+  tenant_status: string;
+  name: string;
+  slug: string;
+  status: string;
+  currency_code: string;
+  time_zone: string;
+  role: 'owner' | 'admin' | 'staff';
+  created_at: string;
+}
 
 export interface Tenant {
   id: string;

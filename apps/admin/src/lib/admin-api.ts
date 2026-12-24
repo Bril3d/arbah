@@ -16,6 +16,7 @@ import type {
   PreviewSessionCreated,
   Product,
   ProductVariant,
+  SessionResponse,
   ShippingMethod,
   ShippingZone,
   Store,
@@ -29,11 +30,14 @@ import type {
   ThemeConfigDocument,
   ThemeKey,
   User,
+  UserStoreSummary,
 } from './types';
 
 export const adminApi = {
   // Auth
+  session: () => apiRequest<SessionResponse>('/auth/session', { skipAuthRedirect: true }),
   me: () => apiRequest<{ user: User }>('/auth/me', { skipAuthRedirect: true }),
+  listMyStores: () => apiRequest<{ stores: UserStoreSummary[] }>('/auth/stores'),
   login: (payload: { email: string; password: string }) =>
     apiRequest<{ user: User; csrf_token: string }>('/auth/login', {
       method: 'POST',

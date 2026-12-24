@@ -83,8 +83,8 @@ describe('Admin dashboard workflows & isolation', () => {
   it('redirects unauthenticated visitors from protected deep links to login and signs in cleanly', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) {
-        return jsonRes({ error: { code: 'unauthorized', message: 'no session' } }, 401);
+      if (url.endsWith('/auth/session')) {
+        return jsonRes({ authenticated: false, user: null }, 200);
       }
       if (url.endsWith('/auth/login')) {
         return jsonRes({ user: ownerUser, csrf_token: 'csrf-123' }, 200);
@@ -138,7 +138,7 @@ describe('Admin dashboard workflows & isolation', () => {
   it('denies cross-store access cleanly on 403 without leaking store data', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser }, 200);
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser }, 200);
       if (url.endsWith('/stores/forbidden-store')) {
         return jsonRes({ error: { code: 'forbidden', message: 'access denied' } }, 403);
       }
@@ -154,7 +154,7 @@ describe('Admin dashboard workflows & isolation', () => {
   it('hides manage-only navigation items for staff members while preserving operations links', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser }, 200);
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
         return jsonRes({ error: { code: 'forbidden', message: 'insufficient role' } }, 403);
@@ -180,7 +180,7 @@ describe('Admin dashboard workflows & isolation', () => {
     let adjusted = false;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser }, 200);
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser }, 200);
       if (url.endsWith('/auth/csrf')) return jsonRes({ csrf_token: 'csrf-token' }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
@@ -293,7 +293,7 @@ describe('Admin dashboard workflows & isolation', () => {
     let uploadedReady = false;
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser }, 200);
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser }, 200);
       if (url.endsWith('/auth/csrf')) return jsonRes({ csrf_token: 'csrf-token' }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
@@ -390,7 +390,7 @@ describe('Admin dashboard workflows & isolation', () => {
     let codPaid = false;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser }, 200);
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser }, 200);
       if (url.endsWith('/auth/csrf')) return jsonRes({ csrf_token: 'csrf-token' }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
@@ -496,7 +496,7 @@ describe('Admin dashboard workflows & isolation', () => {
   it('renders CategoriesPage hierarchy from router', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
-      if (url.endsWith('/auth/me')) return jsonRes({ user: ownerUser }, 200);
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore }, 200);
       if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
         return jsonRes({
@@ -553,5 +553,88 @@ describe('Admin dashboard workflows & isolation', () => {
 
     await screen.findByText('Single Origin');
     expect(screen.getAllByText('Coffee').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('lists authenticated user stores from GET /auth/stores with role badges on /stores', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/session')) return jsonRes({ authenticated: true, user: ownerUser }, 200);
+      if (url.endsWith('/auth/stores')) {
+        return jsonRes({
+          stores: [
+            {
+              id: 'store-moto',
+              tenant_id: 'tenant-moto',
+              tenant_name: 'MotoZone Group',
+              tenant_slug: 'motozone-group',
+              tenant_status: 'active',
+              name: 'MotoZone',
+              slug: 'motozone',
+              status: 'active',
+              currency_code: 'TND',
+              time_zone: 'Africa/Tunis',
+              role: 'owner',
+              created_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+        });
+      }
+      return jsonRes({});
+    });
+
+    renderRoute('/stores');
+
+    await screen.findByText('MotoZone');
+    expect(screen.getByText('MotoZone Group')).toBeInTheDocument();
+    expect(screen.getByText('owner')).toBeInTheDocument();
+    expect(screen.getByText('TND')).toBeInTheDocument();
+    expect(screen.queryByText(/does not yet expose a global GET \/auth\/stores/i)).not.toBeInTheDocument();
+  });
+
+  it('redirects immediately to /login on Sign out without page refresh', async () => {
+    let loggedOut = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/auth/session')) {
+        return jsonRes(loggedOut ? { authenticated: false, user: null } : { authenticated: true, user: ownerUser }, 200);
+      }
+      if (url.endsWith('/auth/csrf')) return jsonRes({ csrf_token: 'csrf-token' }, 200);
+      if (url.endsWith('/auth/logout') && init?.method === 'POST') {
+        loggedOut = true;
+        return jsonRes({ status: 'logged_out' }, 200);
+      }
+      if (url.endsWith(`/stores/${sampleStore.id}`)) return jsonRes({ store: sampleStore }, 200);
+      if (url.endsWith(`/stores/${sampleStore.id}/members`)) {
+        return jsonRes({
+          members: [
+            {
+              id: 'm1',
+              tenant_id: 'tenant-1',
+              store_id: 'store-1',
+              user_id: ownerUser.id,
+              email: ownerUser.email,
+              name: ownerUser.name,
+              role: 'owner',
+              created_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+        });
+      }
+      if (url.includes('/tenants/tenant-1/stores')) return jsonRes({ stores: [sampleStore] });
+      if (url.includes('/orders')) return jsonRes({ orders: [], pagination: { page: 1, limit: 10, total: 0 } });
+      if (url.includes('/products')) return jsonRes({ products: [], pagination: { page: 1, limit: 10, total: 0 } });
+      if (url.includes('/payments')) return jsonRes({ payments: [], pagination: { page: 1, limit: 10, total: 0 } });
+      return jsonRes({});
+    });
+
+    const { router } = renderRoute(`/stores/${sampleStore.id}`);
+    await screen.findByText('Recent orders');
+
+    fireEvent.click(screen.getByRole('button', { name: /sign out/i }));
+
+    await screen.findByText('Sign in to your account');
+    expect(router.state.location.pathname).toBe('/login');
+    expect(router.state.location.searchStr).toBe('');
+    expect(loggedOut).toBe(true);
   });
 });

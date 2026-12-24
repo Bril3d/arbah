@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { ArrowRight, Building2, LogOut, Plus, Store as StoreIcon, Trash2 } from 'lucide-react';
+import { ArrowRight, Building2, LogOut, Plus, RefreshCw, Store as StoreIcon } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { slugify } from '@/lib/format';
-import { forgetStore, loadKnownStores, rememberStore, type KnownStoreRef } from '@/lib/store-registry';
+import { rememberStore } from '@/lib/store-registry';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,15 +30,23 @@ const onboardSchema = z.object({
 type OnboardValues = z.infer<typeof onboardSchema>;
 
 export function StoreSelectorPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, isSigningOut } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
-  const [knownStores, setKnownStores] = useState<KnownStoreRef[]>(() =>
-    user ? loadKnownStores(user.id) : [],
-  );
+  const [activeTab, setActiveTab] = useState<'select' | 'create'>('select');
   const [storeIdInput, setStoreIdInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
+
+  const storesQuery = useQuery({
+    queryKey: ['auth', 'stores', user?.id],
+    queryFn: () => adminApi.listMyStores(),
+    enabled: Boolean(user),
+    staleTime: 30_000,
+  });
+
+  const userStores = storesQuery.data?.stores ?? [];
 
   const onboardForm = useForm<OnboardValues>({
     resolver: zodResolver(onboardSchema),
@@ -59,7 +68,7 @@ export function StoreSelectorPage() {
     try {
       const res = await adminApi.getStore(cleanId);
       if (user) {
-        setKnownStores(rememberStore(user.id, res.store));
+        rememberStore(user.id, res.store);
       }
       await navigate({ to: '/stores/$storeId', params: { storeId: res.store.id } });
     } catch (err) {
@@ -80,8 +89,9 @@ export function StoreSelectorPage() {
     try {
       const res = await adminApi.onboardTenant(values);
       if (user) {
-        setKnownStores(rememberStore(user.id, res.store));
+        rememberStore(user.id, res.store);
       }
+      await qc.invalidateQueries({ queryKey: ['auth', 'stores'] });
       await navigate({ to: '/stores/$storeId', params: { storeId: res.store.id } });
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Failed to create business and store.');
@@ -89,8 +99,8 @@ export function StoreSelectorPage() {
   }
 
   async function handleSignOut() {
+    if (isSigningOut) return;
     await logout();
-    await navigate({ to: '/login' });
   }
 
   return (
@@ -105,9 +115,9 @@ export function StoreSelectorPage() {
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-muted-foreground hidden sm:inline">{user?.email}</span>
-            <Button variant="outline" size="sm" onClick={handleSignOut}>
+            <Button variant="outline" size="sm" disabled={isSigningOut} onClick={handleSignOut}>
               <LogOut className="h-3.5 w-3.5" />
-              <span>Sign out</span>
+              <span>{isSigningOut ? 'Signing out…' : 'Sign out'}</span>
             </Button>
           </div>
         </div>
@@ -123,64 +133,124 @@ export function StoreSelectorPage() {
 
         {errorMsg && <InlineBanner tone="error" message={errorMsg} />}
 
-        <InlineBanner
-          tone="info"
-          title="Backend membership discovery note"
-          message="The API does not yet expose a global GET /auth/stores list across tenants. Stores you create here appear automatically; to open an existing store you were invited to, enter its Store ID below (verified server-side)."
-        />
-
-        <Tabs defaultValue={knownStores.length > 0 ? 'select' : 'create'} className="space-y-6">
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'select' | 'create')} className="space-y-6">
           <TabsList>
             <TabsTrigger value="select">Open store</TabsTrigger>
             <TabsTrigger value="create">Create business & store</TabsTrigger>
           </TabsList>
 
           <TabsContent value="select" className="space-y-6">
-            {knownStores.length > 0 && (
+            {storesQuery.isLoading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {knownStores.map((st) => (
-                  <Card key={st.id} className="flex flex-col justify-between">
-                    <CardHeader>
-                      <div className="flex items-center justify-between gap-2">
-                        <StoreIcon className="h-4 w-4 text-primary" />
-                        <Badge variant="secondary">{st.currency_code}</Badge>
-                      </div>
-                      <CardTitle className="pt-2">{st.name}</CardTitle>
-                      <CardDescription className="font-mono text-[11px] truncate">
-                        {st.id}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex items-center gap-2 pt-2">
-                      <Button
-                        size="sm"
-                        className="flex-1"
-                        disabled={verifyingId === st.id}
-                        onClick={() => handleOpenStore(st.id)}
-                      >
-                        <span>{verifyingId === st.id ? 'Checking…' : 'Open'}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Remove ${st.name} from quick list`}
-                        onClick={() => {
-                          if (user) setKnownStores(forgetStore(user.id, st.id));
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
-                      </Button>
-                    </CardContent>
+                {[0, 1, 2].map((i) => (
+                  <Card key={i} className="p-6 space-y-3 animate-pulse">
+                    <div className="h-4 w-24 rounded bg-muted" />
+                    <div className="h-5 w-40 rounded bg-muted" />
+                    <div className="h-3 w-full rounded bg-muted" />
+                    <div className="h-9 w-full rounded bg-muted mt-2" />
                   </Card>
                 ))}
               </div>
+            ) : storesQuery.isError ? (
+              <Card className="max-w-xl">
+                <CardHeader>
+                  <CardTitle className="text-base">Could not load your stores</CardTitle>
+                  <CardDescription>
+                    {storesQuery.error instanceof ApiError
+                      ? storesQuery.error.message
+                      : 'An unexpected error occurred while loading your memberships.'}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void storesQuery.refetch()}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Retry</span>
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : userStores.length > 0 ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Your stores ({userStores.length})
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={storesQuery.isFetching}
+                    onClick={() => void storesQuery.refetch()}
+                  >
+                    <RefreshCw className={storesQuery.isFetching ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} />
+                    <span>Refresh</span>
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {userStores.map((st) => {
+                    const suspended = st.status !== 'active' || st.tenant_status !== 'active';
+                    return (
+                      <Card key={st.id} className="flex flex-col justify-between">
+                        <CardHeader>
+                          <div className="flex items-center justify-between gap-2">
+                            <StoreIcon className="h-4 w-4 text-primary shrink-0" />
+                            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                              <Badge variant="outline" className="capitalize">
+                                {st.role}
+                              </Badge>
+                              <Badge variant="secondary">{st.currency_code}</Badge>
+                              {suspended && <Badge variant="destructive">Suspended</Badge>}
+                            </div>
+                          </div>
+                          <CardTitle className="pt-2 truncate">{st.name}</CardTitle>
+                          <CardDescription className="truncate">
+                            {st.tenant_name}
+                          </CardDescription>
+                          <p className="font-mono text-[11px] text-muted-foreground truncate pt-0.5">
+                            {st.slug} · {st.time_zone}
+                          </p>
+                        </CardHeader>
+                        <CardContent className="pt-2">
+                          <Button
+                            size="sm"
+                            className="w-full"
+                            disabled={verifyingId === st.id}
+                            onClick={() => handleOpenStore(st.id)}
+                          >
+                            <span>{verifyingId === st.id ? 'Opening…' : 'Open store'}</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <Card className="max-w-xl">
+                <CardHeader>
+                  <CardTitle className="text-base">No stores assigned yet</CardTitle>
+                  <CardDescription>
+                    Your account does not belong to any stores yet. Create a new business storefront or ask a store owner to invite your email.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button size="sm" onClick={() => setActiveTab('create')}>
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Create business & store</span>
+                  </Button>
+                </CardContent>
+              </Card>
             )}
 
             <Card className="max-w-xl">
               <CardHeader>
-                <CardTitle>Connect by Store ID</CardTitle>
+                <CardTitle className="text-base">Connect by Store ID</CardTitle>
                 <CardDescription>
-                  Paste a store UUID you belong to as owner, admin, or staff.
+                  Optional: open a store directly by UUID if you have its identifier.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -198,8 +268,8 @@ export function StoreSelectorPage() {
                     aria-label="Store ID"
                     className="font-mono text-xs"
                   />
-                  <Button type="submit" disabled={!storeIdInput.trim() || verifyingId !== null}>
-                    {verifyingId ? 'Verifying…' : 'Open store'}
+                  <Button type="submit" variant="outline" disabled={!storeIdInput.trim() || verifyingId !== null}>
+                    {verifyingId ? 'Verifying…' : 'Open'}
                   </Button>
                 </form>
               </CardContent>
