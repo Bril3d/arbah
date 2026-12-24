@@ -59,20 +59,28 @@ const compareEligible =
         <div class="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight leading-snug line-clamp-2">
           {product.name}
         </div>
-        <div class="flex items-center justify-between text-xs text-ink-muted border-t border-hairline pt-2.5">
-          <span>
-            {product.product_type === 'variable' && product.variants
-              ? `${product.variants.length} configurations`
+        <div class="flex items-center justify-between gap-2 text-xs text-ink-muted border-t border-hairline pt-2.5">
+          <span class="truncate">
+            {product.product_type === 'variable'
+              ? product.variants && product.variants.length > 0
+                ? `${product.variants.length} configurations`
+                : 'Multiple options'
               : 'Single specification'}
           </span>
-          <span class={product.in_stock ? 'text-success font-medium' : 'text-danger font-medium'}>
-            {product.in_stock ? 'Ready to ship' : 'Out of stock'}
-          </span>
+          {showStockBadge && (
+            <span
+              class={`px-2 py-0.5 text-[11px] font-semibold border border-hairline bg-surface control-radius shrink-0 ${
+                product.in_stock ? 'text-success' : 'text-danger'
+              }`}
+            >
+              {product.in_stock ? 'In stock' : 'Out of stock'}
+            </span>
+          )}
         </div>
       </div>
     )}
 
-    {showStockBadge && (
+    {hasImage && showStockBadge && (
       <span
         class={`absolute top-2.5 left-2.5 px-2 py-0.5 text-[11px] font-semibold border border-hairline bg-surface/95 control-radius ${
           product.in_stock ? 'text-success' : 'text-danger'

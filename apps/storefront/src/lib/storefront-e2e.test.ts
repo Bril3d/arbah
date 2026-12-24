@@ -351,8 +351,12 @@ describe.runIf(hasBuild)('Storefront SSR & BFF Multi-Tenant Isolation E2E', () =
       }
 
       if (url.pathname === '/api/v1/public/theme-preview/exchange' && req.method === 'POST') {
-        const parsed = JSON.parse(rawBody || '{}') as { code?: string; exchange_code?: string };
-        const code = parsed.exchange_code ?? parsed.code;
+        const parsed = JSON.parse(rawBody || '{}') as Record<string, unknown>;
+        const keys = Object.keys(parsed);
+        if (keys.length !== 1 || keys[0] !== 'exchange_code') {
+          return sendJson(400, { error: { code: 'invalid_json', message: 'unexpected request payload' } });
+        }
+        const code = parsed['exchange_code'];
         if (host === 'moto-a.localhost' && code === 'valid-code-moto-a') {
           const tok = 'preview-tok-moto-a-1';
           activePreviewTokens.add(tok);

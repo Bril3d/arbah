@@ -166,7 +166,7 @@ const headerSettings = ctx.theme.header;
           <a
             href={`/categories/${encodeURIComponent(cat.slug)}`}
             class={`whitespace-nowrap transition-opacity ${
-              currentPath === `/categories/${cat.slug}`
+              currentPath === `/categories/${encodeURIComponent(cat.slug)}`
                 ? 'font-semibold underline underline-offset-4 opacity-100'
                 : 'opacity-80 hover:opacity-100'
             }`}

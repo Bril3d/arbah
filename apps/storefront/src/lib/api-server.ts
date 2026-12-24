@@ -172,7 +172,7 @@ export async function exchangeThemePreviewCode(
 ): Promise<BackendResponse<PreviewExchangeResult>> {
   return callBackendApi<PreviewExchangeResult>(host, '/public/theme-preview/exchange', {
     method: 'POST',
-    body: JSON.stringify({ exchange_code: code, code }),
+    body: JSON.stringify({ exchange_code: code }),
   });
 }
 
