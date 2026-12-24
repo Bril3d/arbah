@@ -444,8 +444,13 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 				return err
 			}
 			mediaSvc, err := media.NewService(mediaRepo, objectStore, media.ServiceConfig{
-				PresignTTL:       cfg.Storage.PresignTTL,
-				MaxFileSizeBytes: cfg.Storage.MaxFileSizeBytes,
+				PresignTTL:                cfg.Storage.PresignTTL,
+				MaxFileSizeBytes:          cfg.Storage.MaxFileSizeBytes,
+				MaxConcurrentVerification: cfg.Storage.OptimizationMaxConcurrent,
+				Optimization: &media.OptimizationOptions{
+					Enabled: cfg.Storage.OptimizationEnabled,
+					Quality: cfg.Storage.OptimizationWebPQuality,
+				},
 			})
 			if err != nil {
 				logger.Error("failed to initialize media service", slog.Any("error", err))

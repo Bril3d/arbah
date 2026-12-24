@@ -29,7 +29,7 @@ type Repository interface {
 	ClearAbandonedStagingKeyGlobal(ctx context.Context, mediaID, stagingObjectKey string) error
 	List(ctx context.Context, sc middleware.StoreContext, status *string, page, limit int) ([]Media, PageMeta, error)
 	UpdateAltText(ctx context.Context, sc middleware.StoreContext, mediaID, altText string) (Media, error)
-	DeleteWithKeys(ctx context.Context, sc middleware.StoreContext, mediaID string) (finalObjectKey, stagingObjectKey string, err error)
+	DeleteWithKeys(ctx context.Context, sc middleware.StoreContext, mediaID string) (finalObjectKey, stagingObjectKey string, variantObjectKeys []string, err error)
 }
 
 // PostgresRepository implements Repository with transaction-local PostgreSQL RLS.
@@ -87,6 +87,11 @@ func (r *PostgresRepository) GetByID(ctx context.Context, sc middleware.StoreCon
 			}
 			return err
 		}
+		variants, err := loadVariantsByMediaIDs(ctx, tx, sc, []string{m.ID})
+		if err != nil {
+			return err
+		}
+		m.Variants = variants[m.ID]
 		out = m
 		return nil
 	})
@@ -97,8 +102,8 @@ func (r *PostgresRepository) GetByID(ctx context.Context, sc middleware.StoreCon
 }
 
 // MarkReady locks the media row and atomically transitions pending -> ready with the promoted
-// immutable final object key, SHA-256 digest, and verified dimensions.
-// When already ready, Won is false and the existing winning Media record is returned unchanged.
+// immutable final object key, SHA-256 digest, verified dimensions, and generated WebP variants.
+// When already ready, Won is false and the existing winning Media record (with variants) is returned unchanged.
 func (r *PostgresRepository) MarkReady(ctx context.Context, sc middleware.StoreContext, input MarkReadyInput) (MarkReadyResult, error) {
 	var res MarkReadyResult
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
@@ -114,6 +119,11 @@ func (r *PostgresRepository) MarkReady(ctx context.Context, sc middleware.StoreC
 			return err
 		}
 		if current.UploadStatus == UploadStatusReady {
+			variants, vErr := loadVariantsByMediaIDs(ctx, tx, sc, []string{current.ID})
+			if vErr != nil {
+				return vErr
+			}
+			current.Variants = variants[current.ID]
 			res = MarkReadyResult{Media: current, Won: false}
 			return nil
 		}
@@ -145,6 +155,30 @@ func (r *PostgresRepository) MarkReady(ctx context.Context, sc middleware.StoreC
 			}
 			return err
 		}
+
+		if len(input.Variants) > 0 {
+			inserted := make([]MediaVariant, 0, len(input.Variants))
+			for _, v := range input.Variants {
+				var mv MediaVariant
+				if err := tx.QueryRow(ctx, `
+					INSERT INTO public.media_variants (
+						id, tenant_id, store_id, media_id, variant_name, object_key,
+						mime_type, width, height, file_size_bytes, verified_sha256
+					)
+					VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11)
+					RETURNING id::text, variant_name, object_key, verified_sha256,
+					          mime_type, width, height, file_size_bytes, created_at`,
+					v.ID, sc.TenantID, sc.StoreID, updated.ID, v.Name, v.ObjectKey,
+					v.MimeType, v.Width, v.Height, v.FileSizeBytes, v.VerifiedSHA256,
+				).Scan(&mv.ID, &mv.Name, &mv.ObjectKey, &mv.VerifiedSHA256,
+					&mv.MimeType, &mv.Width, &mv.Height, &mv.FileSizeBytes, &mv.CreatedAt); err != nil {
+					return err
+				}
+				inserted = append(inserted, mv)
+			}
+			updated.Variants = inserted
+		}
+
 		res = MarkReadyResult{Media: updated, Won: true}
 		return nil
 	})
@@ -347,7 +381,24 @@ func (r *PostgresRepository) List(ctx context.Context, sc middleware.StoreContex
 			}
 			items = append(items, m)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+
+		if len(items) > 0 {
+			ids := make([]string, len(items))
+			for i := range items {
+				ids[i] = items[i].ID
+			}
+			byMedia, err := loadVariantsByMediaIDs(ctx, tx, sc, ids)
+			if err != nil {
+				return err
+			}
+			for i := range items {
+				items[i].Variants = byMedia[items[i].ID]
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, PageMeta{}, fmt.Errorf("media: list records: %w", err)
@@ -375,6 +426,11 @@ func (r *PostgresRepository) UpdateAltText(ctx context.Context, sc middleware.St
 			}
 			return err
 		}
+		variants, err := loadVariantsByMediaIDs(ctx, tx, sc, []string{m.ID})
+		if err != nil {
+			return err
+		}
+		m.Variants = variants[m.ID]
 		out = m
 		return nil
 	})
@@ -384,14 +440,35 @@ func (r *PostgresRepository) UpdateAltText(ctx context.Context, sc middleware.St
 	return out, nil
 }
 
-// DeleteWithKeys removes the media record in a short transaction and returns its final and
-// staging object keys so S3 deletions execute outside the PostgreSQL transaction.
+// DeleteWithKeys removes the media record (cascading media_variants) in a short transaction and
+// returns final, staging, and variant object keys so S3 deletions execute outside PostgreSQL transactions.
 func (r *PostgresRepository) DeleteWithKeys(
 	ctx context.Context,
 	sc middleware.StoreContext,
 	mediaID string,
-) (finalObjectKey, stagingObjectKey string, err error) {
+) (finalObjectKey, stagingObjectKey string, variantObjectKeys []string, err error) {
 	err = r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		vRows, qErr := tx.Query(ctx, `
+			SELECT object_key
+			FROM public.media_variants
+			WHERE media_id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid`,
+			mediaID, sc.TenantID, sc.StoreID,
+		)
+		if qErr != nil {
+			return qErr
+		}
+		defer vRows.Close()
+		for vRows.Next() {
+			var vk string
+			if sErr := vRows.Scan(&vk); sErr != nil {
+				return sErr
+			}
+			variantObjectKeys = append(variantObjectKeys, vk)
+		}
+		if rErr := vRows.Err(); rErr != nil {
+			return rErr
+		}
+
 		if qErr := tx.QueryRow(ctx, `
 			DELETE FROM public.media
 			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid
@@ -406,9 +483,51 @@ func (r *PostgresRepository) DeleteWithKeys(
 		return nil
 	})
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
-	return finalObjectKey, stagingObjectKey, nil
+	return finalObjectKey, stagingObjectKey, variantObjectKeys, nil
+}
+
+func loadVariantsByMediaIDs(
+	ctx context.Context,
+	tx pgx.Tx,
+	sc middleware.StoreContext,
+	mediaIDs []string,
+) (map[string][]MediaVariant, error) {
+	out := make(map[string][]MediaVariant, len(mediaIDs))
+	if len(mediaIDs) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT media_id::text, id::text, variant_name, object_key, verified_sha256,
+		       mime_type, width, height, file_size_bytes, created_at
+		FROM public.media_variants
+		WHERE tenant_id = $1::uuid
+		  AND store_id = $2::uuid
+		  AND media_id = ANY($3::uuid[])
+		ORDER BY width ASC, variant_name ASC`,
+		sc.TenantID, sc.StoreID, mediaIDs,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var mediaID string
+		var mv MediaVariant
+		if err := rows.Scan(
+			&mediaID, &mv.ID, &mv.Name, &mv.ObjectKey, &mv.VerifiedSHA256,
+			&mv.MimeType, &mv.Width, &mv.Height, &mv.FileSizeBytes, &mv.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out[mediaID] = append(out[mediaID], mv)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func formatInterval(d time.Duration) string {

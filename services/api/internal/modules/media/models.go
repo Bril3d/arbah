@@ -35,26 +35,41 @@ const (
 	UploadStatusFailed  UploadStatus = "failed"
 )
 
+// MediaVariant represents one server-generated responsive WebP variant of a ready Media asset.
+type MediaVariant struct {
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	ObjectKey      string    `json:"-"`
+	VerifiedSHA256 string    `json:"-"`
+	MimeType       string    `json:"mime_type"`
+	Width          int       `json:"width"`
+	Height         int       `json:"height"`
+	FileSizeBytes  int64     `json:"file_size_bytes"`
+	URL            string    `json:"url,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
 // Media represents a store-scoped image asset record (binaries live in S3/MinIO/R2, never PostgreSQL).
 type Media struct {
-	ID               string       `json:"id"`
-	TenantID         string       `json:"tenant_id"`
-	StoreID          string       `json:"store_id"`
-	ObjectKey        string       `json:"object_key"`
-	StagingObjectKey string       `json:"-"`
-	VerifiedSHA256   string       `json:"-"`
-	OriginalFilename string       `json:"original_filename"`
-	MimeType         string       `json:"mime_type"`
-	FileSizeBytes    int64        `json:"file_size_bytes"`
-	Width            *int         `json:"width,omitempty"`
-	Height           *int         `json:"height,omitempty"`
-	AltText          string       `json:"alt_text"`
-	UploadStatus     UploadStatus `json:"upload_status"`
-	URL              string       `json:"url,omitempty"`
-	ExpiresAt        time.Time    `json:"expires_at"`
-	CreatedBy        string       `json:"created_by"`
-	CreatedAt        time.Time    `json:"created_at"`
-	UpdatedAt        time.Time    `json:"updated_at"`
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	StoreID          string         `json:"store_id"`
+	ObjectKey        string         `json:"object_key"`
+	StagingObjectKey string         `json:"-"`
+	VerifiedSHA256   string         `json:"-"`
+	OriginalFilename string         `json:"original_filename"`
+	MimeType         string         `json:"mime_type"`
+	FileSizeBytes    int64          `json:"file_size_bytes"`
+	Width            *int           `json:"width,omitempty"`
+	Height           *int           `json:"height,omitempty"`
+	AltText          string         `json:"alt_text"`
+	UploadStatus     UploadStatus   `json:"upload_status"`
+	URL              string         `json:"url,omitempty"`
+	Variants         []MediaVariant `json:"variants,omitempty"`
+	ExpiresAt        time.Time      `json:"expires_at"`
+	CreatedBy        string         `json:"created_by"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
 }
 
 // CreatePendingInput holds server-generated keys and validated upload metadata.
@@ -69,7 +84,19 @@ type CreatePendingInput struct {
 	ExpiresAt        time.Time
 }
 
-// MarkReadyInput holds verified metadata and the promoted immutable final object key.
+// MarkReadyVariantInput holds metadata for one promoted immutable WebP variant.
+type MarkReadyVariantInput struct {
+	ID             string
+	Name           string
+	ObjectKey      string
+	MimeType       string
+	Width          int
+	Height         int
+	FileSizeBytes  int64
+	VerifiedSHA256 string
+}
+
+// MarkReadyInput holds verified metadata, the promoted immutable final object key, and variants.
 type MarkReadyInput struct {
 	MediaID        string
 	ObjectKey      string
@@ -77,6 +104,7 @@ type MarkReadyInput struct {
 	Width          int
 	Height         int
 	VerifiedSize   int64
+	Variants       []MarkReadyVariantInput
 }
 
 // MarkReadyResult reports whether this caller won the pending -> ready transition.

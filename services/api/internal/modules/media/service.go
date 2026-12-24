@@ -24,18 +24,19 @@ const (
 	immutableReadyCacheControlValue = "private, max-age=31536000, immutable"
 )
 
-// ServiceConfig tunes presign expiration, size bounds, validation caps, and concurrency limits.
+// ServiceConfig tunes presign expiration, size bounds, validation caps, optimization, and concurrency limits.
 type ServiceConfig struct {
 	PresignTTL                time.Duration
 	MaxFileSizeBytes          int64
 	MaxConcurrentVerification int
 	VerifyAcquireTimeout      time.Duration
 	ValidationLimits          ImageValidationLimits
+	Optimization              *OptimizationOptions
 	Clock                     func() time.Time
 }
 
 // Service implements two-phase staging upload authorization, bounded content verification,
-// immutable promotion, and race-safe cleanup for store media assets.
+// responsive WebP variant generation, immutable promotion, and race-safe cleanup for store media assets.
 type Service struct {
 	repo                 Repository
 	store                storage.ObjectStorage
@@ -44,6 +45,7 @@ type Service struct {
 	verifySem            chan struct{}
 	verifyAcquireTimeout time.Duration
 	limits               ImageValidationLimits
+	optOpts              OptimizationOptions
 	now                  func() time.Time
 }
 
@@ -69,6 +71,10 @@ func NewService(repo Repository, store storage.ObjectStorage, cfg ServiceConfig)
 	if acquireTimeout <= 0 {
 		acquireTimeout = defaultVerifyAcquireTimeout
 	}
+	optOpts := DefaultOptimizationOptions()
+	if cfg.Optimization != nil {
+		optOpts = cfg.Optimization.normalized()
+	}
 	if cfg.Clock == nil {
 		cfg.Clock = func() time.Time { return time.Now().UTC() }
 	}
@@ -80,6 +86,7 @@ func NewService(repo Repository, store storage.ObjectStorage, cfg ServiceConfig)
 		verifySem:            make(chan struct{}, maxConc),
 		verifyAcquireTimeout: acquireTimeout,
 		limits:               cfg.ValidationLimits.normalized(),
+		optOpts:              optOpts,
 		now:                  cfg.Clock,
 	}, nil
 }
@@ -247,7 +254,14 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 		return s.failIfOwner(ctx, sc, normID, current.StagingObjectKey, err)
 	}
 
-	// Re-check expiry after verification before promoting into final storage.
+	// Generate responsive metadata-stripped WebP variants from the already-validated bytes
+	// while holding the bounded verification semaphore (zero DB transaction open).
+	generatedVariants, err := GenerateResponsiveVariants(body, current.MimeType, s.optOpts)
+	if err != nil {
+		return Media{}, fmt.Errorf("media: optimize image variants: %w", err)
+	}
+
+	// Re-check expiry after verification and optimization before promoting into final storage.
 	if !s.now().Before(current.ExpiresAt) {
 		marked, markErr := s.repo.MarkFailed(ctx, sc, normID)
 		if markErr != nil {
@@ -275,7 +289,11 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 	sum := sha256.Sum256(body)
 	digestHex := hex.EncodeToString(sum[:])
 
-	// Promote the EXACT verified bytes from memory to a fresh server-controlled immutable key.
+	// Track every object uploaded by THIS promotion attempt so errors or lost races clean up
+	// strictly our own unreferenced keys and never touch winning ready objects.
+	uploadedKeys := make([]string, 0, 1+len(generatedVariants))
+
+	// Promote the EXACT verified original bytes from memory to a fresh server-controlled immutable key.
 	// Clients only ever possess a presigned PUT URL for staging_object_key, never promotedKey.
 	if _, err := s.store.PutObject(ctx, storage.PutObjectInput{
 		ObjectKey:    promotedKey,
@@ -285,6 +303,37 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 	}); err != nil {
 		return Media{}, fmt.Errorf("media: promote verified object: %w", err)
 	}
+	uploadedKeys = append(uploadedKeys, promotedKey)
+
+	variantInputs := make([]MarkReadyVariantInput, 0, len(generatedVariants))
+	for _, gv := range generatedVariants {
+		vid, idErr := stores.NewUUIDv4()
+		if idErr != nil {
+			s.deleteObjectsBestEffort(ctx, uploadedKeys)
+			return Media{}, idErr
+		}
+		vKey := BuildVariantObjectKey(current.TenantID, current.StoreID, normID, promotionID, gv.Name)
+		if _, putErr := s.store.PutObject(ctx, storage.PutObjectInput{
+			ObjectKey:    vKey,
+			ContentType:  gv.MimeType,
+			Body:         gv.Data,
+			CacheControl: immutableReadyCacheControlValue,
+		}); putErr != nil {
+			s.deleteObjectsBestEffort(ctx, uploadedKeys)
+			return Media{}, fmt.Errorf("media: upload %s variant: %w", gv.Name, putErr)
+		}
+		uploadedKeys = append(uploadedKeys, vKey)
+		variantInputs = append(variantInputs, MarkReadyVariantInput{
+			ID:             vid,
+			Name:           gv.Name,
+			ObjectKey:      vKey,
+			MimeType:       gv.MimeType,
+			Width:          gv.Width,
+			Height:         gv.Height,
+			FileSizeBytes:  int64(len(gv.Data)),
+			VerifiedSHA256: gv.VerifiedSHA256,
+		})
+	}
 
 	markRes, err := s.repo.MarkReady(ctx, sc, MarkReadyInput{
 		MediaID:        normID,
@@ -293,16 +342,17 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 		Width:          width,
 		Height:         height,
 		VerifiedSize:   int64(len(body)),
+		Variants:       variantInputs,
 	})
 	if err != nil {
-		// DB rejected or failed transition: delete ONLY our newly written promotedKey, never any existing record key.
-		s.deleteObjectBestEffort(ctx, promotedKey)
+		// DB rejected or failed transition: delete ONLY our newly written promoted original + variant keys.
+		s.deleteObjectsBestEffort(ctx, uploadedKeys)
 		return Media{}, err
 	}
 	if !markRes.Won {
 		// Lost race to another completion that already moved this record to ready.
-		// Delete ONLY our unreferenced promotedKey; NEVER touch the winning object or staging state we don't own.
-		s.deleteObjectBestEffort(ctx, promotedKey)
+		// Delete ONLY our unreferenced promoted original + variant keys; NEVER touch the winner's assets.
+		s.deleteObjectsBestEffort(ctx, uploadedKeys)
 		return s.withURL(markRes.Media), nil
 	}
 
@@ -345,13 +395,15 @@ func (s *Service) deleteStagingAndClear(ctx context.Context, sc middleware.Store
 	}
 }
 
-func (s *Service) deleteObjectBestEffort(ctx context.Context, objectKey string) {
-	if objectKey == "" {
-		return
+func (s *Service) deleteObjectsBestEffort(ctx context.Context, objectKeys []string) {
+	for _, key := range objectKeys {
+		if key == "" {
+			continue
+		}
+		delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultCleanupTimeout)
+		_ = s.store.DeleteObject(delCtx, key)
+		cancel()
 	}
-	delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultCleanupTimeout)
-	defer cancel()
-	_ = s.store.DeleteObject(delCtx, objectKey)
 }
 
 func (s *Service) acquireVerifySlot(ctx context.Context) (func(), error) {
@@ -484,14 +536,14 @@ func (s *Service) UpdateMetadata(ctx context.Context, sc middleware.StoreContext
 	return s.withURL(m), nil
 }
 
-// Delete removes the database record inside a short transaction and then deletes final and
-// any leftover staging objects outside PostgreSQL transactions.
+// Delete removes the database record (cascading media_variants) inside a short transaction and then
+// deletes final, variant, and any leftover staging objects outside PostgreSQL transactions.
 func (s *Service) Delete(ctx context.Context, sc middleware.StoreContext, mediaID string) error {
 	normID, ok := stores.NormalizeUUID(mediaID)
 	if !ok {
 		return fmt.Errorf("%w: valid media id is required", ErrInvalidInput)
 	}
-	finalKey, stagingKey, err := s.repo.DeleteWithKeys(ctx, sc, normID)
+	finalKey, stagingKey, variantKeys, err := s.repo.DeleteWithKeys(ctx, sc, normID)
 	if err != nil {
 		return err
 	}
@@ -499,6 +551,13 @@ func (s *Service) Delete(ctx context.Context, sc middleware.StoreContext, mediaI
 	if finalKey != "" {
 		if err := s.store.DeleteObject(ctx, finalKey); err != nil {
 			delErr = err
+		}
+	}
+	for _, vk := range variantKeys {
+		if vk != "" {
+			if err := s.store.DeleteObject(ctx, vk); err != nil && delErr == nil {
+				delErr = err
+			}
 		}
 	}
 	if stagingKey != "" {
@@ -512,6 +571,11 @@ func (s *Service) Delete(ctx context.Context, sc middleware.StoreContext, mediaI
 func (s *Service) withURL(m Media) Media {
 	if m.UploadStatus == UploadStatusReady && !strings.HasPrefix(m.ObjectKey, StagingKeyPrefix) {
 		m.URL = s.store.ObjectURL(m.ObjectKey)
+		for i := range m.Variants {
+			if !strings.HasPrefix(m.Variants[i].ObjectKey, StagingKeyPrefix) {
+				m.Variants[i].URL = s.store.ObjectURL(m.Variants[i].ObjectKey)
+			}
+		}
 	}
 	return m
 }

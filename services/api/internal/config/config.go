@@ -44,10 +44,13 @@ const (
 	defaultDomainVerifyRateLimitPerMinute = 10
 	defaultDomainVerifyRateLimitBurst     = 5
 
-	defaultS3Provider        = "minio"
-	defaultS3Region          = "us-east-1"
-	defaultS3PresignTTL      = 5 * time.Minute
-	defaultMediaMaxFileBytes = int64(10 * 1024 * 1024)
+	defaultS3Provider          = "minio"
+	defaultS3Region            = "us-east-1"
+	defaultS3PresignTTL        = 5 * time.Minute
+	defaultMediaMaxFileBytes   = int64(10 * 1024 * 1024)
+	defaultMediaOptEnabled     = true
+	defaultMediaOptWebPQuality = 82
+	defaultMediaOptMaxConc     = 2
 
 	defaultCartCookieName       = "arbah_cart"
 	defaultCartTTL              = 168 * time.Hour // 7 days
@@ -102,17 +105,20 @@ type DomainConfig struct {
 
 // StorageConfig holds provider-independent S3-compatible object storage configuration.
 type StorageConfig struct {
-	Provider         string
-	Endpoint         string
-	PresignEndpoint  string
-	PublicBaseURL    string
-	Bucket           string
-	Region           string
-	AccessKeyID      string
-	SecretAccessKey  string
-	UsePathStyle     bool
-	PresignTTL       time.Duration
-	MaxFileSizeBytes int64
+	Provider                  string
+	Endpoint                  string
+	PresignEndpoint           string
+	PublicBaseURL             string
+	Bucket                    string
+	Region                    string
+	AccessKeyID               string
+	SecretAccessKey           string
+	UsePathStyle              bool
+	PresignTTL                time.Duration
+	MaxFileSizeBytes          int64
+	OptimizationEnabled       bool
+	OptimizationWebPQuality   int
+	OptimizationMaxConcurrent int
 }
 
 // IsConfigured reports whether an object-storage endpoint, bucket, and credentials are configured.
@@ -198,11 +204,14 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			VerifyRateLimitBurst:     defaultDomainVerifyRateLimitBurst,
 		},
 		Storage: StorageConfig{
-			Provider:         defaultS3Provider,
-			Region:           defaultS3Region,
-			UsePathStyle:     true,
-			PresignTTL:       defaultS3PresignTTL,
-			MaxFileSizeBytes: defaultMediaMaxFileBytes,
+			Provider:                  defaultS3Provider,
+			Region:                    defaultS3Region,
+			UsePathStyle:              true,
+			PresignTTL:                defaultS3PresignTTL,
+			MaxFileSizeBytes:          defaultMediaMaxFileBytes,
+			OptimizationEnabled:       defaultMediaOptEnabled,
+			OptimizationWebPQuality:   defaultMediaOptWebPQuality,
+			OptimizationMaxConcurrent: defaultMediaOptMaxConc,
 		},
 		Cart: CartConfig{
 			CookieName:       defaultCartCookieName,
@@ -633,6 +642,33 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			errs = append(errs, err)
 		} else {
 			cfg.Storage.MaxFileSizeBytes = int64(n)
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_OPT_ENABLED"); ok {
+		b, err := parseBool("MEDIA_OPT_ENABLED", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.OptimizationEnabled = b
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_OPT_WEBP_QUALITY"); ok {
+		n, err := parseInt32Range("MEDIA_OPT_WEBP_QUALITY", raw, 1, 100)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.OptimizationWebPQuality = int(n)
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_OPT_MAX_CONCURRENCY"); ok {
+		n, err := parseInt32Range("MEDIA_OPT_MAX_CONCURRENCY", raw, 1, 16)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.OptimizationMaxConcurrent = int(n)
 		}
 	}
 
