@@ -61,7 +61,15 @@ interface GalleryThumb {
   srcset?: string;
 }
 const galleryThumbs: GalleryThumb[] = [];
-if (product && primaryImage) {
+if (product && product.images && product.images.length > 0) {
+  for (const img of product.images) {
+    galleryThumbs.push({
+      src: img.url,
+      alt: img.alt_text || product.name,
+      srcset: img.variants?.map((v) => `${v.url} ${v.width}w`).join(', '),
+    });
+  }
+} else if (product && primaryImage) {
   galleryThumbs.push({
     src: primaryImage,
     alt: primaryAlt,

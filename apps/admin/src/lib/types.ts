@@ -124,6 +124,31 @@ export interface ProductVariant {
   updated_at: string;
 }
 
+export interface ProductMediaVariant {
+  name: string;
+  url: string;
+  mime_type: string;
+  width: number;
+  height: number;
+  file_size_bytes?: number;
+}
+
+export interface ProductMedia {
+  id: string;
+  media_id: string;
+  product_id: string;
+  url: string;
+  alt_text: string;
+  mime_type: string;
+  width?: number | null;
+  height?: number | null;
+  file_size_bytes: number;
+  position: number;
+  is_primary: boolean;
+  variants?: ProductMediaVariant[];
+  created_at: string;
+}
+
 export interface Product {
   id: string;
   tenant_id: string;
@@ -144,6 +169,7 @@ export interface Product {
   seo_description: string;
   categories?: Category[];
   variants?: ProductVariant[];
+  images?: ProductMedia[];
   created_at: string;
   updated_at: string;
 }

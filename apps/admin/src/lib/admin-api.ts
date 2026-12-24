@@ -15,6 +15,7 @@ import type {
   PresignedUpload,
   PreviewSessionCreated,
   Product,
+  ProductMedia,
   ProductVariant,
   SessionResponse,
   ShippingMethod,
@@ -220,6 +221,35 @@ export const adminApi = {
   archiveVariant: (storeId: string, productId: string, variantId: string) =>
     apiRequest<{ status: string }>(
       `/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
+      { method: 'DELETE', storeId },
+    ),
+  listProductMedia: (storeId: string, productId: string) =>
+    apiRequest<{ media: ProductMedia[] }>(
+      `/products/${encodeURIComponent(productId)}/media`,
+      { storeId },
+    ),
+  attachProductMedia: (
+    storeId: string,
+    productId: string,
+    payload: { media_id: string; position?: number; is_primary?: boolean },
+  ) =>
+    apiRequest<{ media: ProductMedia }>(
+      `/products/${encodeURIComponent(productId)}/media`,
+      { method: 'POST', storeId, body: payload },
+    ),
+  updateProductMedia: (
+    storeId: string,
+    productId: string,
+    mediaId: string,
+    payload: { position?: number; is_primary?: boolean },
+  ) =>
+    apiRequest<{ media: ProductMedia }>(
+      `/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(mediaId)}`,
+      { method: 'PATCH', storeId, body: payload },
+    ),
+  detachProductMedia: (storeId: string, productId: string, mediaId: string) =>
+    apiRequest<{ status: string }>(
+      `/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(mediaId)}`,
       { method: 'DELETE', storeId },
     ),
 

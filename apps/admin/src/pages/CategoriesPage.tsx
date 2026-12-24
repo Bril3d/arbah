@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Archive } from 'lucide-react';
+import { Plus, Archive, Image as ImageIcon, X } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { slugify } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { Category } from '@/lib/types';
+import { MediaPickerDialog } from '@/components/themes/MediaPickerDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -48,6 +49,7 @@ export function CategoriesPage() {
   const [sortOrder, setSortOrder] = useState('0');
   const [isActive, setIsActive] = useState(true);
   const [formError, setFormError] = useState('');
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
   const query = useQuery({
     queryKey: ['store', store.id, 'categories'],
@@ -233,8 +235,20 @@ export function CategoriesPage() {
               {ordered.map(({ category, depth }) => (
                 <TableRow key={category.id}>
                   <TableCell>
-                    <div className="font-medium flex items-center gap-2" style={{ paddingLeft: `${depth * 18}px` }}>
+                    <div className="font-medium flex items-center gap-2.5" style={{ paddingLeft: `${depth * 18}px` }}>
                       {depth > 0 && <span className="text-muted-foreground">└</span>}
+                      <div className="h-8 w-8 rounded border border-border bg-muted overflow-hidden shrink-0 flex items-center justify-center">
+                        {category.image_url ? (
+                          <img
+                            src={category.image_url}
+                            alt={category.name}
+                            className="h-full w-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <ImageIcon className="h-3.5 w-3.5 text-muted-foreground/60" />
+                        )}
+                      </div>
                       <span>{category.name}</span>
                     </div>
                   </TableCell>
@@ -351,14 +365,50 @@ export function CategoriesPage() {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="cat-img">Image URL (optional)</Label>
-              <Input
-                id="cat-img"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="https://..."
-              />
+            <div className="space-y-2">
+              <Label htmlFor="cat-img">Category image (optional)</Label>
+              {imageUrl.trim() && (
+                <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
+                  <div className="h-14 w-20 rounded border border-border bg-muted overflow-hidden shrink-0">
+                    <img
+                      src={imageUrl.trim()}
+                      alt={name || 'Category preview'}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono">
+                    {imageUrl.trim()}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Clear category image"
+                    onClick={() => setImageUrl('')}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  id="cat-img"
+                  className="font-mono text-xs flex-1"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="https://... or choose from Media Library"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => setMediaPickerOpen(true)}
+                >
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  {imageUrl.trim() ? 'Replace image' : 'Choose from media'}
+                </Button>
+              </div>
             </div>
 
             <label className="flex items-center gap-2 text-sm cursor-pointer">
@@ -386,6 +436,18 @@ export function CategoriesPage() {
         confirmLabel="Archive category"
         busy={archiveMutation.isPending}
         onConfirm={() => archiveTarget && archiveMutation.mutate(archiveTarget.id)}
+      />
+
+      <MediaPickerDialog
+        open={mediaPickerOpen}
+        onOpenChange={setMediaPickerOpen}
+        storeId={store.id}
+        title="Choose category image"
+        description="Select a ready image from this store’s Media Library."
+        selectedUrl={imageUrl.trim() || null}
+        onSelect={(asset) => {
+          if (asset.url) setImageUrl(asset.url);
+        }}
       />
     </div>
   );

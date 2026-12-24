@@ -135,8 +135,22 @@ export function SectionSettingsForm({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-img`}>Hero image URL (optional)</Label>
+            <div className="space-y-2">
+              <Label htmlFor={`sec-${section.id}-img`}>Hero image (optional)</Label>
+              {typeof s.image_url === 'string' && s.image_url.trim() && (
+                <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
+                  <div className="h-14 w-24 rounded border border-border bg-muted overflow-hidden shrink-0">
+                    <img
+                      src={s.image_url}
+                      alt={String(s.image_alt || 'Hero image preview')}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono">
+                    {s.image_url}
+                  </div>
+                </div>
+              )}
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   id={`sec-${section.id}-img`}
@@ -144,13 +158,13 @@ export function SectionSettingsForm({
                   className="font-mono text-xs flex-1"
                   value={typeof s.image_url === 'string' ? s.image_url : ''}
                   onChange={(e) => setField('image_url', e.target.value ? e.target.value : null)}
-                  placeholder="https://cdn.example.com/hero.webp"
+                  placeholder="https://... or choose from Media Library"
                 />
                 {canManage && (
                   <div className="flex gap-2 shrink-0">
                     <Button type="button" variant="outline" size="sm" onClick={() => setMediaTarget('image_url')}>
                       <ImageIcon className="h-3.5 w-3.5" />
-                      Media
+                      {s.image_url ? 'Replace image' : 'Media'}
                     </Button>
                     {Boolean(s.image_url) && (
                       <Button
@@ -624,8 +638,22 @@ export function SectionSettingsForm({
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-img`}>Image URL (optional)</Label>
+            <div className="space-y-2">
+              <Label htmlFor={`sec-${section.id}-img`}>Story image (optional)</Label>
+              {typeof s.image_url === 'string' && s.image_url.trim() && (
+                <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
+                  <div className="h-14 w-24 rounded border border-border bg-muted overflow-hidden shrink-0">
+                    <img
+                      src={s.image_url}
+                      alt={String(s.image_alt || 'Brand story image preview')}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono">
+                    {s.image_url}
+                  </div>
+                </div>
+              )}
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   id={`sec-${section.id}-img`}
@@ -633,13 +661,13 @@ export function SectionSettingsForm({
                   className="font-mono text-xs flex-1"
                   value={typeof s.image_url === 'string' ? s.image_url : ''}
                   onChange={(e) => setField('image_url', e.target.value ? e.target.value : null)}
-                  placeholder="https://cdn.example.com/workshop.webp"
+                  placeholder="https://... or choose from Media Library"
                 />
                 {canManage && (
                   <div className="flex gap-2 shrink-0">
                     <Button type="button" variant="outline" size="sm" onClick={() => setMediaTarget('image_url')}>
                       <ImageIcon className="h-3.5 w-3.5" />
-                      Media
+                      {s.image_url ? 'Replace image' : 'Media'}
                     </Button>
                     {Boolean(s.image_url) && (
                       <Button
@@ -822,6 +850,8 @@ export function SectionSettingsForm({
         open={mediaTarget !== null}
         onOpenChange={(open) => !open && setMediaTarget(null)}
         storeId={storeId}
+        title={section.type === 'hero_showcase' ? 'Choose hero image' : 'Choose story image'}
+        selectedUrl={typeof s.image_url === 'string' ? s.image_url : null}
         onSelect={(asset) => {
           if (mediaTarget && asset.url) {
             onChange({

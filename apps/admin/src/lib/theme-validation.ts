@@ -154,11 +154,14 @@ export function evaluateContrastAgainstInk(
   return { ratio: darkRatio, inkHex: safeDark, passesAA: darkRatio >= 4.5 };
 }
 
+const PUBLIC_MEDIA_PATH_RE = /^\/api\/v1\/public\/media\/[0-9a-fA-F-]{36}(?:\?variant=(?:thumbnail|small|medium|large|xlarge))?$/;
+
 export function isValidAssetUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 512) return false;
   if (trimmed.startsWith('//')) return false;
   if (/[\s\u0000-\u001F\u007F]/.test(trimmed)) return false;
+  if (PUBLIC_MEDIA_PATH_RE.test(trimmed)) return true;
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;

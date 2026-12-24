@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Plus, Archive } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Image as ImageIcon, Plus, Archive, Star, Trash2 } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
-import { formatMoney } from '@/lib/format';
+import { formatBytes, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
-import type { ProductVariant } from '@/lib/types';
+import type { MediaAsset, ProductMedia, ProductVariant } from '@/lib/types';
+import { MediaPickerDialog } from '@/components/themes/MediaPickerDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -75,6 +76,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   const [vTrackInv, setVTrackInv] = useState(true);
   const [vAllowNeg, setVAllowNeg] = useState(false);
   const [variantError, setVariantError] = useState('');
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
   const product = productQuery.data?.product;
 
@@ -131,6 +133,50 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to archive variant.' });
     },
   });
+
+  const attachMediaMutation = useMutation({
+    mutationFn: (mediaId: string) =>
+      adminApi.attachProductMedia(store.id, productId, { media_id: mediaId }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'product', productId] });
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'products'] });
+      setFeedback({ tone: 'success', msg: 'Image attached to product.' });
+    },
+    onError: (err) =>
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to attach image.' }),
+  });
+
+  const updateProductMediaMutation = useMutation({
+    mutationFn: ({ mediaId, payload }: { mediaId: string; payload: { position?: number; is_primary?: boolean } }) =>
+      adminApi.updateProductMedia(store.id, productId, mediaId, payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'product', productId] });
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'products'] });
+    },
+    onError: (err) =>
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to update product image.' }),
+  });
+
+  const detachMediaMutation = useMutation({
+    mutationFn: (mediaId: string) => adminApi.detachProductMedia(store.id, productId, mediaId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'product', productId] });
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'products'] });
+      setFeedback({ tone: 'success', msg: 'Image removed from product.' });
+    },
+    onError: (err) =>
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to remove image.' }),
+  });
+
+  function moveProductImage(images: ProductMedia[], index: number, delta: -1 | 1) {
+    const targetIdx = index + delta;
+    if (targetIdx < 0 || targetIdx >= images.length) return;
+    const currentImg = images[index];
+    const swapImg = images[targetIdx];
+    if (!currentImg || !swapImg) return;
+    updateProductMediaMutation.mutate({ mediaId: currentImg.media_id, payload: { position: targetIdx } });
+    updateProductMediaMutation.mutate({ mediaId: swapImg.media_id, payload: { position: index } });
+  }
 
   function handleSaveProduct(e: React.FormEvent) {
     e.preventDefault();
@@ -300,6 +346,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
   const categories = categoriesQuery.data?.categories ?? [];
   const variants = product.variants ?? [];
+  const productImages = product.images ?? [];
 
   return (
     <div className="space-y-6">
@@ -563,11 +610,128 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                   </CardContent>
                 </Card>
 
-                <InlineBanner
-                  tone="info"
-                  title="Product media attachment"
-                  message="Upload store images in the Media Library. A backend endpoint linking media records directly to products is not yet implemented in the catalog API."
-                />
+                <Card>
+                  <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+                    <div className="space-y-1">
+                      <CardTitle>Product images</CardTitle>
+                      <CardDescription>
+                        Attach verified Media Library assets. The primary image appears on catalog cards.
+                      </CardDescription>
+                    </div>
+                    {canManage && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={attachMediaMutation.isPending}
+                        onClick={() => setMediaPickerOpen(true)}
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" />
+                        Attach
+                      </Button>
+                    )}
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {productImages.length === 0 ? (
+                      <div className="rounded-md border border-dashed border-border p-5 text-center space-y-2">
+                        <ImageIcon className="h-5 w-5 mx-auto text-muted-foreground" />
+                        <p className="text-xs text-muted-foreground">
+                          No images attached yet. Attach images from this store&apos;s Media Library.
+                        </p>
+                      </div>
+                    ) : (
+                      <ul className="space-y-2.5">
+                        {productImages.map((img, idx) => (
+                          <li
+                            key={img.id}
+                            className="rounded-md border border-border bg-card p-2 flex items-center gap-3"
+                          >
+                            <div className="h-14 w-14 shrink-0 rounded border border-border bg-muted overflow-hidden">
+                              <img
+                                src={img.url}
+                                alt={img.alt_text || product.name}
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {img.is_primary && (
+                                  <Badge variant="success" className="text-[10px]">
+                                    Primary
+                                  </Badge>
+                                )}
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  {formatBytes(img.file_size_bytes)}
+                                  {img.width && img.height ? ` · ${img.width}×${img.height}` : ''}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground truncate">
+                                {img.alt_text || 'No alt text'}
+                              </p>
+                              {canManage && (
+                                <div className="flex items-center gap-1 pt-0.5">
+                                  {!img.is_primary && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-6 px-1.5 text-[11px]"
+                                      disabled={updateProductMediaMutation.isPending}
+                                      onClick={() =>
+                                        updateProductMediaMutation.mutate({
+                                          mediaId: img.media_id,
+                                          payload: { is_primary: true },
+                                        })
+                                      }
+                                    >
+                                      <Star className="h-3 w-3" />
+                                      Primary
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-6 w-6"
+                                    aria-label={`Move image ${idx + 1} up`}
+                                    disabled={idx === 0 || updateProductMediaMutation.isPending}
+                                    onClick={() => moveProductImage(productImages, idx, -1)}
+                                  >
+                                    <ArrowUp className="h-3 w-3" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-6 w-6"
+                                    aria-label={`Move image ${idx + 1} down`}
+                                    disabled={
+                                      idx === productImages.length - 1 || updateProductMediaMutation.isPending
+                                    }
+                                    onClick={() => moveProductImage(productImages, idx, 1)}
+                                  >
+                                    <ArrowDown className="h-3 w-3" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-6 w-6"
+                                    aria-label={`Remove image ${idx + 1}`}
+                                    disabled={detachMediaMutation.isPending}
+                                    onClick={() => detachMediaMutation.mutate(img.media_id)}
+                                  >
+                                    <Trash2 className="h-3 w-3 text-destructive" />
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
 
                 {canManage && (
                   <Button type="submit" className="w-full" disabled={saveMutation.isPending}>
@@ -784,6 +948,16 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         confirmLabel="Archive variant"
         busy={archiveVariantMutation.isPending}
         onConfirm={() => archiveVariantTarget && archiveVariantMutation.mutate(archiveVariantTarget.id)}
+      />
+
+      <MediaPickerDialog
+        open={mediaPickerOpen}
+        onOpenChange={setMediaPickerOpen}
+        storeId={store.id}
+        title="Attach image to product"
+        description="Choose a verified ready image from this store’s Media Library."
+        disabledMediaIds={productImages.map((img) => img.media_id)}
+        onSelect={(asset: MediaAsset) => attachMediaMutation.mutate(asset.id)}
       />
     </div>
   );

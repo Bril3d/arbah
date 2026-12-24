@@ -48,6 +48,21 @@ export interface PublicVehicleCompatibility {
   notes?: string | null;
 }
 
+export interface PublicProductMedia {
+  id: string;
+  media_id: string;
+  product_id: string;
+  url: string;
+  alt_text: string;
+  mime_type: string;
+  width?: number | null;
+  height?: number | null;
+  file_size_bytes: number;
+  position: number;
+  is_primary: boolean;
+  variants?: PublicMediaVariant[];
+}
+
 export interface PublicProduct {
   id: string;
   store_id: string;
@@ -74,6 +89,7 @@ export interface PublicProduct {
   image_width?: number | null;
   image_height?: number | null;
   image_variants?: PublicMediaVariant[];
+  images?: PublicProductMedia[];
   in_stock: boolean;
   available_quantity?: number | null;
 }

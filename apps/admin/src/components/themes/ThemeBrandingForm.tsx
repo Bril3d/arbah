@@ -159,8 +159,22 @@ export function ThemeBrandingForm({
             )}
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="theme-logo-url">Logo URL (optional)</Label>
+            {branding.logo_url && (
+              <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
+                <div className="h-12 w-24 rounded border border-border bg-background overflow-hidden shrink-0 flex items-center justify-center p-1">
+                  <img
+                    src={branding.logo_url}
+                    alt={branding.brand_name || 'Brand logo preview'}
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono">
+                  {branding.logo_url}
+                </div>
+              </div>
+            )}
             <div className="flex flex-col sm:flex-row gap-2">
               <Input
                 id="theme-logo-url"
@@ -170,13 +184,13 @@ export function ThemeBrandingForm({
                 onChange={(e) =>
                   updateBranding({ logo_url: e.target.value ? e.target.value : null })
                 }
-                placeholder="https://cdn.example.com/logo.webp"
+                placeholder="https://... or choose from Media Library"
               />
               {canManage && (
                 <div className="flex gap-2 shrink-0">
                   <Button type="button" variant="outline" size="sm" onClick={() => setMediaOpen(true)}>
                     <ImageIcon className="h-3.5 w-3.5" />
-                    Choose from media
+                    {branding.logo_url ? 'Replace image' : 'Choose from media'}
                   </Button>
                   {branding.logo_url && (
                     <Button
@@ -477,6 +491,8 @@ export function ThemeBrandingForm({
         open={mediaOpen}
         onOpenChange={setMediaOpen}
         storeId={storeId}
+        title="Choose brand logo"
+        selectedUrl={branding.logo_url}
         onSelect={(asset) => {
           if (asset.url) {
             updateBranding({ logo_url: asset.url });

@@ -27,7 +27,7 @@ import {
   PageHeader,
 } from '@/components/shared/ui-states';
 
-const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export function MediaLibraryPage() {
@@ -85,7 +85,7 @@ export function MediaLibraryPage() {
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
       setFeedback({
         tone: 'error',
-        msg: 'Unsupported image type. Allowed formats: JPEG, PNG, WebP, or AVIF.',
+        msg: 'Unsupported image type. Allowed formats: JPEG, PNG, WebP, or GIF.',
       });
       e.target.value = '';
       return;
@@ -160,7 +160,7 @@ export function MediaLibraryPage() {
           <CardHeader>
             <CardTitle>Upload store media</CardTitle>
             <CardDescription>
-              JPEG, PNG, WebP, or AVIF up to 10 MB. Files upload directly to S3/MinIO and are verified before becoming ready.
+              JPEG, PNG, WebP, or GIF up to 10 MB. Files upload directly to S3/MinIO and are verified before becoming ready.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
@@ -177,7 +177,7 @@ export function MediaLibraryPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 className="hidden"
                 onChange={handleFileSelect}
               />
