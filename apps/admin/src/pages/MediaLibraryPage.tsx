@@ -262,6 +262,15 @@ export function MediaLibraryPage() {
                     {formatBytes(asset.file_size_bytes)}
                     {asset.width && asset.height ? ` · ${asset.width}×${asset.height}` : ''}
                   </p>
+                  {asset.upload_status === 'ready' && (
+                    <p className="text-[11px] text-muted-foreground tabular-nums">
+                      {asset.variants && asset.variants.length > 0
+                        ? `${asset.variants.length} WebP variant${asset.variants.length === 1 ? '' : 's'} · ${formatBytes(
+                            asset.variants.reduce((sum, v) => sum + v.file_size_bytes, 0),
+                          )} total`
+                        : 'Original only'}
+                    </p>
+                  )}
                   <p className="text-[11px] text-muted-foreground truncate">
                     Alt: {asset.alt_text || 'None set'}
                   </p>

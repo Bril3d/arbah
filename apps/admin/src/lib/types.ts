@@ -161,6 +161,17 @@ export interface InventoryMovement {
   created_at: string;
 }
 
+export interface MediaVariant {
+  id: string;
+  name: string;
+  mime_type: string;
+  width: number;
+  height: number;
+  file_size_bytes: number;
+  url?: string;
+  created_at: string;
+}
+
 export interface MediaAsset {
   id: string;
   tenant_id: string;
@@ -174,6 +185,7 @@ export interface MediaAsset {
   alt_text: string;
   upload_status: 'pending' | 'ready' | 'failed';
   url?: string;
+  variants?: MediaVariant[];
   expires_at: string;
   created_by: string;
   created_at: string;
