@@ -181,29 +181,79 @@ func (s *Service) ListMembers(ctx context.Context, sc middleware.StoreContext, s
 	return s.repo.ListMembers(ctx, sc, normStoreID)
 }
 
-// AddMember adds an existing platform user by normalized email to the authorized store.
-func (s *Service) AddMember(ctx context.Context, sc middleware.StoreContext, storeID string, input AddMemberInput) (Member, error) {
+// AddMember creates a pending verified invitation without querying public.users,
+// preventing email enumeration and unconsented account attachment (AUD-002).
+func (s *Service) AddMember(ctx context.Context, sc middleware.StoreContext, storeID string, input AddMemberInput) (CreateInvitationResult, error) {
 	normStoreID, ok := NormalizeUUID(storeID)
 	if !ok || normStoreID != sc.StoreID {
-		return Member{}, ErrForbidden
+		return CreateInvitationResult{}, ErrForbidden
 	}
 
 	email, err := identity.NormalizeEmail(input.Email)
 	if err != nil {
-		return Member{}, fmt.Errorf("%w: valid email is required", ErrInvalidInput)
+		return CreateInvitationResult{}, fmt.Errorf("%w: valid email is required", ErrInvalidInput)
 	}
 	role, err := identity.ParseRole(input.Role)
 	if err != nil {
-		return Member{}, fmt.Errorf("%w: role must be owner, admin, or staff", ErrInvalidInput)
+		return CreateInvitationResult{}, fmt.Errorf("%w: role must be owner, admin, or staff", ErrInvalidInput)
 	}
 	if role == identity.RoleOwner && sc.Role != string(identity.RoleOwner) {
-		return Member{}, fmt.Errorf("%w: only store owners can grant owner role", ErrForbidden)
+		return CreateInvitationResult{}, fmt.Errorf("%w: only store owners can grant owner role", ErrForbidden)
 	}
 
-	return s.repo.AddMemberByEmail(ctx, sc, normStoreID, sc.Role, email, string(role))
+	rawToken, tokenHash, err := GenerateVerificationToken()
+	if err != nil {
+		return CreateInvitationResult{}, err
+	}
+	expiresAt := s.now().Add(72 * time.Hour)
+
+	inv, err := s.repo.CreateInvitation(ctx, sc, normStoreID, email, string(role), tokenHash, expiresAt)
+	if err != nil {
+		return CreateInvitationResult{}, err
+	}
+	return CreateInvitationResult{
+		Invitation:  inv,
+		InviteToken: rawToken,
+	}, nil
 }
 
-// UpdateMemberRole changes a store member's role according to owner/admin rules.
+// ListInvitations returns pending invitations for the authorized store.
+func (s *Service) ListInvitations(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Invitation, error) {
+	normStoreID, ok := NormalizeUUID(storeID)
+	if !ok || normStoreID != sc.StoreID {
+		return nil, ErrForbidden
+	}
+	return s.repo.ListInvitations(ctx, sc, normStoreID)
+}
+
+// RevokeInvitation revokes a pending store invitation.
+func (s *Service) RevokeInvitation(ctx context.Context, sc middleware.StoreContext, storeID, invitationID string) error {
+	normStoreID, ok := NormalizeUUID(storeID)
+	if !ok || normStoreID != sc.StoreID {
+		return ErrForbidden
+	}
+	normInvID, ok := NormalizeUUID(invitationID)
+	if !ok {
+		return fmt.Errorf("%w: valid invitation_id is required", ErrInvalidInput)
+	}
+	return s.repo.RevokeInvitation(ctx, sc, normStoreID, normInvID)
+}
+
+// AcceptInvitation verifies a raw invitation token for the authenticated user and grants membership
+// only when the token is valid, unexpired, unrevoked, and matches the user's account email (AUD-002).
+func (s *Service) AcceptInvitation(ctx context.Context, userID, rawToken string) (AcceptInvitationResult, error) {
+	normUserID, ok := NormalizeUUID(userID)
+	if !ok {
+		return AcceptInvitationResult{}, ErrForbidden
+	}
+	if len(rawToken) < 16 || len(rawToken) > 256 {
+		return AcceptInvitationResult{}, fmt.Errorf("%w: valid invitation token is required", ErrInvalidInput)
+	}
+	tokenHash := HashVerificationToken(rawToken)
+	return s.repo.AcceptInvitation(ctx, tokenHash, normUserID, s.now())
+}
+
+// UpdateMemberRole changes a store member's role according to owner/admin rules revalidated in DB (AUD-003).
 func (s *Service) UpdateMemberRole(ctx context.Context, sc middleware.StoreContext, storeID, targetUserID string, input UpdateMemberInput) (Member, error) {
 	normStoreID, ok := NormalizeUUID(storeID)
 	if !ok || normStoreID != sc.StoreID {
@@ -221,10 +271,10 @@ func (s *Service) UpdateMemberRole(ctx context.Context, sc middleware.StoreConte
 		return Member{}, fmt.Errorf("%w: only store owners can grant owner role", ErrForbidden)
 	}
 
-	return s.repo.UpdateMemberRole(ctx, sc, normStoreID, sc.Role, normTargetID, string(role))
+	return s.repo.UpdateMemberRole(ctx, sc, normStoreID, normTargetID, string(role))
 }
 
-// RemoveMember removes a user's membership from the store while preserving at least one owner.
+// RemoveMember removes a user's membership from the store while preserving at least one owner (AUD-003).
 func (s *Service) RemoveMember(ctx context.Context, sc middleware.StoreContext, storeID, targetUserID string) error {
 	normStoreID, ok := NormalizeUUID(storeID)
 	if !ok || normStoreID != sc.StoreID {
@@ -234,7 +284,7 @@ func (s *Service) RemoveMember(ctx context.Context, sc middleware.StoreContext, 
 	if !ok {
 		return fmt.Errorf("%w: valid user_id is required", ErrInvalidInput)
 	}
-	return s.repo.RemoveMember(ctx, sc, normStoreID, sc.Role, normTargetID)
+	return s.repo.RemoveMember(ctx, sc, normStoreID, normTargetID)
 }
 
 // ListDomains lists custom domains configured for the store.
@@ -348,7 +398,9 @@ func (s *Service) VerifyDomain(ctx context.Context, sc middleware.StoreContext, 
 	}
 
 	if rec.VerificationTokenHash == "" || rec.Domain.VerificationExpiresAt == nil || !s.now().Before(*rec.Domain.VerificationExpiresAt) {
-		_ = s.repo.MarkDomainFailed(ctx, sc, normStoreID, normDomainID)
+		if rec.VerificationTokenHash != "" {
+			_ = s.repo.MarkDomainFailed(ctx, sc, normStoreID, normDomainID, rec.VerificationTokenHash)
+		}
 		return Domain{}, ErrVerificationExpired
 	}
 
@@ -356,12 +408,19 @@ func (s *Service) VerifyDomain(ctx context.Context, sc middleware.StoreContext, 
 	defer cancel()
 
 	records, err := s.dns.LookupTXT(dnsCtx, TXTRecordName(rec.Domain.Domain))
-	if err != nil || !matchesVerificationTXTRecords(records, rec.VerificationTokenHash) {
-		_ = s.repo.MarkDomainFailed(ctx, sc, normStoreID, normDomainID)
+	if err != nil {
+		if isTransientDNSError(err) {
+			return Domain{}, ErrVerificationTransient
+		}
+		_ = s.repo.MarkDomainFailed(ctx, sc, normStoreID, normDomainID, rec.VerificationTokenHash)
+		return Domain{}, ErrVerificationFailed
+	}
+	if !matchesVerificationTXTRecords(records, rec.VerificationTokenHash) {
+		_ = s.repo.MarkDomainFailed(ctx, sc, normStoreID, normDomainID, rec.VerificationTokenHash)
 		return Domain{}, ErrVerificationFailed
 	}
 
-	verified, err := s.repo.MarkDomainVerified(ctx, sc, normStoreID, normDomainID)
+	verified, err := s.repo.MarkDomainVerified(ctx, sc, normStoreID, normDomainID, rec.VerificationTokenHash, s.now())
 	if err != nil {
 		return Domain{}, err
 	}

@@ -203,8 +203,14 @@ func openIntegrationEnv(t *testing.T, verifyBurst int) *integrationEnv {
 	}
 	verifyLimiter := middleware.NewRateLimiter(60, verifyBurst)
 	storesHandler, err := stores.NewHandler(storesSvc, idSvc, idSvc, csrfMgr, verifyLimiter, stores.HandlerConfig{
-		SessionCookieName: "arbah_session",
-		TrustedProxies:    []string{"127.0.0.1"},
+		SessionCookieName:              "arbah_session",
+		TrustedProxies:                 []string{"127.0.0.1"},
+		ResolutionRateLimitPerMinute:   1000,
+		ResolutionRateLimitBurst:       200,
+		MemberRateLimitPerMinute:       1000,
+		MemberRateLimitBurst:           200,
+		DomainCreateRateLimitPerMinute: 1000,
+		DomainCreateRateLimitBurst:     200,
 	})
 	if err != nil {
 		t.Fatalf("stores handler init failed: %v", err)
@@ -586,37 +592,60 @@ func TestStoreAndMembershipManagementIntegration(t *testing.T) {
 	_ = json.Unmarshal(onbBRec.Body.Bytes(), &onbB)
 	createdTenants = append(createdTenants, onbB.Tenant.ID)
 
-	// Add admin and staff by normalized email.
-	addAdmin := owner.do(http.MethodPost, "/api/v1/stores/"+store1ID+"/members", map[string]string{
-		"email": "  " + strings.ToUpper(adminEmail) + "  ",
-		"role":  "admin",
-	}, true, nil)
-	if addAdmin.Code != http.StatusCreated {
-		t.Fatalf("add admin status = %d body=%s", addAdmin.Code, addAdmin.Body.String())
+	// Add admin and staff via non-enumerating invitations + explicit recipient acceptance (AUD-002).
+	inviteAndAccept := func(email, role string, recipient *apiClient) {
+		t.Helper()
+		invRec := owner.do(http.MethodPost, "/api/v1/stores/"+store1ID+"/members", map[string]string{
+			"email": email,
+			"role":  role,
+		}, true, nil)
+		if invRec.Code != http.StatusAccepted {
+			t.Fatalf("invite %s status = %d body=%s", email, invRec.Code, invRec.Body.String())
+		}
+		var invResp struct {
+			Status      string `json:"status"`
+			InviteToken string `json:"invite_token"`
+		}
+		_ = json.Unmarshal(invRec.Body.Bytes(), &invResp)
+		if invResp.Status != "invitation_pending" || invResp.InviteToken == "" {
+			t.Fatalf("unexpected invitation response: %s", invRec.Body.String())
+		}
+		// Wrong recipient cannot accept another user's invitation.
+		if badAcc := outsider.do(http.MethodPost, "/api/v1/invitations/accept", map[string]string{
+			"token": invResp.InviteToken,
+		}, true, nil); badAcc.Code != http.StatusNotFound {
+			t.Fatalf("wrong recipient accept status = %d, want 404", badAcc.Code)
+		}
+		// Matching recipient accepts cleanly.
+		if acc := recipient.do(http.MethodPost, "/api/v1/invitations/accept", map[string]string{
+			"token": invResp.InviteToken,
+		}, true, nil); acc.Code != http.StatusOK {
+			t.Fatalf("recipient accept status = %d body=%s", acc.Code, acc.Body.String())
+		}
+		// Replay of accepted invitation fails.
+		if replay := recipient.do(http.MethodPost, "/api/v1/invitations/accept", map[string]string{
+			"token": invResp.InviteToken,
+		}, true, nil); replay.Code != http.StatusNotFound {
+			t.Fatalf("replay accept status = %d, want 404", replay.Code)
+		}
 	}
 
-	addStaff := owner.do(http.MethodPost, "/api/v1/stores/"+store1ID+"/members", map[string]string{
-		"email": staffEmail,
-		"role":  "staff",
-	}, true, nil)
-	if addStaff.Code != http.StatusCreated {
-		t.Fatalf("add staff status = %d body=%s", addStaff.Code, addStaff.Body.String())
-	}
+	inviteAndAccept("  "+strings.ToUpper(adminEmail)+"  ", "admin", admin)
+	inviteAndAccept(staffEmail, "staff", staff)
 
-	// Duplicate membership rejected (409); unknown user returns 404.
-	dupMem := owner.do(http.MethodPost, "/api/v1/stores/"+store1ID+"/members", map[string]string{
-		"email": staffEmail,
-		"role":  "admin",
-	}, true, nil)
-	if dupMem.Code != http.StatusConflict {
-		t.Fatalf("duplicate membership status = %d, want 409", dupMem.Code)
+	// Non-enumeration (AUD-002): existing member, existing user, and nonexistent email all return uniform 202.
+	for _, probeEmail := range []string{staffEmail, outsiderEmail, "missing-user@example.test"} {
+		probeRec := owner.do(http.MethodPost, "/api/v1/stores/"+store1ID+"/members", map[string]string{
+			"email": probeEmail,
+			"role":  "staff",
+		}, true, nil)
+		if probeRec.Code != http.StatusAccepted {
+			t.Fatalf("probe invite %q status = %d, want uniform 202", probeEmail, probeRec.Code)
+		}
 	}
-	unknownUser := owner.do(http.MethodPost, "/api/v1/stores/"+store1ID+"/members", map[string]string{
-		"email": "missing-user@example.test",
-		"role":  "staff",
-	}, true, nil)
-	if unknownUser.Code != http.StatusNotFound {
-		t.Fatalf("unknown user membership status = %d, want 404", unknownUser.Code)
+	// Verify outsider was NOT added without consent.
+	if rec := outsider.do(http.MethodGet, "/api/v1/stores/"+store1ID, nil, false, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("unconsented outsider must not have access, got %d", rec.Code)
 	}
 
 	// Admin cannot grant owner role or promote self to owner or demote/remove owner.
@@ -825,9 +854,10 @@ func TestCustomDomainsVerificationAndPublicResolutionIntegration(t *testing.T) {
 		t.Fatalf("stored token hash mismatch or plaintext leak: stored=%q", storedHash)
 	}
 
-	// Global uniqueness & cross-tenant ownership isolation.
-	if rec := ownerB.do(http.MethodPost, "/api/v1/stores/"+storeBID+"/domains", map[string]string{"domain": wantDomain}, true, nil); rec.Code != http.StatusConflict {
-		t.Fatalf("duplicate global domain status = %d, want 409", rec.Code)
+	// AUD-004: Pending unverified claim by Store A does NOT block Store B from claiming the same domain;
+	// only verified ownership is globally unique!
+	if rec := ownerB.do(http.MethodPost, "/api/v1/stores/"+storeBID+"/domains", map[string]string{"domain": wantDomain}, true, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("pending domain claim by Store B status = %d, want 201 (no squatting)", rec.Code)
 	}
 	if rec := ownerB.do(http.MethodPost, "/api/v1/stores/"+storeAID+"/domains/"+domain1ID+"/verify", nil, true, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("cross-tenant verify status = %d, want 403", rec.Code)
@@ -1013,7 +1043,8 @@ func TestConcurrencyAndRateLimitIntegration(t *testing.T) {
 	_ = json.Unmarshal(rB.Body.Bytes(), &respB)
 	createdTenants = append(createdTenants, respB.Tenant.ID)
 
-	// 1. Concurrent attempts to claim the same domain -> 1 success, rest 409 Conflict.
+	// 1. Concurrent attempts to claim the same unverified domain by different stores both succeed
+	// (AUD-004: prevents squatting); duplicate claims within the SAME store return 409.
 	contestedDomain := fmt.Sprintf("contested-%d.example.test", suffix)
 	const callers = 8
 	var wins, conflicts, other atomic.Int32
@@ -1038,8 +1069,8 @@ func TestConcurrencyAndRateLimitIntegration(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	if wins.Load() != 1 || conflicts.Load() != callers-1 || other.Load() != 0 {
-		t.Fatalf("concurrent domain claim: wins=%d conflicts=%d other=%d", wins.Load(), conflicts.Load(), other.Load())
+	if wins.Load() != 2 || conflicts.Load() != callers-2 || other.Load() != 0 {
+		t.Fatalf("concurrent domain claim: wins=%d conflicts=%d other=%d (want 2 wins, 6 conflicts)", wins.Load(), conflicts.Load(), other.Load())
 	}
 
 	// 2. Concurrent primary-domain switching across 2 verified domains on Store A.

@@ -28,15 +28,18 @@ type Repository interface {
 	UpdateStore(ctx context.Context, sc middleware.StoreContext, storeID string, input UpdateStoreInput) (Store, error)
 
 	ListMembers(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Member, error)
-	AddMemberByEmail(ctx context.Context, sc middleware.StoreContext, storeID, actorRole, email, role string) (Member, error)
-	UpdateMemberRole(ctx context.Context, sc middleware.StoreContext, storeID, actorRole, targetUserID, newRole string) (Member, error)
-	RemoveMember(ctx context.Context, sc middleware.StoreContext, storeID, actorRole, targetUserID string) error
+	CreateInvitation(ctx context.Context, sc middleware.StoreContext, storeID, email, role, tokenHash string, expiresAt time.Time) (Invitation, error)
+	ListInvitations(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Invitation, error)
+	RevokeInvitation(ctx context.Context, sc middleware.StoreContext, storeID, invitationID string) error
+	AcceptInvitation(ctx context.Context, tokenHash, userID string, now time.Time) (AcceptInvitationResult, error)
+	UpdateMemberRole(ctx context.Context, sc middleware.StoreContext, storeID, targetUserID, newRole string) (Member, error)
+	RemoveMember(ctx context.Context, sc middleware.StoreContext, storeID, targetUserID string) error
 
 	ListDomains(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Domain, error)
 	CreateDomain(ctx context.Context, sc middleware.StoreContext, storeID, domain, tokenHash string, expiresAt time.Time) (Domain, error)
 	GetDomainChallenge(ctx context.Context, sc middleware.StoreContext, storeID, domainID string) (DomainChallengeRecord, error)
-	MarkDomainFailed(ctx context.Context, sc middleware.StoreContext, storeID, domainID string) error
-	MarkDomainVerified(ctx context.Context, sc middleware.StoreContext, storeID, domainID string) (Domain, error)
+	MarkDomainFailed(ctx context.Context, sc middleware.StoreContext, storeID, domainID, expectedTokenHash string) error
+	MarkDomainVerified(ctx context.Context, sc middleware.StoreContext, storeID, domainID, expectedTokenHash string, now time.Time) (Domain, error)
 	UpdateDomain(ctx context.Context, sc middleware.StoreContext, storeID, domainID string, setPrimary *bool, newTokenHash *string, newExpiresAt *time.Time) (Domain, error)
 	DeleteDomain(ctx context.Context, sc middleware.StoreContext, storeID, domainID string) (string, error)
 
@@ -111,29 +114,11 @@ func (r *PostgresRepository) ListStoresByTenant(ctx context.Context, tenantID, u
 	return stores, nil
 }
 
-// CreateStoreInTenant creates a new store and assigns the creator as its owner when the caller
-// already holds owner or admin privileges in at least one store of tenantID.
+// CreateStoreInTenant creates a new store and assigns the creator as its owner atomically inside
+// a single tenant-scoped transaction (eliminating authorization TOCTOU — AUD-003).
 func (r *PostgresRepository) CreateStoreInTenant(ctx context.Context, tenantID, userID, storeID string, input CreateStoreInput) (Store, error) {
-	var canCreate bool
-	err := r.db.WithAuthUserTx(ctx, userID, func(ctx context.Context, tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `
-			SELECT EXISTS (
-				SELECT 1
-				FROM public.store_memberships
-				WHERE tenant_id = $1::uuid
-				  AND user_id = $2::uuid
-				  AND role IN ('owner', 'admin')
-			)`, tenantID, userID).Scan(&canCreate)
-	})
-	if err != nil {
-		return Store{}, fmt.Errorf("stores: check store creation permission: %w", err)
-	}
-	if !canCreate {
-		return Store{}, ErrForbidden
-	}
-
 	var created Store
-	err = r.db.WithTenantTx(ctx, database.TenantContext{
+	err := r.db.WithTenantTx(ctx, database.TenantContext{
 		TenantID: tenantID,
 		UserID:   userID,
 	}, func(ctx context.Context, tx pgx.Tx) error {
@@ -150,6 +135,23 @@ func (r *PostgresRepository) CreateStoreInTenant(ctx context.Context, tenantID, 
 		}
 		if tenantStatus != "active" {
 			return fmt.Errorf("%w: tenant is not active", ErrForbidden)
+		}
+
+		// Revalidate caller's live owner/admin membership inside the same transaction (FOR SHARE).
+		var actorRole string
+		if err := tx.QueryRow(ctx, `
+			SELECT role
+			FROM public.store_memberships
+			WHERE tenant_id = $1::uuid
+			  AND user_id = $2::uuid
+			  AND role IN ('owner', 'admin')
+			ORDER BY id ASC
+			LIMIT 1
+			FOR SHARE`, tenantID, userID).Scan(&actorRole); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrForbidden
+			}
+			return err
 		}
 
 		st, err := scanStore(tx.QueryRow(ctx, `
@@ -215,6 +217,9 @@ func (r *PostgresRepository) GetStore(ctx context.Context, sc middleware.StoreCo
 func (r *PostgresRepository) UpdateStore(ctx context.Context, sc middleware.StoreContext, storeID string, input UpdateStoreInput) (Store, error) {
 	var updated Store
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
 		current, err := scanStore(tx.QueryRow(ctx, `
 			SELECT id::text, tenant_id::text, name, slug, status, currency_code, time_zone, created_at, updated_at
 			FROM public.stores
@@ -225,6 +230,9 @@ func (r *PostgresRepository) UpdateStore(ctx context.Context, sc middleware.Stor
 				return ErrNotFound
 			}
 			return err
+		}
+		if current.Status != "active" {
+			return fmt.Errorf("%w: store is not active", ErrForbidden)
 		}
 
 		name := current.Name
@@ -304,71 +312,166 @@ func (r *PostgresRepository) ListMembers(ctx context.Context, sc middleware.Stor
 	return members, nil
 }
 
-// AddMemberByEmail adds an existing platform user (by normalized email) to the store.
-func (r *PostgresRepository) AddMemberByEmail(ctx context.Context, sc middleware.StoreContext, storeID, actorRole, email, role string) (Member, error) {
-	if role == "owner" && actorRole != "owner" {
-		return Member{}, fmt.Errorf("%w: only store owners can grant owner role", ErrForbidden)
-	}
-
-	var added Member
+// CreateInvitation creates or rotates a pending store invitation without querying public.users,
+// eliminating platform email enumeration and unconsented account attachment (AUD-002).
+// Revalidates the actor's live membership role under the store lock (AUD-003).
+func (r *PostgresRepository) CreateInvitation(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	storeID, email, role, tokenHash string,
+	expiresAt time.Time,
+) (Invitation, error) {
+	var inv Invitation
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		var userID, userEmail, userName string
-		if err := tx.QueryRow(ctx, `
-			SELECT id::text, email, name
-			FROM public.users
-			WHERE email = $1`, email).Scan(&userID, &userEmail, &userName); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return fmt.Errorf("%w: user not found", ErrNotFound)
-			}
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
+			return err
+		}
+		liveRole, err := loadLockedActorRole(ctx, tx, storeID, sc.UserID)
+		if err != nil {
+			return err
+		}
+		if liveRole != "owner" && liveRole != "admin" {
+			return ErrForbidden
+		}
+		if role == "owner" && liveRole != "owner" {
+			return fmt.Errorf("%w: only store owners can grant owner role", ErrForbidden)
+		}
+
+		// Rotate any previous pending invitation for the same (store_id, email).
+		if _, err := tx.Exec(ctx, `
+			UPDATE public.store_invitations
+			SET revoked_at = NOW()
+			WHERE store_id = $1::uuid AND email = $2
+			  AND accepted_at IS NULL AND revoked_at IS NULL`,
+			storeID, email,
+		); err != nil {
 			return err
 		}
 
-		var membershipID string
-		var createdAt time.Time
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO public.store_memberships (tenant_id, store_id, user_id, role)
-			VALUES ($1::uuid, $2::uuid, $3::uuid, $4)
-			RETURNING id::text, created_at`,
-			sc.TenantID, storeID, userID, role,
-		).Scan(&membershipID, &createdAt); err != nil {
-			if isUniqueViolation(err, "store_memberships_store_user_unique") {
-				return fmt.Errorf("%w: user is already a member of this store", ErrConflict)
-			}
+			INSERT INTO public.store_invitations (
+				tenant_id, store_id, email, role, token_hash, created_by, expires_at
+			)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7)
+			RETURNING id::text, tenant_id::text, store_id::text, email, role, expires_at, accepted_at, revoked_at, created_at`,
+			sc.TenantID, storeID, email, role, tokenHash, sc.UserID, expiresAt.UTC(),
+		).Scan(&inv.ID, &inv.TenantID, &inv.StoreID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.AcceptedAt, &inv.RevokedAt, &inv.CreatedAt); err != nil {
 			return err
-		}
-
-		added = Member{
-			ID:        membershipID,
-			TenantID:  sc.TenantID,
-			StoreID:   storeID,
-			UserID:    userID,
-			Email:     userEmail,
-			Name:      userName,
-			Role:      role,
-			CreatedAt: createdAt,
 		}
 		return nil
 	})
 	if err != nil {
-		return Member{}, err
+		return Invitation{}, err
 	}
-	return added, nil
+	return inv, nil
 }
 
-// UpdateMemberRole atomically updates a member's role while enforcing owner privilege rules and
-// ensuring the last owner of the store cannot be demoted.
-func (r *PostgresRepository) UpdateMemberRole(ctx context.Context, sc middleware.StoreContext, storeID, actorRole, targetUserID, newRole string) (Member, error) {
-	var updated Member
+// ListInvitations lists pending (unaccepted, unrevoked) invitations for the store without token hashes.
+func (r *PostgresRepository) ListInvitations(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Invitation, error) {
+	var invitations []Invitation
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		if err := lockStoreRow(ctx, tx, storeID); err != nil {
-			return err
-		}
-
-		targetCurrentRole, ownerCount, err := inspectLockedMemberships(ctx, tx, storeID, targetUserID)
+		rows, err := tx.Query(ctx, `
+			SELECT id::text, tenant_id::text, store_id::text, email, role, expires_at, accepted_at, revoked_at, created_at
+			FROM public.store_invitations
+			WHERE store_id = $1::uuid
+			  AND accepted_at IS NULL AND revoked_at IS NULL
+			ORDER BY created_at DESC, id DESC`, storeID)
 		if err != nil {
 			return err
 		}
+		defer rows.Close()
 
+		for rows.Next() {
+			var inv Invitation
+			if err := rows.Scan(&inv.ID, &inv.TenantID, &inv.StoreID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.AcceptedAt, &inv.RevokedAt, &inv.CreatedAt); err != nil {
+				return err
+			}
+			invitations = append(invitations, inv)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("stores: list invitations: %w", err)
+	}
+	if invitations == nil {
+		invitations = []Invitation{}
+	}
+	return invitations, nil
+}
+
+// RevokeInvitation revokes a pending store invitation after revalidating the actor's live role.
+func (r *PostgresRepository) RevokeInvitation(ctx context.Context, sc middleware.StoreContext, storeID, invitationID string) error {
+	return r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
+			return err
+		}
+		liveRole, err := loadLockedActorRole(ctx, tx, storeID, sc.UserID)
+		if err != nil {
+			return err
+		}
+		if liveRole != "owner" && liveRole != "admin" {
+			return ErrForbidden
+		}
+		tag, err := tx.Exec(ctx, `
+			UPDATE public.store_invitations
+			SET revoked_at = NOW()
+			WHERE store_id = $1::uuid AND id = $2::uuid
+			  AND accepted_at IS NULL AND revoked_at IS NULL`,
+			storeID, invitationID,
+		)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+// AcceptInvitation validates and accepts a pending invitation for userID via public.accept_store_invitation.
+// The database function strictly verifies token hash, expiration, email match, and active tenant/store.
+func (r *PostgresRepository) AcceptInvitation(ctx context.Context, tokenHash, userID string, now time.Time) (AcceptInvitationResult, error) {
+	var res AcceptInvitationResult
+	err := r.db.Pool().QueryRow(ctx, `
+		SELECT invitation_id::text, tenant_id::text, store_id::text, role
+		FROM public.accept_store_invitation($1, $2::uuid, $3)`,
+		tokenHash, userID, now.UTC(),
+	).Scan(&res.InvitationID, &res.TenantID, &res.StoreID, &res.Role)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return AcceptInvitationResult{}, ErrNotFound
+		}
+		return AcceptInvitationResult{}, fmt.Errorf("stores: accept invitation: %w", err)
+	}
+	return res, nil
+}
+
+// UpdateMemberRole atomically updates a member's role while revalidating the actor's live role
+// inside the locked transaction (AUD-003) and ensuring the last owner cannot be demoted.
+func (r *PostgresRepository) UpdateMemberRole(ctx context.Context, sc middleware.StoreContext, storeID, targetUserID, newRole string) (Member, error) {
+	var updated Member
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
+			return err
+		}
+
+		actorRole, targetCurrentRole, ownerCount, err := inspectLockedMembershipsWithActor(ctx, tx, storeID, sc.UserID, targetUserID)
+		if err != nil {
+			return err
+		}
+		if actorRole != "owner" && actorRole != "admin" {
+			return ErrForbidden
+		}
 		if actorRole != "owner" && (targetCurrentRole == "owner" || newRole == "owner") {
 			return fmt.Errorf("%w: only store owners can grant or change owner privileges", ErrForbidden)
 		}
@@ -402,19 +505,24 @@ func (r *PostgresRepository) UpdateMemberRole(ctx context.Context, sc middleware
 	return updated, nil
 }
 
-// RemoveMember atomically removes a membership while preventing non-owners from removing owners
-// and preventing removal of the store's last owner.
-func (r *PostgresRepository) RemoveMember(ctx context.Context, sc middleware.StoreContext, storeID, actorRole, targetUserID string) error {
+// RemoveMember atomically removes a membership while revalidating the actor's live role inside
+// the locked transaction (AUD-003) and preventing removal of the store's last owner.
+func (r *PostgresRepository) RemoveMember(ctx context.Context, sc middleware.StoreContext, storeID, targetUserID string) error {
 	return r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		if err := lockStoreRow(ctx, tx, storeID); err != nil {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
 			return err
 		}
 
-		targetCurrentRole, ownerCount, err := inspectLockedMemberships(ctx, tx, storeID, targetUserID)
+		actorRole, targetCurrentRole, ownerCount, err := inspectLockedMembershipsWithActor(ctx, tx, storeID, sc.UserID, targetUserID)
 		if err != nil {
 			return err
 		}
-
+		if actorRole != "owner" && actorRole != "admin" {
+			return ErrForbidden
+		}
 		if actorRole != "owner" && targetCurrentRole == "owner" {
 			return fmt.Errorf("%w: only store owners can remove an owner", ErrForbidden)
 		}
@@ -471,9 +579,25 @@ func (r *PostgresRepository) ListDomains(ctx context.Context, sc middleware.Stor
 }
 
 // CreateDomain registers a new custom domain in pending verification status with a hashed challenge token.
+// Only verified domains are globally unique (AUD-004), preventing unverified domain squatting.
 func (r *PostgresRepository) CreateDomain(ctx context.Context, sc middleware.StoreContext, storeID, domain, tokenHash string, expiresAt time.Time) (Domain, error) {
 	var created Domain
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
+			return err
+		}
+
+		var alreadyVerified bool
+		if err := tx.QueryRow(ctx, `SELECT public.is_domain_verified($1)`, domain).Scan(&alreadyVerified); err != nil {
+			return err
+		}
+		if alreadyVerified {
+			return fmt.Errorf("%w: domain is already registered and verified", ErrConflict)
+		}
+
 		d, err := scanDomain(tx.QueryRow(ctx, `
 			INSERT INTO public.store_domains (
 				tenant_id, store_id, domain, verification_status, is_primary,
@@ -485,7 +609,7 @@ func (r *PostgresRepository) CreateDomain(ctx context.Context, sc middleware.Sto
 			sc.TenantID, storeID, domain, tokenHash, expiresAt.UTC(),
 		))
 		if err != nil {
-			if isUniqueViolation(err, "store_domains_domain_unique") {
+			if isUniqueViolation(err, "store_domains_store_domain_unique") || isUniqueViolation(err, "store_domains_verified_domain_unique") {
 				return fmt.Errorf("%w: domain is already registered", ErrConflict)
 			}
 			return err
@@ -542,25 +666,32 @@ func (r *PostgresRepository) GetDomainChallenge(ctx context.Context, sc middlewa
 	return rec, nil
 }
 
-// MarkDomainFailed records a failed DNS verification attempt when the domain is not yet verified.
-func (r *PostgresRepository) MarkDomainFailed(ctx context.Context, sc middleware.StoreContext, storeID, domainID string) error {
+// MarkDomainFailed records a failed DNS verification attempt only when the domain is not yet
+// verified and the challenged token hash has not been concurrently rotated (AUD-006).
+func (r *PostgresRepository) MarkDomainFailed(ctx context.Context, sc middleware.StoreContext, storeID, domainID, expectedTokenHash string) error {
 	return r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 			UPDATE public.store_domains
 			SET verification_status = 'failed', updated_at = NOW()
-			WHERE store_id = $1::uuid AND id = $2::uuid AND verification_status <> 'verified'`,
-			storeID, domainID,
+			WHERE store_id = $1::uuid AND id = $2::uuid
+			  AND verification_status <> 'verified'
+			  AND verification_token_hash = $3`,
+			storeID, domainID, expectedTokenHash,
 		)
 		return err
 	})
 }
 
-// MarkDomainVerified transitions a domain to verified, clears one-time challenge material,
-// and promotes it to primary if the store does not yet have a primary domain.
-func (r *PostgresRepository) MarkDomainVerified(ctx context.Context, sc middleware.StoreContext, storeID, domainID string) (Domain, error) {
+// MarkDomainVerified transitions a domain to verified only if the challenged token hash still
+// matches and has not expired (AUD-006), clears one-time challenge material, and promotes it
+// to primary if the store does not yet have a primary domain.
+func (r *PostgresRepository) MarkDomainVerified(ctx context.Context, sc middleware.StoreContext, storeID, domainID, expectedTokenHash string, now time.Time) (Domain, error) {
 	var verified Domain
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		if err := lockStoreRow(ctx, tx, storeID); err != nil {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
 			return err
 		}
 
@@ -579,17 +710,23 @@ func (r *PostgresRepository) MarkDomainVerified(ctx context.Context, sc middlewa
 			SET verification_status = 'verified',
 			    verification_token_hash = NULL,
 			    verification_expires_at = NULL,
-			    verified_at = COALESCE(verified_at, NOW()),
+			    verified_at = COALESCE(verified_at, $5),
 			    is_primary = CASE WHEN $3 THEN is_primary ELSE TRUE END,
-			    updated_at = NOW()
+			    updated_at = $5
 			WHERE store_id = $1::uuid AND id = $2::uuid
+			  AND verification_status <> 'verified'
+			  AND verification_token_hash = $4
+			  AND verification_expires_at > $5
 			RETURNING id::text, tenant_id::text, store_id::text, domain, verification_status, is_primary,
 			          verification_expires_at, verified_at, created_at, updated_at`,
-			storeID, domainID, hasOtherPrimary,
+			storeID, domainID, hasOtherPrimary, expectedTokenHash, now.UTC(),
 		))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrNotFound
+				return ErrVerificationConflict
+			}
+			if isUniqueViolation(err, "store_domains_verified_domain_unique") {
+				return fmt.Errorf("%w: domain has already been verified by another store", ErrConflict)
 			}
 			return err
 		}
@@ -614,7 +751,10 @@ func (r *PostgresRepository) UpdateDomain(
 ) (Domain, error) {
 	var updated Domain
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		if err := lockStoreRow(ctx, tx, storeID); err != nil {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
 			return err
 		}
 
@@ -696,7 +836,10 @@ func (r *PostgresRepository) UpdateDomain(
 func (r *PostgresRepository) DeleteDomain(ctx context.Context, sc middleware.StoreContext, storeID, domainID string) (string, error) {
 	var deletedDomain string
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		if err := lockStoreRow(ctx, tx, storeID); err != nil {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
 			return err
 		}
 
@@ -819,22 +962,58 @@ func toTenantContext(sc middleware.StoreContext) database.TenantContext {
 	}
 }
 
-func lockStoreRow(ctx context.Context, tx pgx.Tx, storeID string) error {
-	var id string
+func requireActiveTenant(ctx context.Context, tx pgx.Tx, tenantID string) error {
+	var status string
 	if err := tx.QueryRow(ctx, `
-		SELECT id::text
+		SELECT status
+		FROM public.tenants
+		WHERE id = $1::uuid
+		FOR SHARE`, tenantID).Scan(&status); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrForbidden
+		}
+		return err
+	}
+	if status != "active" {
+		return fmt.Errorf("%w: tenant is not active", ErrForbidden)
+	}
+	return nil
+}
+
+func lockActiveStoreRow(ctx context.Context, tx pgx.Tx, storeID string) error {
+	var status string
+	if err := tx.QueryRow(ctx, `
+		SELECT status
 		FROM public.stores
 		WHERE id = $1::uuid
-		FOR UPDATE`, storeID).Scan(&id); err != nil {
+		FOR UPDATE`, storeID).Scan(&status); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
+	if status != "active" {
+		return fmt.Errorf("%w: store is not active", ErrForbidden)
+	}
 	return nil
 }
 
-func inspectLockedMemberships(ctx context.Context, tx pgx.Tx, storeID, targetUserID string) (targetRole string, ownerCount int, err error) {
+func loadLockedActorRole(ctx context.Context, tx pgx.Tx, storeID, actorUserID string) (string, error) {
+	var role string
+	if err := tx.QueryRow(ctx, `
+		SELECT role
+		FROM public.store_memberships
+		WHERE store_id = $1::uuid AND user_id = $2::uuid
+		FOR SHARE`, storeID, actorUserID).Scan(&role); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrForbidden
+		}
+		return "", err
+	}
+	return role, nil
+}
+
+func inspectLockedMembershipsWithActor(ctx context.Context, tx pgx.Tx, storeID, actorUserID, targetUserID string) (actorRole, targetRole string, ownerCount int, err error) {
 	rows, err := tx.Query(ctx, `
 		SELECT user_id::text, role
 		FROM public.store_memberships
@@ -842,31 +1021,39 @@ func inspectLockedMemberships(ctx context.Context, tx pgx.Tx, storeID, targetUse
 		ORDER BY user_id ASC
 		FOR UPDATE`, storeID)
 	if err != nil {
-		return "", 0, err
+		return "", "", 0, err
 	}
 	defer rows.Close()
 
-	found := false
+	actorFound := false
+	targetFound := false
 	for rows.Next() {
 		var uid, role string
 		if err := rows.Scan(&uid, &role); err != nil {
-			return "", 0, err
+			return "", "", 0, err
 		}
 		if role == "owner" {
 			ownerCount++
 		}
+		if uid == actorUserID {
+			actorRole = role
+			actorFound = true
+		}
 		if uid == targetUserID {
 			targetRole = role
-			found = true
+			targetFound = true
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return "", 0, err
+		return "", "", 0, err
 	}
-	if !found {
-		return "", 0, ErrNotFound
+	if !actorFound {
+		return "", "", 0, ErrForbidden
 	}
-	return targetRole, ownerCount, nil
+	if !targetFound {
+		return "", "", 0, ErrNotFound
+	}
+	return actorRole, targetRole, ownerCount, nil
 }
 
 func scanStore(row pgx.Row) (Store, error) {

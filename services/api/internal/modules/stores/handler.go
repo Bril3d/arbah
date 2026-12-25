@@ -30,6 +30,10 @@ type addMemberRequest struct {
 	Role  string `json:"role"`
 }
 
+type acceptInvitationRequest struct {
+	Token string `json:"token"`
+}
+
 type updateMemberRequest struct {
 	Role string `json:"role"`
 }
@@ -151,6 +155,8 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		tenants.POST("/stores", csrfRequired, h.handleCreateStore)
 	}
 
+	v1.POST("/invitations/accept", authRequired, csrfRequired, h.memberLimiter.Middleware(), h.handleAcceptInvitation)
+
 	readStore := middleware.RequireStorePermission(h.authz, string(identity.PermStoreRead))
 	manageStore := middleware.RequireStorePermission(h.authz, string(identity.PermStoreManage))
 
@@ -163,6 +169,10 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		storesGroup.POST("/members", csrfRequired, manageStore, h.memberLimiter.Middleware(), h.handleAddMember)
 		storesGroup.PATCH("/members/:userID", csrfRequired, manageStore, h.handleUpdateMember)
 		storesGroup.DELETE("/members/:userID", csrfRequired, manageStore, h.handleRemoveMember)
+
+		storesGroup.GET("/invitations", manageStore, h.handleListInvitations)
+		storesGroup.POST("/invitations", csrfRequired, manageStore, h.memberLimiter.Middleware(), h.handleAddMember)
+		storesGroup.DELETE("/invitations/:invitationID", csrfRequired, manageStore, h.handleRevokeInvitation)
 
 		storesGroup.GET("/domains", manageStore, h.handleListDomains)
 		storesGroup.POST("/domains", csrfRequired, manageStore, h.domainCreateLimiter.Middleware(), h.handleRegisterDomain)
@@ -299,7 +309,7 @@ func (h *Handler) handleAddMember(c *gin.Context) {
 		return
 	}
 
-	member, err := h.svc.AddMember(c.Request.Context(), sc, c.Param("storeID"), AddMemberInput{
+	res, err := h.svc.AddMember(c.Request.Context(), sc, c.Param("storeID"), AddMemberInput{
 		Email: req.Email,
 		Role:  req.Role,
 	})
@@ -308,8 +318,73 @@ func (h *Handler) handleAddMember(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{
-		"member":     member,
+	// Uniform 202 response avoids disclosing whether the invited email has an account (AUD-002).
+	c.JSON(http.StatusAccepted, gin.H{
+		"status":       "invitation_pending",
+		"message":      "Invitation created. The recipient must accept using their matching account.",
+		"invitation":   res.Invitation,
+		"invite_token": res.InviteToken,
+		"request_id":   middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleListInvitations(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+
+	invitations, err := h.svc.ListInvitations(c.Request.Context(), sc, c.Param("storeID"))
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"invitations": invitations,
+		"request_id":  middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleRevokeInvitation(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+
+	if err := h.svc.RevokeInvitation(c.Request.Context(), sc, c.Param("storeID"), c.Param("invitationID")); err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status":     "revoked",
+		"request_id": middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleAcceptInvitation(c *gin.Context) {
+	principal, ok := middleware.AuthPrincipalFromGin(c)
+	if !ok {
+		writeError(c, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+
+	var req acceptInvitationRequest
+	if !middleware.DecodeStrictJSON(c, &req) {
+		return
+	}
+
+	res, err := h.svc.AcceptInvitation(c.Request.Context(), principal.UserID, req.Token)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"membership": res,
 		"request_id": middleware.RequestIDFromGin(c),
 	})
 }
@@ -513,6 +588,10 @@ func handleServiceError(c *gin.Context, err error) {
 		writeError(c, http.StatusConflict, "conflict", err.Error())
 	case errors.Is(err, ErrVerificationExpired):
 		writeError(c, http.StatusConflict, "verification_expired", "domain verification challenge has expired; regenerate verification token")
+	case errors.Is(err, ErrVerificationConflict):
+		writeError(c, http.StatusConflict, "verification_conflict", "domain verification state changed; regenerate or retry verification")
+	case errors.Is(err, ErrVerificationTransient):
+		writeError(c, http.StatusServiceUnavailable, "dns_verification_unavailable", "DNS lookup temporarily failed; please retry shortly")
 	case errors.Is(err, ErrVerificationFailed):
 		writeError(c, http.StatusUnprocessableEntity, "dns_verification_failed", "expected DNS TXT verification record was not found")
 	default:

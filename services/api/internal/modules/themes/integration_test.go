@@ -409,10 +409,20 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 	_ = json.Unmarshal(sA2Rec.Body.Bytes(), &sA2Out)
 	storeA2 := sA2Out.Store.ID
 
-	if rec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/members", map[string]string{
+	invRec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/members", map[string]string{
 		"email": emailStaff, "role": "staff",
-	}, true, nil); rec.Code != http.StatusCreated {
-		t.Fatalf("add staff failed: %d", rec.Code)
+	}, true, nil)
+	if invRec.Code != http.StatusAccepted {
+		t.Fatalf("invite staff failed: %d %s", invRec.Code, invRec.Body.String())
+	}
+	var invOut struct {
+		InviteToken string `json:"invite_token"`
+	}
+	_ = json.Unmarshal(invRec.Body.Bytes(), &invOut)
+	if accRec := staffA.do(http.MethodPost, "/api/v1/invitations/accept", map[string]string{
+		"token": invOut.InviteToken,
+	}, true, nil); accRec.Code != http.StatusOK {
+		t.Fatalf("accept staff invite failed: %d %s", accRec.Code, accRec.Body.String())
 	}
 
 	// 1. Initial GET /themes shows virtual revision=0, moto active, atelier/maison planned.

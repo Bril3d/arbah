@@ -463,10 +463,20 @@ func TestOrdersCreationSnapshotsIdempotencyPriceAndCancellationIntegration(t *te
 	})
 
 	hdr := map[string]string{middleware.StoreIDHeader: storeID}
-	if rec := owner.do(http.MethodPost, "/api/v1/stores/"+storeID+"/members", map[string]any{
+	invRec := owner.do(http.MethodPost, "/api/v1/stores/"+storeID+"/members", map[string]any{
 		"email": staffEmail, "role": "staff",
-	}, true, hdr); rec.Code != http.StatusCreated {
-		t.Fatalf("add staff member failed: %d %s", rec.Code, rec.Body.String())
+	}, true, hdr)
+	if invRec.Code != http.StatusAccepted {
+		t.Fatalf("invite staff member failed: %d %s", invRec.Code, invRec.Body.String())
+	}
+	var invOut struct {
+		InviteToken string `json:"invite_token"`
+	}
+	_ = json.Unmarshal(invRec.Body.Bytes(), &invOut)
+	if accRec := staff.do(http.MethodPost, "/api/v1/invitations/accept", map[string]any{
+		"token": invOut.InviteToken,
+	}, true, nil); accRec.Code != http.StatusOK {
+		t.Fatalf("accept staff invite failed: %d %s", accRec.Code, accRec.Body.String())
 	}
 
 	domain := fmt.Sprintf("orders-%s.example", suffix)

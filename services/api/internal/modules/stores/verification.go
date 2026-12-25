@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -87,6 +88,26 @@ func matchesVerificationTXTRecords(records []string, expectedTokenHash string) b
 		if subtle.ConstantTimeCompare(candidateHash, expectedBytes) == 1 {
 			return true
 		}
+	}
+	return false
+}
+
+// isTransientDNSError reports whether a DNS lookup error reflects a temporary failure
+// (timeout, SERVFAIL, network blip) rather than a missing/non-matching TXT record (AUD-006).
+func isTransientDNSError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return !dnsErr.IsNotFound
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return netErr.Timeout()
 	}
 	return false
 }

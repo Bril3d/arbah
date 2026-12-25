@@ -92,7 +92,12 @@ export const adminApi = {
   listMembers: (storeId: string) =>
     apiRequest<{ members: StoreMember[] }>(`/stores/${encodeURIComponent(storeId)}/members`, { storeId }),
   addMember: (storeId: string, payload: { email: string; role: string }) =>
-    apiRequest<{ member: StoreMember }>(`/stores/${encodeURIComponent(storeId)}/members`, {
+    apiRequest<{
+      status: string;
+      message: string;
+      invitation: { id: string; email: string; role: string; expires_at: string };
+      invite_token?: string;
+    }>(`/stores/${encodeURIComponent(storeId)}/members`, {
       method: 'POST',
       storeId,
       body: payload,

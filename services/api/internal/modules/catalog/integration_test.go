@@ -728,10 +728,20 @@ func TestInventoryConcurrencyRBACAndRLSIntegration(t *testing.T) {
 	tenantIDs = append(tenantIDs, tenantID)
 	hdr := map[string]string{"X-Store-ID": storeID}
 
-	if rec := owner.do(http.MethodPost, "/api/v1/stores/"+storeID+"/members", map[string]string{
+	invRec := owner.do(http.MethodPost, "/api/v1/stores/"+storeID+"/members", map[string]string{
 		"email": staffEmail, "role": "staff",
-	}, true, nil); rec.Code != http.StatusCreated {
-		t.Fatalf("add staff failed: %d %s", rec.Code, rec.Body.String())
+	}, true, nil)
+	if invRec.Code != http.StatusAccepted {
+		t.Fatalf("invite staff failed: %d %s", invRec.Code, invRec.Body.String())
+	}
+	var invOut struct {
+		InviteToken string `json:"invite_token"`
+	}
+	_ = json.Unmarshal(invRec.Body.Bytes(), &invOut)
+	if accRec := staff.do(http.MethodPost, "/api/v1/invitations/accept", map[string]string{
+		"token": invOut.InviteToken,
+	}, true, nil); accRec.Code != http.StatusOK {
+		t.Fatalf("accept staff invite failed: %d %s", accRec.Code, accRec.Body.String())
 	}
 
 	pRec := owner.do(http.MethodPost, "/api/v1/products", map[string]any{

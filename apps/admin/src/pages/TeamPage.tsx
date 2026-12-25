@@ -43,9 +43,12 @@ export function TeamPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'members'] });
       setEmail('');
       setRole('staff');
-      setFeedback({ tone: 'success', msg: `${res.member.email} added as ${res.member.role}.` });
+      setFeedback({
+        tone: 'success',
+        msg: res.message || `Invitation created for ${res.invitation.email} (${res.invitation.role}).`,
+      });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to add member.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to send invitation.' }),
   });
 
   const roleMutation = useMutation({
@@ -96,9 +99,9 @@ export function TeamPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Add existing platform user</CardTitle>
+          <CardTitle>Invite team member</CardTitle>
           <CardDescription>
-            Users must register an Arbah account first. Email invitations are not yet automated.
+            Invitations are pending until the recipient accepts using an account with the matching email address.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -137,7 +140,7 @@ export function TeamPage() {
             </div>
             <Button type="submit" disabled={addMutation.isPending}>
               <UserPlus className="h-4 w-4" />
-              {addMutation.isPending ? 'Adding…' : 'Add member'}
+              {addMutation.isPending ? 'Inviting…' : 'Send invitation'}
             </Button>
           </form>
         </CardContent>

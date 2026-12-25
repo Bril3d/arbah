@@ -21,6 +21,10 @@ var (
 	ErrVerificationFailed = errors.New("dns verification failed")
 	// ErrVerificationExpired indicates the domain verification challenge has expired and must be regenerated.
 	ErrVerificationExpired = errors.New("domain verification challenge expired")
+	// ErrVerificationTransient indicates a temporary DNS lookup error; status should remain retryable (AUD-006).
+	ErrVerificationTransient = errors.New("dns verification temporarily unavailable")
+	// ErrVerificationConflict indicates the verification token was rotated/expired or claimed concurrently (AUD-006).
+	ErrVerificationConflict = errors.New("domain verification state changed; please retry")
 )
 
 // DomainVerificationStatus represents the lifecycle state of a custom domain's DNS verification.
@@ -123,6 +127,33 @@ type AddMemberInput struct {
 // UpdateMemberInput holds parameters for updating an existing store member's role.
 type UpdateMemberInput struct {
 	Role string
+}
+
+// Invitation represents a pending, accepted, or revoked store membership invitation (AUD-002).
+type Invitation struct {
+	ID         string     `json:"id"`
+	TenantID   string     `json:"tenant_id"`
+	StoreID    string     `json:"store_id"`
+	Email      string     `json:"email"`
+	Role       string     `json:"role"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	AcceptedAt *time.Time `json:"accepted_at,omitempty"`
+	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// CreateInvitationResult returns a newly created pending invitation and its one-time raw token.
+type CreateInvitationResult struct {
+	Invitation  Invitation `json:"invitation"`
+	InviteToken string     `json:"invite_token"`
+}
+
+// AcceptInvitationResult identifies the membership granted after accepting a verified invitation.
+type AcceptInvitationResult struct {
+	InvitationID string `json:"invitation_id"`
+	TenantID     string `json:"tenant_id"`
+	StoreID      string `json:"store_id"`
+	Role         string `json:"role"`
 }
 
 // RegisterDomainInput holds the custom hostname to associate with a store.

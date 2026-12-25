@@ -50,6 +50,7 @@ type Repository interface {
 	RevokeSessionByID(ctx context.Context, sessionID string, now time.Time) error
 	RevokeAllUserSessions(ctx context.Context, userID string, now time.Time) error
 	GetStoreMembership(ctx context.Context, userID, storeID string) (StoreMembership, error)
+	GetStoreAccessStatus(ctx context.Context, tenantID, storeID string) (tenantStatus, storeStatus string, err error)
 	ListUserStores(ctx context.Context, userID string) ([]UserStoreSummary, error)
 }
 
@@ -288,6 +289,23 @@ func (r *PostgresRepository) GetStoreMembership(
 	}
 	m.Role = role
 	return m, nil
+}
+
+// GetStoreAccessStatus returns the live tenant and store status via the narrowly scoped
+// public.get_store_access_status SECURITY DEFINER helper (AUD-005).
+func (r *PostgresRepository) GetStoreAccessStatus(ctx context.Context, tenantID, storeID string) (string, string, error) {
+	var tenantStatus, storeStatus string
+	err := r.db.Pool().QueryRow(ctx, `
+		SELECT tenant_status, store_status
+		FROM public.get_store_access_status($1::uuid, $2::uuid)
+	`, tenantID, storeID).Scan(&tenantStatus, &storeStatus)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", ErrForbidden
+		}
+		return "", "", fmt.Errorf("query store access status: %w", err)
+	}
+	return tenantStatus, storeStatus, nil
 }
 
 // ListUserStores returns all stores across tenants where userID holds a verified membership

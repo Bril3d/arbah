@@ -227,6 +227,17 @@ func (s *Service) AuthorizeStore(
 		return StoreAuthorization{}, ErrForbidden
 	}
 
+	// Enforce active tenant & store status on non-read operations (AUD-005).
+	if perm != PermStoreRead {
+		tenantStatus, storeStatus, err := s.repo.GetStoreAccessStatus(ctx, membership.TenantID, membership.StoreID)
+		if err != nil {
+			return StoreAuthorization{}, err
+		}
+		if tenantStatus != "active" || storeStatus != "active" {
+			return StoreAuthorization{}, ErrForbidden
+		}
+	}
+
 	return StoreAuthorization{
 		TenantID: membership.TenantID,
 		StoreID:  membership.StoreID,
