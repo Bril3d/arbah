@@ -1,0 +1,17 @@
+[Unit]
+Description=Arbah Encrypted Restic Retention Cleanup and Prune
+After=network-online.target arbah-backup-check.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/arbah
+EnvironmentFile=/opt/arbah/.env.production
+ExecStart=/opt/arbah/infra/backup/prune-backups.sh
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/arbah-backup /var/lock
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=arbah-backup-prune
