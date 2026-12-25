@@ -184,3 +184,106 @@ jobs:
           push: false
           build-args: |
             VITE_API_BASE_URL=https://api.example.com/api/v1
+
+  backup-dr:
+    name: Backup, Media & Disaster Recovery (ShellCheck, Restic, PG18, MinIO)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: arbah_test
+          POSTGRES_USER: arbah_test_user
+          POSTGRES_PASSWORD: ci_migrator_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U arbah_test_user -d arbah_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+
+      - name: Install restic, postgresql-client, and shellcheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq restic postgresql-client shellcheck >/dev/null
+          restic version
+          pg_dump --version
+
+      - name: Syntax check & ShellCheck all infra scripts
+        run: |
+          for f in infra/postgres/*.sh infra/backup/*.sh infra/backup/tests/*.sh; do
+            bash -n "$f"
+          done
+          shellcheck -x -P infra/backup infra/postgres/*.sh infra/backup/*.sh infra/backup/tests/*.sh
+
+      - name: Validate Compose & Caddyfile configs
+        run: |
+          cp .env.production.example .env.production.ci
+          docker compose --env-file .env.production.ci -f compose.yaml -f compose.prod.yaml --profile selfhosted-media config --quiet
+          rm -f .env.production.ci
+          docker run --rm -v "${PWD}/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e ACME_EMAIL=ops@example.com -e API_DOMAIN=api.example.com -e ADMIN_DOMAIN=admin.example.com \
+            caddy:2.9.1-alpine caddy validate --config /etc/caddy/Caddyfile
+
+      - name: Provision runtime role & apply migrations
+        run: |
+          PGPASSWORD=ci_migrator_password psql -h 127.0.0.1 -U arbah_test_user -d arbah_test -v ON_ERROR_STOP=1 <<'SQL'
+            DO $$
+            BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arbah_app') THEN
+                CREATE ROLE arbah_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arbah_test_app') THEN
+                CREATE ROLE arbah_test_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'ci_app_password';
+              END IF;
+            END $$;
+            GRANT arbah_app TO arbah_test_app;
+            GRANT CONNECT ON DATABASE arbah_test TO arbah_test_app;
+            GRANT USAGE ON SCHEMA public TO arbah_app;
+          SQL
+          cd services/api
+          go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations postgres "postgres://arbah_test_user:ci_migrator_password@127.0.0.1:5432/arbah_test?sslmode=disable" up
+
+      - name: Start isolated MinIO & extract mc binary
+        run: |
+          docker run -d --name dr-minio \
+            -p 127.0.0.1:9000:9000 \
+            -e MINIO_ROOT_USER=ci_minio_admin \
+            -e MINIO_ROOT_PASSWORD=ci_minio_secret_password \
+            cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7 \
+            server /data
+          MC_PATH=$(docker exec dr-minio /bin/sh -c 'command -v mc')
+          docker cp "dr-minio:${MC_PATH}" /tmp/mc
+          chmod +x /tmp/mc
+          sudo mv /tmp/mc /usr/local/bin/mc
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+
+      - name: Run automated backup, restore, RLS & failure-path test suite
+        env:
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: "5432"
+          POSTGRES_DB: arbah_test
+          POSTGRES_USER: arbah_test_user
+          POSTGRES_PASSWORD: ci_migrator_password
+          DB_APP_USER: arbah_test_app
+          DB_APP_PASSWORD: ci_app_password
+          DB_BACKUP_USER: arbah_test_backup
+          DB_BACKUP_PASSWORD: ci_backup_password
+          S3_ENDPOINT: http://127.0.0.1:9000
+          S3_ACCESS_KEY_ID: ci_minio_admin
+          S3_SECRET_ACCESS_KEY: ci_minio_secret_password
+        run: |
+          chmod +x infra/postgres/*.sh infra/backup/*.sh infra/backup/tests/*.sh
+          ./infra/backup/tests/test-backup-recovery.sh

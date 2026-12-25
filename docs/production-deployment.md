@@ -180,17 +180,17 @@ curl -fsS https://admin.example.com/healthz
 
 ## 11. Backups, Retention & Disaster Recovery
 
-Scripts are provided under `infra/backup/`:
+Arbah uses **Restic** for encrypted, deduplicated external backups of PostgreSQL (using a dedicated read-only `BYPASSRLS` role), finalized product media (excluding `staging/`), and non-secret infrastructure configuration.
 
-- **Backup:** [backup-postgres.sh](../infra/backup/backup-postgres.sh) runs `pg_dump -Fc --no-owner`, encrypts via OpenSSL AES-256-CBC PBKDF2 (200,000 iterations), writes a SHA-256 checksum, optionally uploads to `BACKUP_OFFHOST_S3_URI` (`--sse AES256`), and deletes local backups older than `BACKUP_RETENTION_DAYS`.
-- **List:** [list-backups.sh](../infra/backup/list-backups.sh).
-- **Restore & verify:** [restore-postgres.sh](../infra/backup/restore-postgres.sh) verifies the SHA-256 checksum, refuses to overwrite `POSTGRES_DB` without `--allow-overwrite-prod`, restores into an isolated DB, and prints `FORCE ROW LEVEL SECURITY` table count and row counts.
-- **Schedule:** Install [arbah-backup.cron.example](../infra/backup/arbah-backup.cron.example) in root/deploy crontab.
+- Full backup architecture, schedules, retention, monitoring, self-hosted media (no Cloudflare R2 required), and cost estimation: [docs/operations/BACKUPS.md](operations/BACKUPS.md)
+- Complete 20-step fresh-VPS recovery runbook: [docs/operations/DISASTER_RECOVERY.md](operations/DISASTER_RECOVERY.md)
+- Scripts & systemd timers: `infra/backup/` (`backup-postgres.sh`, `backup-media.sh`, `backup-config.sh`, `check-backup.sh`, `prune-backups.sh`, `backup-status.sh`, `restore-*.sh`, `systemd/`).
 
 ### Recovery Objectives (Initial Single-VPS Baseline)
 
-- **RPO:** up to **24 hours** (daily logical backups; reduce cron interval or add WAL archiving/managed Postgres for tighter RPO).
-- **RTO:** typically **15–45 minutes** depending on DB size and VPS provisioning time.
+- **Database RPO:** up to **6 hours** (default timer schedule; `arbah-backup-db.timer`).
+- **Media RPO:** up to **24 hours** (daily sync; `arbah-backup-media.timer`).
+- **RTO:** typically **15–45 minutes** depending on DB/media size and VPS provisioning time.
 
 Run a non-destructive restore drill into an isolated database (`arbah_restore_drill`) at least monthly.
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Arbah infrastructure config backup daily
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+RandomizedDelaySec=5m
+Persistent=true
+Unit=arbah-backup-config.service
+
+[Install]
+WantedBy=timers.target

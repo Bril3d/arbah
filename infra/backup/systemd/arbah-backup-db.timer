@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Arbah PostgreSQL backup every 6 hours
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:15:00 UTC
+RandomizedDelaySec=5m
+Persistent=true
+Unit=arbah-backup-db.service
+
+[Install]
+WantedBy=timers.target
