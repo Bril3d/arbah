@@ -10,16 +10,19 @@ This document describes the provider-independent S3-compatible object storage la
 - **Business isolation (`services/api/internal/modules/media`):** Interacts solely with `storage.ObjectStorage` — zero direct MinIO or Cloudflare R2 dependencies.
 - **No binaries in PostgreSQL:** PostgreSQL stores only verified metadata and server-generated object keys in `public.media`; image files live exclusively in S3-compatible object storage.
 
-### Local MinIO vs. Production Cloudflare R2
+### Local MinIO vs. Self-Hosted Production vs. Cloudflare R2
 
-| Setting | Local Development (MinIO) | Production (Cloudflare R2) |
-| --- | --- | --- |
-| `S3_PROVIDER` | `minio` | `r2` |
-| `S3_ENDPOINT` | `http://minio:9000` (inside Docker) / `http://127.0.0.1:9000` (host) | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` |
-| `S3_PRESIGN_ENDPOINT` | `http://127.0.0.1:9000` (browser-reachable SigV4 host) | *(unset — defaults to `S3_ENDPOINT`)* |
-| `S3_REGION` | `us-east-1` | `auto` |
-| `S3_USE_PATH_STYLE` | `true` | `false` |
-| `S3_BUCKET` | `arbah-media` | Production R2 bucket |
+| Setting | Local Development (MinIO) | Initial VPS Production (No R2) | Future Production (Cloudflare R2) |
+| --- | --- | --- | --- |
+| `S3_PROVIDER` | `minio` | `minio` (`--profile selfhosted-media`) | `r2` |
+| `S3_ENDPOINT` | `http://minio:9000` (inside Docker) / `http://127.0.0.1:9000` (host) | `http://minio:9000` | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` |
+| `S3_PRESIGN_ENDPOINT` | `http://127.0.0.1:9000` (browser-reachable SigV4 host) | `https://upload.example.com` (via Caddy `staging/` PUT snippet) | *(unset — defaults to `S3_ENDPOINT`)* |
+| `MEDIA_PUBLIC_BASE_URL` | `http://127.0.0.1:8080` | `https://api.example.com` | `https://api.example.com` *(or CDN)* |
+| `S3_REGION` | `us-east-1` | `us-east-1` | `auto` |
+| `S3_USE_PATH_STYLE` | `true` | `true` | `false` |
+| `S3_BUCKET` | `arbah-media` | `arbah-prod-media` (private, `minio_prod_data` volume) | Production R2 bucket |
+
+See [Backups & Persistent Media](operations/BACKUPS.md) for production media persistence, Restic backup/restore, and switching to R2/B2 later with zero code changes.
 
 ---
 
