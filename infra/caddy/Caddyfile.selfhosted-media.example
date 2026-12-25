@@ -1,0 +1,36 @@
+# Optional Caddy snippet for self-hosted production media (MinIO profile)
+#
+# Use when deploying on a single VPS without Cloudflare R2 so merchant browsers
+# can perform short-lived SigV4 presigned PUT uploads over HTTPS directly to the
+# private `staging/` prefix while public reads continue flowing ONLY through the
+# Go API (`GET/HEAD /api/v1/public/media/:id` with RLS/status checks and immutable caching).
+#
+# Security guarantees:
+#   - MinIO Console (:9001) is NEVER routed publicly.
+#   - Anonymous GET/LIST/DELETE on the bucket are denied by bucket policy (`anonymous set none`)
+#     AND restricted at the edge proxy to signed PUT/OPTIONS under `/<S3_BUCKET>/staging/*`.
+#   - Set S3_PRESIGN_ENDPOINT=https://upload.example.com in .env.production.
+#   - Set MEDIA_PUBLIC_BASE_URL=https://api.example.com in .env.production.
+#
+# Append to infra/caddy/Caddyfile and add MEDIA_UPLOAD_DOMAIN + S3_BUCKET to Caddy env:
+
+{$MEDIA_UPLOAD_DOMAIN} {
+	import security_headers
+	request_body {
+		max_size 12MB
+	}
+
+	@allowed_staging_put {
+		method PUT OPTIONS
+		path /{$S3_BUCKET}/staging/*
+	}
+
+	handle @allowed_staging_put {
+		reverse_proxy minio:9000 {
+			header_up Host {upstream_hostport}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	respond "Forbidden" 403
+}
