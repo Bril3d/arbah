@@ -26,14 +26,29 @@ var (
 	ErrBusy = errors.New("media verification temporarily busy; please retry")
 )
 
-// UploadStatus tracks the verification state of a media asset.
+// UploadStatus tracks the verification and optimization state of a media asset.
 type UploadStatus string
 
 const (
-	UploadStatusPending UploadStatus = "pending"
-	UploadStatusReady   UploadStatus = "ready"
-	UploadStatusFailed  UploadStatus = "failed"
+	UploadStatusPending    UploadStatus = "pending"
+	UploadStatusProcessing UploadStatus = "processing"
+	UploadStatusReady      UploadStatus = "ready"
+	UploadStatusFailed     UploadStatus = "failed"
 )
+
+// JobTypeMediaOptimize identifies the durable background job that generates responsive WebP variants.
+const JobTypeMediaOptimize = "media.optimize"
+
+// OptimizeJobPayload holds minimal immutable identifiers for asynchronous variant generation.
+type OptimizeJobPayload struct {
+	MediaID     string `json:"media_id"`
+	PromotionID string `json:"promotion_id"`
+}
+
+// ProcessingMetricsObserver receives low-cardinality media processing telemetry.
+type ProcessingMetricsObserver interface {
+	ObserveMediaProcessing(outcome, failureReason string, variantsCount int, dur time.Duration)
+}
 
 // MediaVariant represents one server-generated responsive WebP variant of a ready Media asset.
 type MediaVariant struct {
@@ -51,25 +66,29 @@ type MediaVariant struct {
 
 // Media represents a store-scoped image asset record (binaries live in S3/MinIO/R2, never PostgreSQL).
 type Media struct {
-	ID               string         `json:"id"`
-	TenantID         string         `json:"tenant_id"`
-	StoreID          string         `json:"store_id"`
-	ObjectKey        string         `json:"object_key"`
-	StagingObjectKey string         `json:"-"`
-	VerifiedSHA256   string         `json:"-"`
-	OriginalFilename string         `json:"original_filename"`
-	MimeType         string         `json:"mime_type"`
-	FileSizeBytes    int64          `json:"file_size_bytes"`
-	Width            *int           `json:"width,omitempty"`
-	Height           *int           `json:"height,omitempty"`
-	AltText          string         `json:"alt_text"`
-	UploadStatus     UploadStatus   `json:"upload_status"`
-	URL              string         `json:"url,omitempty"`
-	Variants         []MediaVariant `json:"variants,omitempty"`
-	ExpiresAt        time.Time      `json:"expires_at"`
-	CreatedBy        string         `json:"created_by"`
-	CreatedAt        time.Time      `json:"created_at"`
-	UpdatedAt        time.Time      `json:"updated_at"`
+	ID                 string         `json:"id"`
+	TenantID           string         `json:"tenant_id"`
+	StoreID            string         `json:"store_id"`
+	ObjectKey          string         `json:"object_key"`
+	StagingObjectKey   string         `json:"-"`
+	PromotionID        string         `json:"-"`
+	VerifiedSHA256     string         `json:"-"`
+	OriginalFilename   string         `json:"original_filename"`
+	MimeType           string         `json:"mime_type"`
+	FileSizeBytes      int64          `json:"file_size_bytes"`
+	Width              *int           `json:"width,omitempty"`
+	Height             *int           `json:"height,omitempty"`
+	AltText            string         `json:"alt_text"`
+	UploadStatus       UploadStatus   `json:"upload_status"`
+	ProcessingError    string         `json:"processing_error,omitempty"`
+	ProcessingAttempts int            `json:"processing_attempts,omitempty"`
+	ProcessedAt        *time.Time     `json:"processed_at,omitempty"`
+	URL                string         `json:"url,omitempty"`
+	Variants           []MediaVariant `json:"variants,omitempty"`
+	ExpiresAt          time.Time      `json:"expires_at"`
+	CreatedBy          string         `json:"created_by"`
+	CreatedAt          time.Time      `json:"created_at"`
+	UpdatedAt          time.Time      `json:"updated_at"`
 }
 
 // CreatePendingInput holds server-generated keys and validated upload metadata.
@@ -109,6 +128,23 @@ type MarkReadyInput struct {
 
 // MarkReadyResult reports whether this caller won the pending -> ready transition.
 type MarkReadyResult struct {
+	Media Media
+	Won   bool
+}
+
+// MarkProcessingInput holds verified original metadata for asynchronous variant optimization.
+type MarkProcessingInput struct {
+	MediaID        string
+	ObjectKey      string
+	PromotionID    string
+	VerifiedSHA256 string
+	Width          int
+	Height         int
+	VerifiedSize   int64
+}
+
+// MarkProcessingResult reports whether this caller won the pending -> processing transition.
+type MarkProcessingResult struct {
 	Media Media
 	Won   bool
 }

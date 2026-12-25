@@ -8,20 +8,31 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
+	"github.com/Bril3d/arbah/services/api/internal/platform/jobs"
 	"github.com/jackc/pgx/v5"
 )
 
 const mediaSelectCols = `
 	id::text, tenant_id::text, store_id::text, object_key,
-	COALESCE(staging_object_key, ''), COALESCE(verified_sha256, ''),
+	COALESCE(staging_object_key, ''), COALESCE(promotion_id::text, ''), COALESCE(verified_sha256, ''),
 	original_filename, mime_type, file_size_bytes, width, height, alt_text,
-	upload_status, expires_at, created_by::text, created_at, updated_at`
+	upload_status, COALESCE(processing_error, ''), processing_attempts, processed_at,
+	expires_at, created_by::text, created_at, updated_at`
+
+// JobEnqueuer inserts durable jobs inside an active tenant-scoped transaction.
+type JobEnqueuer interface {
+	EnqueueTx(ctx context.Context, tx pgx.Tx, input jobs.EnqueueInput) (jobID string, inserted bool, err error)
+}
 
 // Repository defines RLS-scoped persistence for store media records.
 type Repository interface {
 	CreatePending(ctx context.Context, sc middleware.StoreContext, input CreatePendingInput) (Media, error)
 	GetByID(ctx context.Context, sc middleware.StoreContext, mediaID string) (Media, error)
 	MarkReady(ctx context.Context, sc middleware.StoreContext, input MarkReadyInput) (MarkReadyResult, error)
+	MarkProcessingAndEnqueue(ctx context.Context, sc middleware.StoreContext, input MarkProcessingInput, enq JobEnqueuer) (MarkProcessingResult, error)
+	CompleteProcessing(ctx context.Context, sc middleware.StoreContext, mediaID string, variants []MarkReadyVariantInput) (MarkReadyResult, error)
+	RecordProcessingFailure(ctx context.Context, sc middleware.StoreContext, mediaID, errMsg string, markFailed bool) error
+	RetryProcessingAndEnqueue(ctx context.Context, sc middleware.StoreContext, mediaID string, enq JobEnqueuer) (Media, error)
 	MarkFailed(ctx context.Context, sc middleware.StoreContext, mediaID string) (marked bool, err error)
 	ClearStagingKey(ctx context.Context, sc middleware.StoreContext, mediaID, stagingObjectKey string) error
 	ClaimAbandonedStagingForStore(ctx context.Context, sc middleware.StoreContext, grace time.Duration, limit int) ([]AbandonedStagingItem, error)
@@ -187,6 +198,299 @@ func (r *PostgresRepository) MarkReady(ctx context.Context, sc middleware.StoreC
 		return MarkReadyResult{}, err
 	}
 	return res, nil
+}
+
+// MarkProcessingAndEnqueue atomically transitions pending -> processing with the promoted
+// immutable final original key AND enqueues the media.optimize background job in the same tx.
+func (r *PostgresRepository) MarkProcessingAndEnqueue(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	input MarkProcessingInput,
+	enq JobEnqueuer,
+) (MarkProcessingResult, error) {
+	if enq == nil {
+		return MarkProcessingResult{}, errors.New("media: job enqueuer must not be nil")
+	}
+	var res MarkProcessingResult
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		current, err := scanMedia(tx.QueryRow(ctx, `
+			SELECT `+mediaSelectCols+`
+			FROM public.media
+			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid
+			FOR UPDATE`, input.MediaID, sc.TenantID, sc.StoreID))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if current.UploadStatus == UploadStatusReady || current.UploadStatus == UploadStatusProcessing {
+			if current.UploadStatus == UploadStatusReady {
+				variants, vErr := loadVariantsByMediaIDs(ctx, tx, sc, []string{current.ID})
+				if vErr != nil {
+					return vErr
+				}
+				current.Variants = variants[current.ID]
+			}
+			res = MarkProcessingResult{Media: current, Won: false}
+			return nil
+		}
+		if current.UploadStatus == UploadStatusFailed {
+			return fmt.Errorf("%w: upload already marked failed", ErrConflict)
+		}
+
+		updated, err := scanMedia(tx.QueryRow(ctx, `
+			UPDATE public.media
+			SET upload_status = 'processing',
+			    object_key = $2,
+			    promotion_id = $3::uuid,
+			    verified_sha256 = $4,
+			    width = $5,
+			    height = $6,
+			    file_size_bytes = $7,
+			    processing_error = NULL,
+			    updated_at = NOW()
+			WHERE id = $1::uuid
+			  AND tenant_id = $8::uuid
+			  AND store_id = $9::uuid
+			  AND upload_status = 'pending'
+			RETURNING `+mediaSelectCols,
+			input.MediaID, input.ObjectKey, input.PromotionID, input.VerifiedSHA256,
+			input.Width, input.Height, input.VerifiedSize,
+			sc.TenantID, sc.StoreID,
+		))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w: upload state changed concurrently", ErrConflict)
+			}
+			return err
+		}
+
+		if _, _, err := enq.EnqueueTx(ctx, tx, jobs.EnqueueInput{
+			TenantID: sc.TenantID,
+			StoreID:  sc.StoreID,
+			Type:     JobTypeMediaOptimize,
+			Payload: OptimizeJobPayload{
+				MediaID:     updated.ID,
+				PromotionID: input.PromotionID,
+			},
+			IdempotencyKey: fmt.Sprintf("media:%s:%s", updated.ID, input.PromotionID),
+		}); err != nil {
+			return err
+		}
+
+		res = MarkProcessingResult{Media: updated, Won: true}
+		return nil
+	})
+	if err != nil {
+		return MarkProcessingResult{}, err
+	}
+	return res, nil
+}
+
+// CompleteProcessing locks the media row, inserts generated variants idempotently, and
+// transitions processing -> ready. Returns ErrNotFound if the asset was deleted while processing.
+func (r *PostgresRepository) CompleteProcessing(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	mediaID string,
+	variants []MarkReadyVariantInput,
+) (MarkReadyResult, error) {
+	var res MarkReadyResult
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		current, err := scanMedia(tx.QueryRow(ctx, `
+			SELECT `+mediaSelectCols+`
+			FROM public.media
+			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid
+			FOR UPDATE`, mediaID, sc.TenantID, sc.StoreID))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if current.UploadStatus == UploadStatusReady {
+			existing, vErr := loadVariantsByMediaIDs(ctx, tx, sc, []string{current.ID})
+			if vErr != nil {
+				return vErr
+			}
+			current.Variants = existing[current.ID]
+			res = MarkReadyResult{Media: current, Won: false}
+			return nil
+		}
+		if current.UploadStatus != UploadStatusProcessing {
+			return fmt.Errorf("%w: media is not in processing state", ErrConflict)
+		}
+
+		for _, v := range variants {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO public.media_variants (
+					id, tenant_id, store_id, media_id, variant_name, object_key,
+					mime_type, width, height, file_size_bytes, verified_sha256
+				)
+				VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11)
+				ON CONFLICT (media_id, variant_name) DO NOTHING`,
+				v.ID, sc.TenantID, sc.StoreID, current.ID, v.Name, v.ObjectKey,
+				v.MimeType, v.Width, v.Height, v.FileSizeBytes, v.VerifiedSHA256,
+			); err != nil {
+				return err
+			}
+		}
+
+		updated, err := scanMedia(tx.QueryRow(ctx, `
+			UPDATE public.media
+			SET upload_status = 'ready',
+			    processing_error = NULL,
+			    processed_at = NOW(),
+			    updated_at = NOW()
+			WHERE id = $1::uuid
+			  AND tenant_id = $2::uuid
+			  AND store_id = $3::uuid
+			  AND upload_status = 'processing'
+			RETURNING `+mediaSelectCols,
+			mediaID, sc.TenantID, sc.StoreID,
+		))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w: media state changed concurrently", ErrConflict)
+			}
+			return err
+		}
+		loaded, err := loadVariantsByMediaIDs(ctx, tx, sc, []string{updated.ID})
+		if err != nil {
+			return err
+		}
+		updated.Variants = loaded[updated.ID]
+		res = MarkReadyResult{Media: updated, Won: true}
+		return nil
+	})
+	if err != nil {
+		return MarkReadyResult{}, err
+	}
+	return res, nil
+}
+
+// RecordProcessingFailure persists a bounded diagnostic message and increments processing_attempts.
+// When markFailed is true, a processing row transitions to failed so merchants can retry explicitly.
+func (r *PostgresRepository) RecordProcessingFailure(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	mediaID, errMsg string,
+	markFailed bool,
+) error {
+	if len(errMsg) > 500 {
+		errMsg = errMsg[:500]
+	}
+	return r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if markFailed {
+			_, err := tx.Exec(ctx, `
+				UPDATE public.media
+				SET upload_status = 'failed',
+				    processing_error = $4,
+				    processing_attempts = processing_attempts + 1,
+				    updated_at = NOW()
+				WHERE id = $1::uuid
+				  AND tenant_id = $2::uuid
+				  AND store_id = $3::uuid
+				  AND upload_status = 'processing'`,
+				mediaID, sc.TenantID, sc.StoreID, errMsg,
+			)
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			UPDATE public.media
+			SET processing_error = $4,
+			    processing_attempts = processing_attempts + 1,
+			    updated_at = NOW()
+			WHERE id = $1::uuid
+			  AND tenant_id = $2::uuid
+			  AND store_id = $3::uuid
+			  AND upload_status = 'processing'`,
+			mediaID, sc.TenantID, sc.StoreID, errMsg,
+		)
+		return err
+	})
+}
+
+// RetryProcessingAndEnqueue transitions a failed post-promotion media record back to processing
+// and enqueues a new media.optimize job atomically. Pre-promotion failures (missing promotion_id
+// or staging object_key) are rejected so AUD-001/AUD-012 verification cannot be bypassed.
+func (r *PostgresRepository) RetryProcessingAndEnqueue(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	mediaID string,
+	enq JobEnqueuer,
+) (Media, error) {
+	if enq == nil {
+		return Media{}, errors.New("media: job enqueuer must not be nil")
+	}
+	var out Media
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		current, err := scanMedia(tx.QueryRow(ctx, `
+			SELECT `+mediaSelectCols+`
+			FROM public.media
+			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid
+			FOR UPDATE`, mediaID, sc.TenantID, sc.StoreID))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if current.UploadStatus == UploadStatusReady {
+			loaded, vErr := loadVariantsByMediaIDs(ctx, tx, sc, []string{current.ID})
+			if vErr != nil {
+				return vErr
+			}
+			current.Variants = loaded[current.ID]
+			out = current
+			return nil
+		}
+		if current.UploadStatus == UploadStatusProcessing {
+			out = current
+			return nil
+		}
+		if current.UploadStatus != UploadStatusFailed || current.PromotionID == "" || len(current.ObjectKey) == 0 ||
+			(len(current.ObjectKey) >= len(StagingKeyPrefix) && current.ObjectKey[:len(StagingKeyPrefix)] == StagingKeyPrefix) {
+			return fmt.Errorf("%w: upload must be re-uploaded before processing can run", ErrConflict)
+		}
+
+		updated, err := scanMedia(tx.QueryRow(ctx, `
+			UPDATE public.media
+			SET upload_status = 'processing',
+			    processing_error = NULL,
+			    updated_at = NOW()
+			WHERE id = $1::uuid
+			  AND tenant_id = $2::uuid
+			  AND store_id = $3::uuid
+			  AND upload_status = 'failed'
+			RETURNING `+mediaSelectCols,
+			mediaID, sc.TenantID, sc.StoreID,
+		))
+		if err != nil {
+			return err
+		}
+
+		if _, _, err := enq.EnqueueTx(ctx, tx, jobs.EnqueueInput{
+			TenantID: sc.TenantID,
+			StoreID:  sc.StoreID,
+			Type:     JobTypeMediaOptimize,
+			Payload: OptimizeJobPayload{
+				MediaID:     updated.ID,
+				PromotionID: updated.PromotionID,
+			},
+			IdempotencyKey: fmt.Sprintf("media:%s:%s:retry:%d", updated.ID, updated.PromotionID, updated.ProcessingAttempts+1),
+		}); err != nil {
+			return err
+		}
+
+		out = updated
+		return nil
+	})
+	if err != nil {
+		return Media{}, err
+	}
+	return out, nil
 }
 
 // MarkFailed conditionally transitions a pending media record to failed.
@@ -578,9 +882,10 @@ func scanMedia(row pgx.Row) (Media, error) {
 	var statusStr string
 	err := row.Scan(
 		&m.ID, &m.TenantID, &m.StoreID, &m.ObjectKey,
-		&m.StagingObjectKey, &m.VerifiedSHA256,
+		&m.StagingObjectKey, &m.PromotionID, &m.VerifiedSHA256,
 		&m.OriginalFilename, &m.MimeType, &m.FileSizeBytes, &m.Width, &m.Height, &m.AltText,
-		&statusStr, &m.ExpiresAt, &m.CreatedBy, &m.CreatedAt, &m.UpdatedAt,
+		&statusStr, &m.ProcessingError, &m.ProcessingAttempts, &m.ProcessedAt,
+		&m.ExpiresAt, &m.CreatedBy, &m.CreatedAt, &m.UpdatedAt,
 	)
 	if err != nil {
 		return Media{}, err

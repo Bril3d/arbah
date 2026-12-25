@@ -127,10 +127,10 @@ func NormalizeAltText(raw string) (string, error) {
 func NormalizeUploadStatus(raw string) (UploadStatus, error) {
 	s := UploadStatus(strings.ToLower(strings.TrimSpace(raw)))
 	switch s {
-	case UploadStatusPending, UploadStatusReady, UploadStatusFailed:
+	case UploadStatusPending, UploadStatusProcessing, UploadStatusReady, UploadStatusFailed:
 		return s, nil
 	default:
-		return "", fmt.Errorf("%w: status must be pending, ready, or failed", ErrInvalidInput)
+		return "", fmt.Errorf("%w: status must be pending, processing, ready, or failed", ErrInvalidInput)
 	}
 }
 

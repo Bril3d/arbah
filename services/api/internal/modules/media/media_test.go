@@ -402,6 +402,70 @@ func (r *fakeRepo) MarkReady(_ context.Context, _ middleware.StoreContext, in Ma
 	return MarkReadyResult{Media: r.rec, Won: true}, nil
 }
 
+func (r *fakeRepo) MarkProcessingAndEnqueue(_ context.Context, _ middleware.StoreContext, in MarkProcessingInput, _ JobEnqueuer) (MarkProcessingResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.rec.UploadStatus == UploadStatusReady || r.rec.UploadStatus == UploadStatusProcessing {
+		return MarkProcessingResult{Media: r.rec, Won: false}, nil
+	}
+	if r.rec.UploadStatus == UploadStatusFailed {
+		return MarkProcessingResult{}, ErrConflict
+	}
+	r.rec.UploadStatus = UploadStatusProcessing
+	r.rec.ObjectKey = in.ObjectKey
+	r.rec.PromotionID = in.PromotionID
+	r.rec.VerifiedSHA256 = in.VerifiedSHA256
+	w, h := in.Width, in.Height
+	r.rec.Width, r.rec.Height = &w, &h
+	r.rec.FileSizeBytes = in.VerifiedSize
+	return MarkProcessingResult{Media: r.rec, Won: true}, nil
+}
+
+func (r *fakeRepo) CompleteProcessing(_ context.Context, _ middleware.StoreContext, _ string, variants []MarkReadyVariantInput) (MarkReadyResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.rec.ID == "" {
+		return MarkReadyResult{}, ErrNotFound
+	}
+	if r.rec.UploadStatus == UploadStatusReady {
+		return MarkReadyResult{Media: r.rec, Won: false}, nil
+	}
+	if r.rec.UploadStatus != UploadStatusProcessing {
+		return MarkReadyResult{}, ErrConflict
+	}
+	r.rec.UploadStatus = UploadStatusReady
+	r.rec.ProcessingError = ""
+	for _, v := range variants {
+		r.rec.Variants = append(r.rec.Variants, MediaVariant{
+			ID: v.ID, Name: v.Name, ObjectKey: v.ObjectKey, MimeType: v.MimeType,
+			Width: v.Width, Height: v.Height, FileSizeBytes: v.FileSizeBytes, VerifiedSHA256: v.VerifiedSHA256,
+		})
+	}
+	return MarkReadyResult{Media: r.rec, Won: true}, nil
+}
+
+func (r *fakeRepo) RecordProcessingFailure(_ context.Context, _ middleware.StoreContext, _, errMsg string, markFailed bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rec.ProcessingError = errMsg
+	r.rec.ProcessingAttempts++
+	if markFailed && r.rec.UploadStatus == UploadStatusProcessing {
+		r.rec.UploadStatus = UploadStatusFailed
+	}
+	return nil
+}
+
+func (r *fakeRepo) RetryProcessingAndEnqueue(_ context.Context, _ middleware.StoreContext, _ string, _ JobEnqueuer) (Media, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.rec.UploadStatus != UploadStatusFailed || r.rec.PromotionID == "" || strings.HasPrefix(r.rec.ObjectKey, StagingKeyPrefix) {
+		return Media{}, ErrConflict
+	}
+	r.rec.UploadStatus = UploadStatusProcessing
+	r.rec.ProcessingError = ""
+	return r.rec, nil
+}
+
 func (r *fakeRepo) MarkFailed(_ context.Context, _ middleware.StoreContext, _ string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
