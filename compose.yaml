@@ -21,6 +21,32 @@ services:
       retries: 5
       start_period: 10s
 
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--requirepass",
+        "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}",
+        "--maxmemory",
+        "${REDIS_MAXMEMORY:-256mb}",
+        "--maxmemory-policy",
+        "allkeys-lru",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+      ]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
   api:
     build:
       context: ./services/api
@@ -29,6 +55,8 @@ services:
     restart: unless-stopped
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     read_only: true
     cap_drop:
@@ -49,6 +77,18 @@ services:
       DB_POOL_MAX_CONN_LIFETIME: ${DB_POOL_MAX_CONN_LIFETIME:-1h}
       DB_POOL_MAX_CONN_IDLE_TIME: ${DB_POOL_MAX_CONN_IDLE_TIME:-30m}
       DB_HEALTH_CHECK_PERIOD: ${DB_HEALTH_CHECK_PERIOD:-1m}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/0"
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-arbah}
+      REDIS_DIAL_TIMEOUT: ${REDIS_DIAL_TIMEOUT:-2s}
+      REDIS_READ_TIMEOUT: ${REDIS_READ_TIMEOUT:-500ms}
+      REDIS_WRITE_TIMEOUT: ${REDIS_WRITE_TIMEOUT:-500ms}
+      REDIS_POOL_SIZE: ${REDIS_POOL_SIZE:-16}
+      REDIS_MIN_IDLE_CONNS: ${REDIS_MIN_IDLE_CONNS:-2}
+      CACHE_TTL_THEME: ${CACHE_TTL_THEME:-5m}
+      CACHE_TTL_CATEGORIES: ${CACHE_TTL_CATEGORIES:-3m}
+      CACHE_TTL_PRODUCT_DETAIL: ${CACHE_TTL_PRODUCT_DETAIL:-60s}
+      CACHE_TTL_PRODUCT_LIST: ${CACHE_TTL_PRODUCT_LIST:-30s}
       SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-arbah_session}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:?Set SESSION_COOKIE_SECURE}
       SESSION_TTL: ${SESSION_TTL:-24h}
@@ -89,6 +129,58 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+      start_period: 10s
+
+  worker:
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+      target: worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: "postgres://${DB_APP_USER:?Set DB_APP_USER in .env}:${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}?sslmode=${DB_SSL_MODE:-disable}"
+      DB_POOL_MAX_CONNS: ${WORKER_DB_POOL_MAX_CONNS:-6}
+      DB_POOL_MIN_CONNS: ${WORKER_DB_POOL_MIN_CONNS:-1}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/0"
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-arbah}
+      S3_PROVIDER: ${S3_PROVIDER:-r2}
+      S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT}
+      S3_PRESIGN_ENDPOINT: ${S3_PRESIGN_ENDPOINT:-}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+      MEDIA_PUBLIC_BASE_URL: ${MEDIA_PUBLIC_BASE_URL:-}
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      S3_USE_PATH_STYLE: ${S3_USE_PATH_STYLE:-false}
+      S3_PRESIGN_TTL: ${S3_PRESIGN_TTL:-5m}
+      MEDIA_MAX_FILE_SIZE_BYTES: ${MEDIA_MAX_FILE_SIZE_BYTES:-10485760}
+      MEDIA_OPT_ENABLED: ${MEDIA_OPT_ENABLED:-true}
+      MEDIA_OPT_WEBP_QUALITY: ${MEDIA_OPT_WEBP_QUALITY:-82}
+      MEDIA_OPT_MAX_CONCURRENCY: ${MEDIA_OPT_MAX_CONCURRENCY:-2}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      WORKER_POLL_INTERVAL: ${WORKER_POLL_INTERVAL:-500ms}
+      WORKER_LEASE_DURATION: ${WORKER_LEASE_DURATION:-2m}
+      WORKER_RECOVERY_PERIOD: ${WORKER_RECOVERY_PERIOD:-30s}
+      WORKER_SHUTDOWN_TIMEOUT: ${WORKER_SHUTDOWN_TIMEOUT:-15s}
+      WORKER_MAX_ATTEMPTS: ${WORKER_MAX_ATTEMPTS:-5}
+      WORKER_METRICS_ADDR: ":9092"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/worker", "-healthcheck"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
       start_period: 10s
 
   migrate:

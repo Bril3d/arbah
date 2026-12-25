@@ -12,7 +12,8 @@ COPY . .
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker
 
 FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 LABEL org.opencontainers.image.source="https://github.com/Bril3d/arbah"
@@ -23,6 +24,15 @@ COPY --from=build --chown=65532:65532 --link /out/api /usr/local/bin/api
 USER nonroot:nonroot
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/api"]
+
+FROM gcr.io/distroless/static-debian12:nonroot AS worker
+LABEL org.opencontainers.image.source="https://github.com/Bril3d/arbah"
+WORKDIR /app
+
+COPY --from=build --chown=65532:65532 --link /out/worker /usr/local/bin/worker
+
+USER nonroot:nonroot
+ENTRYPOINT ["/usr/local/bin/worker"]
 
 FROM golang:1.26.12-bookworm AS migrate-build
 RUN --mount=type=cache,target=/go/pkg/mod \

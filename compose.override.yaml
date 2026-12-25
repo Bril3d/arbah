@@ -6,6 +6,10 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
 
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+
   minio:
     image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
     restart: unless-stopped
@@ -82,6 +86,30 @@ services:
             - bin/
             - "*_test.go"
             - "*.md"
+
+  worker:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      S3_PROVIDER: minio
+      S3_ENDPOINT: http://minio:9000
+      S3_PRESIGN_ENDPOINT: http://127.0.0.1:${MINIO_PORT:-9000}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://127.0.0.1:${MINIO_PORT:-9000}/arbah-media}
+      MEDIA_PUBLIC_BASE_URL: ${MEDIA_PUBLIC_BASE_URL:-http://127.0.0.1:${API_PORT:-8080}}
+      S3_BUCKET: ${S3_BUCKET:-arbah-media}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
+      S3_USE_PATH_STYLE: "true"
 
 volumes:
   minio_data:
