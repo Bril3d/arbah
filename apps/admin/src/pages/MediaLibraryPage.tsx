@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Trash2, Upload } from 'lucide-react';
+import { Copy, Loader2, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { formatBytes, formatDateTime } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
@@ -52,6 +52,17 @@ export function MediaLibraryPage() {
         page,
         limit: 24,
       }),
+    refetchInterval: (q) =>
+      q.state.data?.media?.some((m) => m.upload_status === 'processing') ? 2500 : false,
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: (id: string) => adminApi.retryMedia(store.id, id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'media'] });
+      setFeedback({ tone: 'success', msg: 'Media optimization re-queued.' });
+    },
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Retry failed.' }),
   });
 
   const altMutation = useMutation({
@@ -120,10 +131,17 @@ export function MediaLibraryPage() {
         throw new Error(`Object storage upload failed (${uploadResp.status}).`);
       }
 
-      await adminApi.completeUpload(store.id, authRes.media.id);
+      const completed = await adminApi.completeUpload(store.id, authRes.media.id);
       setUploadAlt('');
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'media'] });
-      setFeedback({ tone: 'success', msg: `${file.name} uploaded and verified.` });
+      if (completed.media.upload_status === 'processing') {
+        setFeedback({
+          tone: 'success',
+          msg: `${file.name} uploaded and queued for background optimization.`,
+        });
+      } else {
+        setFeedback({ tone: 'success', msg: `${file.name} uploaded and verified.` });
+      }
     } catch (err) {
       setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Upload failed.' });
     } finally {
@@ -208,6 +226,7 @@ export function MediaLibraryPage() {
           <SelectContent>
             <SelectItem value="all">All states</SelectItem>
             <SelectItem value="ready">Ready</SelectItem>
+            <SelectItem value="processing">Processing</SelectItem>
             <SelectItem value="pending">Pending</SelectItem>
             <SelectItem value="failed">Failed</SelectItem>
           </SelectContent>
@@ -236,6 +255,11 @@ export function MediaLibraryPage() {
                     className="h-full w-full object-cover"
                     loading="lazy"
                   />
+                ) : asset.upload_status === 'processing' ? (
+                  <div className="flex flex-col items-center gap-1.5 text-muted-foreground">
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                    <span className="text-[11px] font-mono uppercase">Optimizing…</span>
+                  </div>
                 ) : (
                   <span className="text-xs text-muted-foreground font-mono uppercase">{asset.upload_status}</span>
                 )}
@@ -271,6 +295,16 @@ export function MediaLibraryPage() {
                         : 'Original only'}
                     </p>
                   )}
+                  {asset.upload_status === 'processing' && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Generating responsive WebP variants…
+                    </p>
+                  )}
+                  {asset.upload_status === 'failed' && asset.processing_error && (
+                    <p className="text-[11px] text-destructive" title={asset.processing_error}>
+                      {asset.processing_error}
+                    </p>
+                  )}
                   <p className="text-[11px] text-muted-foreground truncate">
                     Alt: {asset.alt_text || 'None set'}
                   </p>
@@ -289,6 +323,18 @@ export function MediaLibraryPage() {
                         onClick={() => copyUrl(asset.url)}
                       >
                         <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    {canManage && asset.upload_status === 'failed' && asset.processing_error && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={retryMutation.isPending}
+                        aria-label={`Retry processing ${asset.original_filename}`}
+                        onClick={() => retryMutation.mutate(asset.id)}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                        Retry
                       </Button>
                     )}
                     {canManage && (

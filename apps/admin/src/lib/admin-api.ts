@@ -309,6 +309,11 @@ export const adminApi = {
       method: 'POST',
       storeId,
     }),
+  retryMedia: (storeId: string, id: string) =>
+    apiRequest<{ media: MediaAsset }>(`/media/${encodeURIComponent(id)}/retry`, {
+      method: 'POST',
+      storeId,
+    }),
   updateMedia: (storeId: string, id: string, altText: string) =>
     apiRequest<{ media: MediaAsset }>(`/media/${encodeURIComponent(id)}`, {
       method: 'PATCH',

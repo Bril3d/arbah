@@ -229,7 +229,10 @@ export interface MediaAsset {
   width?: number | null;
   height?: number | null;
   alt_text: string;
-  upload_status: 'pending' | 'ready' | 'failed';
+  upload_status: 'pending' | 'processing' | 'ready' | 'failed';
+  processing_error?: string;
+  processing_attempts?: number;
+  processed_at?: string | null;
   url?: string;
   variants?: MediaVariant[];
   expires_at: string;
