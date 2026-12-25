@@ -238,7 +238,7 @@ func (r *PostgresRepository) AddOrIncrementItem(
 		if !target.HasInventory {
 			return fmt.Errorf("%w: requested item is out of stock", ErrInsufficientStock)
 		}
-		if target.TrackInventory && newQty > target.AvailableQuantity {
+		if target.TrackInventory && !target.AllowNegative && newQty > target.AvailableQuantity {
 			return fmt.Errorf("%w: requested quantity (%d) exceeds available stock (%d)", ErrInsufficientStock, newQty, target.AvailableQuantity)
 		}
 
@@ -330,7 +330,7 @@ func (r *PostgresRepository) UpdateItemQuantity(
 		if !target.HasInventory {
 			return fmt.Errorf("%w: requested item is out of stock", ErrInsufficientStock)
 		}
-		if target.TrackInventory && quantity > target.AvailableQuantity {
+		if target.TrackInventory && !target.AllowNegative && quantity > target.AvailableQuantity {
 			return fmt.Errorf("%w: requested quantity (%d) exceeds available stock (%d)", ErrInsufficientStock, quantity, target.AvailableQuantity)
 		}
 
@@ -781,6 +781,7 @@ type purchasableTarget struct {
 	CurrencyCode      string
 	HasInventory      bool
 	TrackInventory    bool
+	AllowNegative     bool
 	AvailableQuantity int
 }
 
@@ -841,16 +842,16 @@ func loadPurchasableTarget(ctx context.Context, tx pgx.Tx, productID string, var
 		return purchasableTarget{}, ErrNotFound
 	}
 
-	var track bool
+	var track, allowNeg bool
 	var avail int
 	invErr := tx.QueryRow(ctx, `
-		SELECT track_inventory, available_quantity
+		SELECT track_inventory, allow_negative, available_quantity
 		FROM public.inventory_items
 		WHERE product_id = $1::uuid
 		  AND variant_id IS NOT DISTINCT FROM $2::uuid
 		FOR SHARE`,
 		productID, variantID,
-	).Scan(&track, &avail)
+	).Scan(&track, &allowNeg, &avail)
 	if invErr != nil {
 		if errors.Is(invErr, pgx.ErrNoRows) {
 			return purchasableTarget{
@@ -867,6 +868,7 @@ func loadPurchasableTarget(ctx context.Context, tx pgx.Tx, productID string, var
 		CurrencyCode:      targetCurrency,
 		HasInventory:      true,
 		TrackInventory:    track,
+		AllowNegative:     allowNeg,
 		AvailableQuantity: avail,
 	}, nil
 }
@@ -966,6 +968,7 @@ func fetchCartLines(ctx context.Context, tx pgx.Tx, cartID string) ([]cartLineRe
 			pv.options,
 			ARRAY(SELECT pc.category_id::text FROM public.product_categories pc WHERE pc.product_id = p.id ORDER BY pc.category_id),
 			COALESCE(ii.track_inventory, TRUE),
+			COALESCE(ii.allow_negative, FALSE),
 			COALESCE(ii.available_quantity, 0),
 			(ii.id IS NOT NULL),
 			s.currency_code
@@ -1012,6 +1015,7 @@ func fetchCartLines(ctx context.Context, tx pgx.Tx, cartID string) ([]cartLineRe
 			&rawOpts,
 			&line.CategoryIDs,
 			&line.TrackInventory,
+			&line.AllowNegative,
 			&line.AvailableQuantity,
 			&line.HasInventoryRecord,
 			&line.CurrentStoreCurCode,

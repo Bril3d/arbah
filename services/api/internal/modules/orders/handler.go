@@ -48,12 +48,14 @@ type cancelOrderRequest struct {
 	Reason string `json:"reason"`
 }
 
-// HandlerConfig holds cookie, proxy, and session configuration for order endpoints.
+// HandlerConfig holds cookie, proxy, session, and rate-limit configuration for order endpoints.
 type HandlerConfig struct {
-	SessionCookieName string
-	CartCookieName    string
-	CartCookieSecure  bool
-	TrustedProxies    []string
+	SessionCookieName        string
+	CartCookieName           string
+	CartCookieSecure         bool
+	TrustedProxies           []string
+	CreateRateLimitPerMinute int
+	CreateRateLimitBurst     int
 }
 
 // Handler exposes public checkout/guest-lookup routes and authenticated store order routes.
@@ -107,13 +109,21 @@ func NewHandler(
 		return nil, err
 	}
 
+	createRPM, createBurst := cfg.CreateRateLimitPerMinute, cfg.CreateRateLimitBurst
+	if createRPM <= 0 {
+		createRPM = 15
+	}
+	if createBurst <= 0 {
+		createBurst = 5
+	}
+
 	return &Handler{
 		svc:              svc,
 		authn:            authn,
 		authz:            authz,
 		csrf:             csrf,
 		lookupLimiter:    lookupLimiter,
-		createLimiter:    middleware.NewRateLimiter(15, 5),
+		createLimiter:    middleware.NewRateLimiter(createRPM, createBurst),
 		sessionCookie:    sessionCookie,
 		cartCookieName:   cartCookie,
 		cartCookieSecure: cfg.CartCookieSecure,

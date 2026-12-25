@@ -397,3 +397,43 @@ func TestHandlerCookieSecurityAndStrictInput(t *testing.T) {
 		t.Fatal("expected 429 on POST /public/cart/discounts after burst exceeded")
 	}
 }
+
+func TestBuildCartItemHonorsAllowNegative(t *testing.T) {
+	pPrice := "10.00"
+	pSKU := "BACKORDER-1"
+	line := cartLineRecord{
+		ID:                  "line-1",
+		ProductID:           "prod-1",
+		Quantity:            5,
+		AddedUnitPrice:      pPrice,
+		AddedCurrencyCode:   "USD",
+		ProductName:         "Backorder Part",
+		ProductSlug:         "backorder-part",
+		ProductStatus:       "active",
+		ProductType:         "simple",
+		ProductSKU:          &pSKU,
+		ProductPrice:        &pPrice,
+		ProductCurrency:     "USD",
+		HasInventoryRecord:  true,
+		TrackInventory:      true,
+		AllowNegative:       true,
+		AvailableQuantity:   0,
+		CurrentStoreCurCode: "USD",
+	}
+	item, _, err := hydrateCartItem(line)
+	if err != nil {
+		t.Fatalf("hydrateCartItem() error: %v", err)
+	}
+	if !item.Available || !item.InStock || item.UnavailableReason != nil {
+		t.Fatalf("AUD-018 expected allow_negative=true item to remain available & in_stock, got %+v", item)
+	}
+
+	line.AllowNegative = false
+	itemBlocked, _, err := hydrateCartItem(line)
+	if err != nil {
+		t.Fatalf("hydrateCartItem(blocked) error: %v", err)
+	}
+	if itemBlocked.Available || itemBlocked.InStock {
+		t.Fatalf("AUD-018 expected allow_negative=false item with 0 stock to be unavailable, got %+v", itemBlocked)
+	}
+}

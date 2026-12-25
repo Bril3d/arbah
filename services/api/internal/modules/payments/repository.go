@@ -310,9 +310,27 @@ func (r *PostgresRepository) GetPaymentByID(ctx context.Context, sc middleware.S
 
 // ConfirmCODCollection atomically confirms COD cash collection once, updates payment & order statuses
 // to paid, records collector & timestamp, and appends a cod.collected event.
+// Follows canonical lock order (AUD-013): orders FOR UPDATE -> payments FOR UPDATE.
 func (r *PostgresRepository) ConfirmCODCollection(ctx context.Context, sc middleware.StoreContext, paymentID, note string) (Payment, error) {
 	var out Payment
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		// Step 1: Lookup order_id WITHOUT row lock.
+		orderID, err := lookupPaymentOrderID(ctx, tx, paymentID)
+		if err != nil {
+			return err
+		}
+		// Step 2: Lock orders FIRST (canonical lock order).
+		var ordStatus, ordTotal, ordCur string
+		if err := tx.QueryRow(ctx, `
+			SELECT order_status, grand_total::text, currency_code
+			FROM public.orders
+			WHERE id = $1::uuid
+			FOR UPDATE`,
+			orderID,
+		).Scan(&ordStatus, &ordTotal, &ordCur); err != nil {
+			return err
+		}
+		// Step 3: Lock payments SECOND.
 		pay, err := lockPayment(ctx, tx, paymentID)
 		if err != nil {
 			return err
@@ -322,17 +340,6 @@ func (r *PostgresRepository) ConfirmCODCollection(ctx context.Context, sc middle
 		}
 		if pay.Status != PaymentStatusPending {
 			return fmt.Errorf("%w: COD payment in status %s cannot be confirmed", ErrInvalidTransition, pay.Status)
-		}
-
-		var ordStatus, ordTotal, ordCur string
-		if err := tx.QueryRow(ctx, `
-			SELECT order_status, grand_total::text, currency_code
-			FROM public.orders
-			WHERE id = $1::uuid
-			FOR UPDATE`,
-			pay.OrderID,
-		).Scan(&ordStatus, &ordTotal, &ordCur); err != nil {
-			return err
 		}
 		if ordStatus == string(orders.OrderStatusCancelled) {
 			return fmt.Errorf("%w: cannot confirm COD collection for a cancelled order", ErrInvalidTransition)
@@ -394,6 +401,7 @@ func (r *PostgresRepository) ConfirmCODCollection(ctx context.Context, sc middle
 
 // ApplyRefund validates refundable state and delegates refund computation to the provider adapter,
 // persisting the updated payment, order payment_status / refund_required flag, and audit event atomically.
+// Follows canonical lock order (AUD-013): orders FOR UPDATE -> payments FOR UPDATE.
 func (r *PostgresRepository) ApplyRefund(
 	ctx context.Context,
 	sc middleware.StoreContext,
@@ -404,6 +412,13 @@ func (r *PostgresRepository) ApplyRefund(
 ) (Payment, error) {
 	var out Payment
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		orderID, err := lookupPaymentOrderID(ctx, tx, paymentID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `SELECT id FROM public.orders WHERE id = $1::uuid FOR UPDATE`, orderID); err != nil {
+			return err
+		}
 		pay, err := lockPayment(ctx, tx, paymentID)
 		if err != nil {
 			return err
@@ -415,10 +430,6 @@ func (r *PostgresRepository) ApplyRefund(
 		refundProv, ok := provider.(RefundProvider)
 		if !ok {
 			return fmt.Errorf("%w: provider %s does not support refunds yet", ErrUnsupportedProvider, pay.Provider)
-		}
-
-		if _, err := tx.Exec(ctx, `SELECT id FROM public.orders WHERE id = $1::uuid FOR UPDATE`, pay.OrderID); err != nil {
-			return err
 		}
 
 		req.StoreID = pay.StoreID
@@ -601,6 +612,10 @@ func (r *PostgresRepository) HandleOrderCancelledInTx(ctx context.Context, tx pg
 }
 
 // ProcessWebhookInTx applies an idempotent, signature-verified provider webhook event inside RLS.
+// Follows canonical lock order (AUD-013): orders FOR UPDATE -> payments FOR UPDATE.
+// Enforces explicit payment state transitions, dual amount/currency verification against both
+// orders and payments, refund_required flagging on late captures of cancelled orders, and
+// conflict-safe idempotency on payment_events (AUD-014).
 func (r *PostgresRepository) ProcessWebhookInTx(
 	ctx context.Context,
 	tc database.TenantContext,
@@ -632,6 +647,22 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 			return err
 		}
 
+		// Canonical lock order: lookup order_id unlocked -> lock orders -> lock payments.
+		orderID, err := lookupPaymentOrderID(ctx, tx, evt.PaymentID)
+		if err != nil {
+			return err
+		}
+		var ordStatus, ordTotal, ordCur string
+		if err := tx.QueryRow(ctx, `
+			SELECT order_status, grand_total::text, currency_code
+			FROM public.orders
+			WHERE id = $1::uuid
+			FOR UPDATE`,
+			orderID,
+		).Scan(&ordStatus, &ordTotal, &ordCur); err != nil {
+			return err
+		}
+
 		pay, err := lockPayment(ctx, tx, evt.PaymentID)
 		if err != nil {
 			return err
@@ -640,18 +671,38 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 			return ErrConflict
 		}
 
-		var ordTotal, ordCur string
-		if err := tx.QueryRow(ctx, `
-			SELECT grand_total::text, currency_code
-			FROM public.orders
-			WHERE id = $1::uuid
-			FOR UPDATE`,
-			pay.OrderID,
-		).Scan(&ordTotal, &ordCur); err != nil {
-			return err
-		}
+		// Dual validation against both order and payment totals/currencies (AUD-014).
 		if err := VerifyExpectedAmountAndCurrency(ordTotal, ordCur, evt.Amount, evt.CurrencyCode); err != nil {
 			return err
+		}
+		if err := VerifyExpectedAmountAndCurrency(pay.Amount, pay.CurrencyCode, evt.Amount, evt.CurrencyCode); err != nil {
+			return err
+		}
+
+		// Validate explicit webhook state transition.
+		lateCaptureOnCancelled := ordStatus == string(orders.OrderStatusCancelled) && evt.Status == PaymentStatusPaid
+		if !isValidWebhookTransition(pay.Status, evt.Status, lateCaptureOnCancelled) {
+			return fmt.Errorf("%w: invalid payment webhook transition %s -> %s", ErrInvalidTransition, pay.Status, evt.Status)
+		}
+
+		// Idempotent insert of event_reference first (handles concurrent duplicate deliveries safely).
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO public.payment_events (tenant_id, store_id, payment_id, event_type, event_reference, metadata)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::jsonb)
+			ON CONFLICT (store_id, event_reference) WHERE event_reference IS NOT NULL DO NOTHING`,
+			tc.TenantID, tc.StoreID, pay.ID, evt.EventType, evt.EventReference, metadataJSON,
+		)
+		if err != nil {
+			return mapPaymentPGError(err)
+		}
+		if tag.RowsAffected() == 0 {
+			loaded, loadErr := loadPaymentFull(ctx, tx, pay.ID)
+			if loadErr != nil {
+				return loadErr
+			}
+			out = loaded
+			replayed = true
+			return nil
 		}
 
 		var txRef *string
@@ -662,32 +713,33 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 			txRef = pay.ProviderTransactionRef
 		}
 
+		nextRefunded := pay.RefundedAmount
+		if evt.Status == PaymentStatusRefunded {
+			nextRefunded = pay.Amount
+		}
+
 		if _, err := tx.Exec(ctx, `
 			UPDATE public.payments
 			SET status = $2,
 			    provider_transaction_ref = COALESCE($3, provider_transaction_ref),
+			    refunded_amount = $4::numeric(12,2),
+			    refund_required = CASE WHEN $5 THEN TRUE ELSE refund_required END,
 			    updated_at = NOW()
 			WHERE id = $1::uuid`,
-			pay.ID, string(evt.Status), txRef,
+			pay.ID, string(evt.Status), txRef, nextRefunded, lateCaptureOnCancelled,
 		); err != nil {
 			return mapPaymentPGError(err)
 		}
 
 		if _, err := tx.Exec(ctx, `
 			UPDATE public.orders
-			SET payment_status = $2, updated_at = NOW()
+			SET payment_status = $2,
+			    refund_required = CASE WHEN $3 THEN TRUE ELSE refund_required END,
+			    updated_at = NOW()
 			WHERE id = $1::uuid`,
-			pay.OrderID, string(ToOrderPaymentStatus(evt.Status)),
+			pay.OrderID, string(ToOrderPaymentStatus(evt.Status)), lateCaptureOnCancelled,
 		); err != nil {
 			return err
-		}
-
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO public.payment_events (tenant_id, store_id, payment_id, event_type, event_reference, metadata)
-			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::jsonb)`,
-			tc.TenantID, tc.StoreID, pay.ID, evt.EventType, evt.EventReference, metadataJSON,
-		); err != nil {
-			return mapPaymentPGError(err)
 		}
 
 		loaded, err := loadPaymentFull(ctx, tx, pay.ID)
@@ -701,6 +753,50 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 		return Payment{}, false, err
 	}
 	return out, replayed, nil
+}
+
+func lookupPaymentOrderID(ctx context.Context, tx pgx.Tx, paymentID string) (string, error) {
+	var orderID string
+	err := tx.QueryRow(ctx, `
+		SELECT order_id::text
+		FROM public.payments
+		WHERE id = $1::uuid`,
+		paymentID,
+	).Scan(&orderID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	return orderID, nil
+}
+
+func isValidWebhookTransition(from, to PaymentStatus, lateCaptureOnCancelled bool) bool {
+	if from == to {
+		return true
+	}
+	if lateCaptureOnCancelled && (from == PaymentStatusPending || from == PaymentStatusAuthorized || from == PaymentStatusCancelled || from == PaymentStatusFailed) {
+		return true
+	}
+	switch from {
+	case PaymentStatusPending:
+		return to == PaymentStatusAuthorized || to == PaymentStatusPaid || to == PaymentStatusFailed || to == PaymentStatusCancelled
+	case PaymentStatusAuthorized:
+		return to == PaymentStatusPaid || to == PaymentStatusFailed || to == PaymentStatusCancelled
+	case PaymentStatusPaid:
+		return to == PaymentStatusRefundPending || to == PaymentStatusPartiallyRefunded || to == PaymentStatusRefunded
+	case PaymentStatusRefundPending:
+		return to == PaymentStatusPartiallyRefunded || to == PaymentStatusRefunded || to == PaymentStatusPaid
+	case PaymentStatusPartiallyRefunded:
+		return to == PaymentStatusRefunded || to == PaymentStatusRefundPending
+	case PaymentStatusFailed:
+		return to == PaymentStatusPending || to == PaymentStatusAuthorized || to == PaymentStatusPaid || to == PaymentStatusCancelled
+	case PaymentStatusCancelled, PaymentStatusRefunded:
+		return false
+	default:
+		return false
+	}
 }
 
 func lockPayment(ctx context.Context, tx pgx.Tx, paymentID string) (Payment, error) {

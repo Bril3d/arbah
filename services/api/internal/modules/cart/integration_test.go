@@ -229,10 +229,14 @@ func openIntegrationEnv(t *testing.T) *integrationEnv {
 		t.Fatalf("cart service failed: %v", err)
 	}
 	cartHandler, err := cart.NewHandler(cartSvc, cart.HandlerConfig{
-		CartCookieName:   "arbah_cart",
-		CartCookieSecure: false,
-		CartTTL:          24 * time.Hour,
-		TrustedProxies:   []string{"127.0.0.1"},
+		CartCookieName:          "arbah_cart",
+		CartCookieSecure:        false,
+		CartTTL:                 24 * time.Hour,
+		TrustedProxies:          []string{"127.0.0.1"},
+		CartRateLimitPerMinute:  1000,
+		CartRateLimitBurst:      200,
+		DiscountRateLimitPerMin: 1000,
+		DiscountRateLimitBurst:  200,
 	})
 	if err != nil {
 		t.Fatalf("cart handler failed: %v", err)

@@ -10,13 +10,14 @@ import (
 )
 
 type calcSnapshotData struct {
-	Settings      StorePricingSettings
-	Zones         []ShippingZone
-	MethodsByZone map[string][]ShippingMethod
-	TaxRules      []TaxRule
-	AutoDiscounts []Discount
-	CodeDiscount  *Discount
-	PerCustUsed   int
+	Settings        StorePricingSettings
+	Zones           []ShippingZone
+	MethodsByZone   map[string][]ShippingMethod
+	TaxRules        []TaxRule
+	AutoDiscounts   []Discount
+	CodeDiscount    *Discount
+	PerCustUsed     int
+	PerCustUsedByID map[string]int
 }
 
 // Calculate performs deterministic, decimal-safe server-side pricing across merchandise,
@@ -122,8 +123,14 @@ func Calculate(req EvaluateRequest, data calcSnapshotData) (PriceBreakdown, erro
 		if d.UsageLimit != nil && d.UsageCount >= *d.UsageLimit {
 			return fmt.Errorf("%w: discount usage limit reached", ErrDiscountUsageExceeded)
 		}
-		if checkPerCustomer && d.PerCustomerLimit != nil && data.PerCustUsed >= *d.PerCustomerLimit {
-			return fmt.Errorf("%w: customer discount usage limit reached", ErrDiscountUsageExceeded)
+		if checkPerCustomer && d.PerCustomerLimit != nil {
+			used := data.PerCustUsed
+			if data.PerCustUsedByID != nil {
+				used = data.PerCustUsedByID[d.ID]
+			}
+			if used >= *d.PerCustomerLimit {
+				return fmt.Errorf("%w: customer discount usage limit reached", ErrDiscountUsageExceeded)
+			}
 		}
 		if d.MinOrderAmount != nil {
 			_, minMinor, err := catalog.ParseDecimalPrice(*d.MinOrderAmount, "min_order_amount")
@@ -237,10 +244,10 @@ func Calculate(req EvaluateRequest, data calcSnapshotData) (PriceBreakdown, erro
 		}
 	}
 
-	// Evaluate eligible automatic discounts.
+	// Evaluate eligible automatic discounts (including per_customer_limit when email is supplied — AUD-015).
 	var candidateAuto []Discount
 	for _, d := range data.AutoDiscounts {
-		if err := checkDiscountBaseEligibility(d, false); err != nil {
+		if err := checkDiscountBaseEligibility(d, req.CustomerEmail != ""); err != nil {
 			continue
 		}
 		if d.DiscountType == DiscountFreeShipping {
@@ -251,24 +258,44 @@ func Calculate(req EvaluateRequest, data calcSnapshotData) (PriceBreakdown, erro
 		}
 	}
 
-	// Anti-stacking: non-stackable code blocks automatic discounts unless both are stackable;
-	// among non-stackable automatic discounts, apply only the single highest-value discount.
-	hasNonStackableCode := len(appliedMerchDiscounts) == 1 && !appliedMerchDiscounts[0].Stackable
+	// Sort deterministically by ID so tie-breaks never depend on DB scan order (AUD-017).
+	sort.Slice(candidateAuto, func(i, j int) bool { return candidateAuto[i].ID < candidateAuto[j].ID })
+
+	// Anti-stacking (AUD-017):
+	// Two discounts may stack only when BOTH are stackable. A non-stackable code (including free_shipping)
+	// blocks automatic merchandise discounts. Among competing automatic discounts, pick whichever saves more:
+	// the combined stackable bundle or the single best non-stackable discount.
+	hasNonStackableCode := (len(appliedMerchDiscounts) == 1 && !appliedMerchDiscounts[0].Stackable) ||
+		(freeShippingDisc != nil && !freeShippingDisc.Stackable)
 	if !hasNonStackableCode && len(candidateAuto) > 0 {
-		if len(appliedMerchDiscounts) > 0 {
-			// Code is stackable: add stackable automatic discounts.
+		if len(appliedMerchDiscounts) > 0 || freeShippingDisc != nil {
+			// Code is stackable: include only stackable automatic discounts.
 			for _, ad := range candidateAuto {
 				if ad.Stackable {
 					appliedMerchDiscounts = append(appliedMerchDiscounts, ad)
 				}
 			}
 		} else {
-			// Pick stackable automatic discounts or single best automatic discount.
+			var stackableAuto []Discount
+			simRem := append([]int64(nil), remainingByLine...)
+			var stackableBundleTotal int64
+			for _, ad := range candidateAuto {
+				if !ad.Stackable {
+					continue
+				}
+				if off, alloc, ok := computeMerchDiscount(ad, simRem); ok && off > 0 {
+					stackableAuto = append(stackableAuto, ad)
+					stackableBundleTotal += off
+					for i := range simRem {
+						simRem[i] -= alloc[i]
+					}
+				}
+			}
+
 			bestNonStackIdx := -1
 			var bestNonStackOff int64
 			for i, ad := range candidateAuto {
 				if ad.Stackable {
-					appliedMerchDiscounts = append(appliedMerchDiscounts, ad)
 					continue
 				}
 				if off, _, ok := computeMerchDiscount(ad, remainingByLine); ok && off > bestNonStackOff {
@@ -276,8 +303,11 @@ func Calculate(req EvaluateRequest, data calcSnapshotData) (PriceBreakdown, erro
 					bestNonStackIdx = i
 				}
 			}
-			if bestNonStackIdx >= 0 && len(appliedMerchDiscounts) == 0 {
+
+			if bestNonStackIdx >= 0 && bestNonStackOff > stackableBundleTotal {
 				appliedMerchDiscounts = append(appliedMerchDiscounts, candidateAuto[bestNonStackIdx])
+			} else if len(stackableAuto) > 0 {
+				appliedMerchDiscounts = append(appliedMerchDiscounts, stackableAuto...)
 			}
 		}
 	}
@@ -361,8 +391,10 @@ func Calculate(req EvaluateRequest, data calcSnapshotData) (PriceBreakdown, erro
 	}
 
 	if freeShippingDisc != nil {
-		if len(appliedMerchDiscounts) > 0 && !freeShippingDisc.Stackable && !appliedMerchDiscounts[0].Stackable {
-			return PriceBreakdown{}, fmt.Errorf("%w: discount code cannot be stacked with active merchandise discount", ErrDiscountInvalid)
+		for _, md := range appliedMerchDiscounts {
+			if !freeShippingDisc.Stackable || !md.Stackable {
+				return PriceBreakdown{}, fmt.Errorf("%w: discount code cannot be stacked with active merchandise discount", ErrDiscountInvalid)
+			}
 		}
 		if shippingSubtotalMinor > 0 {
 			shippingDiscountMinor = shippingSubtotalMinor

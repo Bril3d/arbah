@@ -225,3 +225,43 @@ func TestWebhookSignatureRejectionAndHandlerValidation(t *testing.T) {
 		t.Fatalf("bad host status = %d, want 400", rec.Code)
 	}
 }
+
+func TestWebhookTransitionStateMachine(t *testing.T) {
+	// Valid forward transitions
+	valid := []struct {
+		from, to PaymentStatus
+		late     bool
+	}{
+		{PaymentStatusPending, PaymentStatusPaid, false},
+		{PaymentStatusPending, PaymentStatusAuthorized, false},
+		{PaymentStatusAuthorized, PaymentStatusPaid, false},
+		{PaymentStatusPaid, PaymentStatusPaid, false}, // idempotent replay
+		{PaymentStatusPaid, PaymentStatusRefunded, false},
+		{PaymentStatusPaid, PaymentStatusPartiallyRefunded, false},
+		{PaymentStatusPartiallyRefunded, PaymentStatusRefunded, false},
+		{PaymentStatusCancelled, PaymentStatusPaid, true}, // late capture on cancelled order flags refund_required
+	}
+	for _, tc := range valid {
+		if !isValidWebhookTransition(tc.from, tc.to, tc.late) {
+			t.Errorf("expected transition %s -> %s (late=%v) valid", tc.from, tc.to, tc.late)
+		}
+	}
+
+	// Disallowed regressions & terminal exits
+	invalid := []struct {
+		from, to PaymentStatus
+		late     bool
+	}{
+		{PaymentStatusRefunded, PaymentStatusPaid, false},
+		{PaymentStatusRefunded, PaymentStatusAuthorized, false},
+		{PaymentStatusPaid, PaymentStatusPending, false},
+		{PaymentStatusPaid, PaymentStatusFailed, false},
+		{PaymentStatusCancelled, PaymentStatusPending, false},
+		{PaymentStatusCancelled, PaymentStatusPaid, false},
+	}
+	for _, tc := range invalid {
+		if isValidWebhookTransition(tc.from, tc.to, tc.late) {
+			t.Errorf("expected transition %s -> %s (late=%v) rejected", tc.from, tc.to, tc.late)
+		}
+	}
+}

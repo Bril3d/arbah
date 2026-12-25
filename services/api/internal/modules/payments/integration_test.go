@@ -192,6 +192,7 @@ func openIntegrationEnv(t *testing.T) *integrationEnv {
 	cartSvc, _ := cart.NewService(cartRepo, storesSvc, cart.ServiceConfig{CartTTL: 24 * time.Hour})
 	cartHandler, _ := cart.NewHandler(cartSvc, cart.HandlerConfig{
 		CartCookieName: "arbah_cart", CartCookieSecure: false, CartTTL: 24 * time.Hour, TrustedProxies: []string{"127.0.0.1"},
+		CartRateLimitPerMinute: 1000, CartRateLimitBurst: 200, DiscountRateLimitPerMin: 1000, DiscountRateLimitBurst: 200,
 	})
 
 	paymentsRepo, _ := payments.NewPostgresRepository(runtimeDB)
@@ -208,6 +209,7 @@ func openIntegrationEnv(t *testing.T) *integrationEnv {
 	})
 	ordersHandler, _ := orders.NewHandler(ordersSvc, idSvc, idSvc, csrfMgr, middleware.NewRateLimiter(1000, 1000), orders.HandlerConfig{
 		SessionCookieName: "arbah_session", CartCookieName: "arbah_cart", CartCookieSecure: false, TrustedProxies: []string{"127.0.0.1"},
+		CreateRateLimitPerMinute: 1000, CreateRateLimitBurst: 200,
 	})
 
 	cfg := config.Config{

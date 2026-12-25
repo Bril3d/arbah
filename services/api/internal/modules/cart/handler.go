@@ -33,12 +33,16 @@ type estimateShippingRequest struct {
 	ShippingMethodID *string `json:"shipping_method_id"`
 }
 
-// HandlerConfig configures guest cart cookies and trusted proxy resolution.
+// HandlerConfig configures guest cart cookies, trusted proxy resolution, and rate limits.
 type HandlerConfig struct {
-	CartCookieName   string
-	CartCookieSecure bool
-	CartTTL          time.Duration
-	TrustedProxies   []string
+	CartCookieName          string
+	CartCookieSecure        bool
+	CartTTL                 time.Duration
+	TrustedProxies          []string
+	CartRateLimitPerMinute  int
+	CartRateLimitBurst      int
+	DiscountRateLimitPerMin int
+	DiscountRateLimitBurst  int
 }
 
 // Handler exposes public storefront shopping cart HTTP endpoints under /api/v1/public/cart.
@@ -70,14 +74,29 @@ func NewHandler(svc *Service, cfg HandlerConfig) (*Handler, error) {
 		return nil, err
 	}
 
+	cartRPM, cartBurst := cfg.CartRateLimitPerMinute, cfg.CartRateLimitBurst
+	if cartRPM <= 0 {
+		cartRPM = 120
+	}
+	if cartBurst <= 0 {
+		cartBurst = 40
+	}
+	discRPM, discBurst := cfg.DiscountRateLimitPerMin, cfg.DiscountRateLimitBurst
+	if discRPM <= 0 {
+		discRPM = 15
+	}
+	if discBurst <= 0 {
+		discBurst = 5
+	}
+
 	return &Handler{
 		svc:             svc,
 		cookieName:      cookieName,
 		cookieSecure:    cfg.CartCookieSecure,
 		cookieTTL:       cookieTTL,
 		trustedProxies:  proxyNets,
-		cartLimiter:     middleware.NewRateLimiter(120, 40),
-		discountLimiter: middleware.NewRateLimiter(15, 5),
+		cartLimiter:     middleware.NewRateLimiter(cartRPM, cartBurst),
+		discountLimiter: middleware.NewRateLimiter(discRPM, discBurst),
 	}, nil
 }
 

@@ -374,6 +374,102 @@ func TestCalculateFreeShippingAndMinOrderFree(t *testing.T) {
 	}
 }
 
+func TestCalculateAutomaticDiscountPerCustomerLimitAndAntiStacking(t *testing.T) {
+	prod := "prod-1"
+	zoneID := "zone-1"
+	shipID := "ship-1"
+	perCust := 1
+
+	baseData := calcSnapshotData{
+		Settings: StorePricingSettings{MissingWeightPolicy: WeightPolicyZero},
+		Zones:    []ShippingZone{{ID: zoneID, Name: "US", Countries: []string{"US"}, Enabled: true}},
+		MethodsByZone: map[string][]ShippingMethod{
+			zoneID: {{ID: shipID, ZoneID: zoneID, Name: "Flat", MethodType: MethodFlatRate, Price: "10.00", CurrencyCode: "USD", Enabled: true}},
+		},
+	}
+
+	// AUD-015: Automatic discount respects per_customer_limit when customer email is provided.
+	autoLimited := Discount{
+		ID:               "auto-1",
+		IsAutomatic:      true,
+		DiscountType:     DiscountFixedAmount,
+		Value:            "15.00",
+		PerCustomerLimit: &perCust,
+		IsActive:         true,
+	}
+	d1 := baseData
+	d1.AutoDiscounts = []Discount{autoLimited}
+	d1.PerCustUsedByID = map[string]int{"auto-1": 1}
+	pbUsed, err := Calculate(EvaluateRequest{
+		CurrencyCode:  "USD",
+		CustomerEmail: "repeat@example.com",
+		Lines:         []LineItemInput{{ItemID: "i1", ProductID: prod, UnitPrice: "100.00", Quantity: 1}},
+	}, d1)
+	if err != nil {
+		t.Fatalf("Calculate(auto exhausted) error: %v", err)
+	}
+	if pbUsed.MerchandiseDiscount != "0.00" {
+		t.Fatalf("AUD-015 expected exhausted auto discount = 0.00, got %s", pbUsed.MerchandiseDiscount)
+	}
+
+	// AUD-017: Non-stackable free_shipping code blocks automatic merchandise discounts.
+	freeShipNonStack := Discount{
+		ID:           "code-fs",
+		DiscountType: DiscountFreeShipping,
+		Stackable:    false,
+		IsActive:     true,
+	}
+	autoMerch := Discount{
+		ID:           "auto-m",
+		IsAutomatic:  true,
+		DiscountType: DiscountFixedAmount,
+		Value:        "20.00",
+		Stackable:    true,
+		IsActive:     true,
+	}
+	d2 := baseData
+	d2.CodeDiscount = &freeShipNonStack
+	d2.AutoDiscounts = []Discount{autoMerch}
+	pbFS, err := Calculate(EvaluateRequest{
+		CurrencyCode:     "USD",
+		Lines:            []LineItemInput{{ItemID: "i1", ProductID: prod, UnitPrice: "100.00", Quantity: 1}},
+		Destination:      &Destination{CountryCode: "US"},
+		ShippingMethodID: &shipID,
+		RequireShipping:  true,
+	}, d2)
+	if err != nil {
+		t.Fatalf("Calculate(non-stackable free_shipping) error: %v", err)
+	}
+	if pbFS.ShippingDiscount != "10.00" || pbFS.MerchandiseDiscount != "0.00" {
+		t.Fatalf("AUD-017 expected free shipping (10.00) with 0.00 merch discount, got ship=%s merch=%s", pbFS.ShippingDiscount, pbFS.MerchandiseDiscount)
+	}
+
+	// AUD-017: Competing stackable bundle (5 + 6 = 11) beats single non-stackable (10);
+	// single non-stackable (25) beats stackable bundle (5 + 6 = 11).
+	d3 := baseData
+	d3.AutoDiscounts = []Discount{
+		{ID: "a-s1", IsAutomatic: true, DiscountType: DiscountFixedAmount, Value: "5.00", Stackable: true, IsActive: true},
+		{ID: "a-s2", IsAutomatic: true, DiscountType: DiscountFixedAmount, Value: "6.00", Stackable: true, IsActive: true},
+		{ID: "a-ns", IsAutomatic: true, DiscountType: DiscountFixedAmount, Value: "10.00", Stackable: false, IsActive: true},
+	}
+	pbBundle, err := Calculate(EvaluateRequest{
+		CurrencyCode: "USD",
+		Lines:        []LineItemInput{{ItemID: "i1", ProductID: prod, UnitPrice: "100.00", Quantity: 1}},
+	}, d3)
+	if err != nil || pbBundle.MerchandiseDiscount != "11.00" {
+		t.Fatalf("AUD-017 expected stackable bundle 11.00, got %s err=%v", pbBundle.MerchandiseDiscount, err)
+	}
+
+	d3.AutoDiscounts[2].Value = "25.00"
+	pbSingle, err := Calculate(EvaluateRequest{
+		CurrencyCode: "USD",
+		Lines:        []LineItemInput{{ItemID: "i1", ProductID: prod, UnitPrice: "100.00", Quantity: 1}},
+	}, d3)
+	if err != nil || pbSingle.MerchandiseDiscount != "25.00" {
+		t.Fatalf("AUD-017 expected best non-stackable 25.00, got %s err=%v", pbSingle.MerchandiseDiscount, err)
+	}
+}
+
 // --- Handler RBAC & routing smoke tests ---
 
 type stubResolver struct{}

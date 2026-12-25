@@ -199,7 +199,7 @@ func hydrateCartItem(line cartLineRecord) (CartItem, int64, error) {
 		if line.TrackInventory {
 			avail := line.AvailableQuantity
 			availPtr = &avail
-			inStock = avail > 0
+			inStock = line.AllowNegative || avail > 0
 		}
 	} else {
 		avail := 0
@@ -218,7 +218,7 @@ func hydrateCartItem(line cartLineRecord) (CartItem, int64, error) {
 		available = false
 		r := "variant_unavailable"
 		reasonPtr = &r
-	case line.TrackInventory && (!line.HasInventoryRecord || line.Quantity > line.AvailableQuantity):
+	case line.TrackInventory && (!line.HasInventoryRecord || (!line.AllowNegative && line.Quantity > line.AvailableQuantity)):
 		available = false
 		r := "insufficient_stock"
 		reasonPtr = &r

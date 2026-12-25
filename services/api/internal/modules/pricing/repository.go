@@ -884,43 +884,135 @@ func (r *PostgresRepository) EvaluateInTx(ctx context.Context, tx pgx.Tx, req Ev
 	if err != nil {
 		return PriceBreakdown{}, err
 	}
-	autoDiscounts, err := loadAutomaticDiscountsInTx(ctx, tx, lockDiscountsForOrder)
-	if err != nil {
-		return PriceBreakdown{}, err
-	}
-
+	// Canonical lock order (AUD-013):
+	// When lockDiscountsForOrder=true, lock ALL candidate discounts (auto + code) in a single
+	// sorted ORDER BY id ASC FOR UPDATE pass to eliminate deadlocks between concurrent checkouts.
 	var codeDiscount *Discount
-	var perCustUsed int
+	var autoDiscounts []Discount
+	var normCode string
 	if req.DiscountCode != nil && strings.TrimSpace(*req.DiscountCode) != "" {
-		normCode, err := NormalizeDiscountCode(*req.DiscountCode)
+		nc, err := NormalizeDiscountCode(*req.DiscountCode)
 		if err != nil {
 			return PriceBreakdown{}, ErrDiscountInvalid
 		}
-		d, err := loadDiscountByCodeInTx(ctx, tx, normCode, lockDiscountsForOrder)
+		normCode = nc
+	}
+
+	if lockDiscountsForOrder {
+		var codeParam *string
+		if normCode != "" {
+			codeParam = &normCode
+		}
+		rows, err := tx.Query(ctx, `
+			SELECT id::text, tenant_id::text, store_id::text, code, is_automatic, description,
+			       discount_type, value::text, currency_code, min_order_amount::text, max_discount_amount::text,
+			       usage_limit, per_customer_limit, usage_count, stackable, starts_at, expires_at, is_active, created_at, updated_at
+			FROM public.discounts
+			WHERE (is_automatic = TRUE AND is_active = TRUE)
+			   OR ($1::text IS NOT NULL AND code = $1)
+			ORDER BY id ASC
+			FOR UPDATE`, codeParam)
 		if err != nil {
 			return PriceBreakdown{}, err
 		}
-		codeDiscount = &d
-		if req.CustomerEmail != "" && d.PerCustomerLimit != nil {
-			if err := tx.QueryRow(ctx, `
-				SELECT COUNT(*)
-				FROM public.discount_redemptions
-				WHERE discount_id = $1::uuid AND customer_email = $2 AND status = 'consumed'`,
-				d.ID, strings.ToLower(strings.TrimSpace(req.CustomerEmail)),
-			).Scan(&perCustUsed); err != nil {
+		var lockedAll []Discount
+		for rows.Next() {
+			d, err := scanDiscount(rows)
+			if err != nil {
+				rows.Close()
 				return PriceBreakdown{}, err
+			}
+			lockedAll = append(lockedAll, d)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return PriceBreakdown{}, err
+		}
+		rows.Close()
+
+		for i := range lockedAll {
+			if err := hydrateDiscountScopes(ctx, tx, &lockedAll[i]); err != nil {
+				return PriceBreakdown{}, err
+			}
+			if normCode != "" && lockedAll[i].Code != nil && strings.EqualFold(*lockedAll[i].Code, normCode) {
+				dCopy := lockedAll[i]
+				codeDiscount = &dCopy
+			} else if lockedAll[i].IsAutomatic && lockedAll[i].IsActive {
+				autoDiscounts = append(autoDiscounts, lockedAll[i])
+			}
+		}
+		if normCode != "" && codeDiscount == nil {
+			return PriceBreakdown{}, fmt.Errorf("%w: unknown discount code", ErrDiscountInvalid)
+		}
+	} else {
+		var err error
+		autoDiscounts, err = loadAutomaticDiscountsInTx(ctx, tx, false)
+		if err != nil {
+			return PriceBreakdown{}, err
+		}
+		if normCode != "" {
+			d, err := loadDiscountByCodeInTx(ctx, tx, normCode, false)
+			if err != nil {
+				return PriceBreakdown{}, err
+			}
+			codeDiscount = &d
+		}
+	}
+
+	// AUD-015: Load per-customer consumed redemptions for ALL candidate discounts (code + automatic).
+	var perCustUsed int
+	perCustUsedByID := make(map[string]int)
+	if req.CustomerEmail != "" {
+		normEmail := strings.ToLower(strings.TrimSpace(req.CustomerEmail))
+		var ids []string
+		if codeDiscount != nil && codeDiscount.PerCustomerLimit != nil {
+			ids = append(ids, codeDiscount.ID)
+		}
+		for _, ad := range autoDiscounts {
+			if ad.PerCustomerLimit != nil {
+				ids = append(ids, ad.ID)
+			}
+		}
+		if len(ids) > 0 {
+			rows, err := tx.Query(ctx, `
+				SELECT discount_id::text, COUNT(*)::int
+				FROM public.discount_redemptions
+				WHERE discount_id = ANY($1::uuid[]) AND customer_email = $2 AND status = 'consumed'
+				GROUP BY discount_id`,
+				ids, normEmail,
+			)
+			if err != nil {
+				return PriceBreakdown{}, err
+			}
+			for rows.Next() {
+				var id string
+				var cnt int
+				if err := rows.Scan(&id, &cnt); err != nil {
+					rows.Close()
+					return PriceBreakdown{}, err
+				}
+				perCustUsedByID[id] = cnt
+			}
+			if err := rows.Err(); err != nil {
+				rows.Close()
+				return PriceBreakdown{}, err
+			}
+			rows.Close()
+			if codeDiscount != nil {
+				perCustUsed = perCustUsedByID[codeDiscount.ID]
 			}
 		}
 	}
 
 	return Calculate(req, calcSnapshotData{
-		Settings:      settings,
-		Zones:         zones,
-		MethodsByZone: methodsByZone,
-		TaxRules:      taxRules,
-		AutoDiscounts: autoDiscounts,
-		CodeDiscount:  codeDiscount,
-		PerCustUsed:   perCustUsed,
+		Settings:        settings,
+		Zones:           zones,
+		MethodsByZone:   methodsByZone,
+		TaxRules:        taxRules,
+		AutoDiscounts:   autoDiscounts,
+		CodeDiscount:    codeDiscount,
+		PerCustUsed:     perCustUsed,
+		PerCustUsedByID: perCustUsedByID,
 	})
 }
 
@@ -963,18 +1055,21 @@ func (r *PostgresRepository) RecordOrderDiscountRedemptionsInTx(
 }
 
 // ReleaseOrderDiscountRedemptionsInTx releases consumed discount usage when an order is cancelled.
+// Locks discounts in sorted ascending ID order (canonical lock order — AUD-013).
 func (r *PostgresRepository) ReleaseOrderDiscountRedemptionsInTx(ctx context.Context, tx pgx.Tx, orderID string) error {
 	rows, err := tx.Query(ctx, `
 		SELECT id::text, discount_id::text
 		FROM public.discount_redemptions
 		WHERE order_id = $1::uuid AND status = 'consumed'
-		ORDER BY id ASC
+		ORDER BY discount_id ASC, id ASC
 		FOR UPDATE`, orderID)
 	if err != nil {
 		return err
 	}
 	type red struct{ id, discountID string }
 	var toRelease []red
+	seen := make(map[string]struct{})
+	var uniqueDiscIDs []string
 	for rows.Next() {
 		var item red
 		if err := rows.Scan(&item.id, &item.discountID); err != nil {
@@ -982,12 +1077,30 @@ func (r *PostgresRepository) ReleaseOrderDiscountRedemptionsInTx(ctx context.Con
 			return err
 		}
 		toRelease = append(toRelease, item)
+		if _, ok := seen[item.discountID]; !ok {
+			seen[item.discountID] = struct{}{}
+			uniqueDiscIDs = append(uniqueDiscIDs, item.discountID)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
 		return err
 	}
 	rows.Close()
+
+	if len(toRelease) == 0 {
+		return nil
+	}
+
+	// Lock all affected discounts in ascending ID order before updating usage_count.
+	if _, err := tx.Exec(ctx, `
+		SELECT id
+		FROM public.discounts
+		WHERE id = ANY($1::uuid[])
+		ORDER BY id ASC
+		FOR UPDATE`, uniqueDiscIDs); err != nil {
+		return err
+	}
 
 	for _, item := range toRelease {
 		tag, err := tx.Exec(ctx, `

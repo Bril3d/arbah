@@ -185,6 +185,7 @@ type cartLineRecord struct {
 	VariantOptions      map[string]string
 	CategoryIDs         []string
 	TrackInventory      bool
+	AllowNegative       bool
 	AvailableQuantity   int
 	HasInventoryRecord  bool
 	CurrentStoreCurCode string

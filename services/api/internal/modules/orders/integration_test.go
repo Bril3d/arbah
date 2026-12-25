@@ -227,10 +227,14 @@ func openIntegrationEnv(t *testing.T, lookupLimitPerMin, lookupBurst int) *integ
 		t.Fatalf("cart service failed: %v", err)
 	}
 	cartHandler, err := cart.NewHandler(cartSvc, cart.HandlerConfig{
-		CartCookieName:   "arbah_cart",
-		CartCookieSecure: false,
-		CartTTL:          24 * time.Hour,
-		TrustedProxies:   []string{"127.0.0.1"},
+		CartCookieName:          "arbah_cart",
+		CartCookieSecure:        false,
+		CartTTL:                 24 * time.Hour,
+		TrustedProxies:          []string{"127.0.0.1"},
+		CartRateLimitPerMinute:  1000,
+		CartRateLimitBurst:      200,
+		DiscountRateLimitPerMin: 1000,
+		DiscountRateLimitBurst:  200,
 	})
 	if err != nil {
 		t.Fatalf("cart handler failed: %v", err)
@@ -253,10 +257,12 @@ func openIntegrationEnv(t *testing.T, lookupLimitPerMin, lookupBurst int) *integ
 		csrfMgr,
 		middleware.NewRateLimiter(lookupLimitPerMin, lookupBurst),
 		orders.HandlerConfig{
-			SessionCookieName: "arbah_session",
-			CartCookieName:    "arbah_cart",
-			CartCookieSecure:  false,
-			TrustedProxies:    []string{"127.0.0.1"},
+			SessionCookieName:        "arbah_session",
+			CartCookieName:           "arbah_cart",
+			CartCookieSecure:         false,
+			TrustedProxies:           []string{"127.0.0.1"},
+			CreateRateLimitPerMinute: 1000,
+			CreateRateLimitBurst:     200,
 		},
 	)
 	if err != nil {
@@ -463,18 +469,18 @@ func TestOrdersCreationSnapshotsIdempotencyPriceAndCancellationIntegration(t *te
 	})
 
 	hdr := map[string]string{middleware.StoreIDHeader: storeID}
-	invRec := owner.do(http.MethodPost, "/api/v1/stores/"+storeID+"/members", map[string]any{
+	inviteRec := owner.do(http.MethodPost, "/api/v1/stores/"+storeID+"/members", map[string]any{
 		"email": staffEmail, "role": "staff",
 	}, true, hdr)
-	if invRec.Code != http.StatusAccepted {
-		t.Fatalf("invite staff member failed: %d %s", invRec.Code, invRec.Body.String())
+	if inviteRec.Code != http.StatusAccepted {
+		t.Fatalf("invite staff member failed: %d %s", inviteRec.Code, inviteRec.Body.String())
 	}
-	var invOut struct {
+	var inviteOut struct {
 		InviteToken string `json:"invite_token"`
 	}
-	_ = json.Unmarshal(invRec.Body.Bytes(), &invOut)
+	_ = json.Unmarshal(inviteRec.Body.Bytes(), &inviteOut)
 	if accRec := staff.do(http.MethodPost, "/api/v1/invitations/accept", map[string]any{
-		"token": invOut.InviteToken,
+		"token": inviteOut.InviteToken,
 	}, true, nil); accRec.Code != http.StatusOK {
 		t.Fatalf("accept staff invite failed: %d %s", accRec.Code, accRec.Body.String())
 	}

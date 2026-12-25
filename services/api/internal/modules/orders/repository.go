@@ -244,6 +244,9 @@ func (r *PostgresRepository) CreateOrderFromCart(
 			TaxAmount          string
 			InventoryItemID    string
 			TrackInventory     bool
+			AllowNegative      bool
+			StockBefore        int
+			ReservedBefore     int
 			AvailBefore        int
 		}
 
@@ -343,24 +346,18 @@ func (r *PostgresRepository) CreateOrderFromCart(
 			}
 
 			var invID string
-			var trackInv bool
-			var availQty int
 			invErr := tx.QueryRow(ctx, `
-				SELECT id::text, track_inventory, available_quantity
+				SELECT id::text
 				FROM public.inventory_items
 				WHERE product_id = $1::uuid
-				  AND variant_id IS NOT DISTINCT FROM $2::uuid
-				FOR UPDATE`,
+				  AND variant_id IS NOT DISTINCT FROM $2::uuid`,
 				cl.ProductID, cl.VariantID,
-			).Scan(&invID, &trackInv, &availQty)
+			).Scan(&invID)
 			if invErr != nil {
 				if errors.Is(invErr, pgx.ErrNoRows) {
 					return fmt.Errorf("%w: inventory missing for %q", ErrInsufficientStock, pName)
 				}
 				return invErr
-			}
-			if trackInv && cl.Quantity > availQty {
-				return fmt.Errorf("%w: insufficient stock for %q (requested %d, available %d)", ErrInsufficientStock, pName, cl.Quantity, availQty)
 			}
 
 			prepared = append(prepared, preparedLine{
@@ -381,9 +378,65 @@ func (r *PostgresRepository) CreateOrderFromCart(
 				TaxRatePercent:     "0.0000",
 				TaxAmount:          "0.00",
 				InventoryItemID:    invID,
-				TrackInventory:     trackInv,
-				AvailBefore:        availQty,
 			})
+		}
+
+		// Canonical lock order (AUD-013): lock all inventory_items together in ascending ID order.
+		// Honors allow_negative per item (AUD-018) and captures stock/reserved snapshots (AUD-019).
+		type invSnapshot struct {
+			track    bool
+			allowNeg bool
+			stock    int
+			reserved int
+			avail    int
+		}
+		invIDs := make([]string, 0, len(prepared))
+		seenInv := make(map[string]struct{}, len(prepared))
+		for _, pl := range prepared {
+			if _, ok := seenInv[pl.InventoryItemID]; !ok {
+				seenInv[pl.InventoryItemID] = struct{}{}
+				invIDs = append(invIDs, pl.InventoryItemID)
+			}
+		}
+		invByID := make(map[string]invSnapshot, len(invIDs))
+		if len(invIDs) > 0 {
+			invRows, err := tx.Query(ctx, `
+				SELECT id::text, track_inventory, allow_negative, stock_quantity, reserved_quantity, available_quantity
+				FROM public.inventory_items
+				WHERE id = ANY($1::uuid[])
+				ORDER BY id ASC
+				FOR UPDATE`, invIDs)
+			if err != nil {
+				return err
+			}
+			for invRows.Next() {
+				var id string
+				var snap invSnapshot
+				if err := invRows.Scan(&id, &snap.track, &snap.allowNeg, &snap.stock, &snap.reserved, &snap.avail); err != nil {
+					invRows.Close()
+					return err
+				}
+				invByID[id] = snap
+			}
+			if err := invRows.Err(); err != nil {
+				invRows.Close()
+				return err
+			}
+			invRows.Close()
+		}
+		for i := range prepared {
+			snap, ok := invByID[prepared[i].InventoryItemID]
+			if !ok {
+				return fmt.Errorf("%w: inventory missing for %q", ErrInsufficientStock, prepared[i].ProductName)
+			}
+			if snap.track && !snap.allowNeg && prepared[i].Quantity > snap.avail {
+				return fmt.Errorf("%w: insufficient stock for %q (requested %d, available %d)", ErrInsufficientStock, prepared[i].ProductName, prepared[i].Quantity, snap.avail)
+			}
+			prepared[i].TrackInventory = snap.track
+			prepared[i].AllowNegative = snap.allowNeg
+			prepared[i].StockBefore = snap.stock
+			prepared[i].ReservedBefore = snap.reserved
+			prepared[i].AvailBefore = snap.avail
 		}
 
 		subtotalStr, err := cart.FormatMinorUnits(subtotalMinor)
@@ -619,14 +672,14 @@ func (r *PostgresRepository) CreateOrderFromCart(
 			items = append(items, oi)
 
 			if pl.TrackInventory {
-				var availAfter int
+				var reservedAfter int
 				if err := tx.QueryRow(ctx, `
 					UPDATE public.inventory_items
 					SET reserved_quantity = reserved_quantity + $2, updated_at = $3
 					WHERE id = $1::uuid
-					RETURNING available_quantity`,
+					RETURNING reserved_quantity`,
 					pl.InventoryItemID, pl.Quantity, now,
-				).Scan(&availAfter); err != nil {
+				).Scan(&reservedAfter); err != nil {
 					return mapOrderPGError(err)
 				}
 
@@ -642,14 +695,16 @@ func (r *PostgresRepository) CreateOrderFromCart(
 					return mapOrderPGError(err)
 				}
 
+				// AUD-019: quantity_before/after strictly track stock_quantity; reserved_before/after track reserved_quantity.
 				if _, err := tx.Exec(ctx, `
 					INSERT INTO public.inventory_movements (
 						tenant_id, store_id, inventory_item_id, product_id, variant_id,
-						delta, quantity_before, quantity_after, movement_type, order_id, reason, performed_by, created_at
+						delta, quantity_before, quantity_after, reserved_before, reserved_after,
+						movement_type, order_id, reason, performed_by, created_at
 					)
-					VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, 'reserve', $9::uuid, $10, NULL, $11)`,
+					VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $7, $8, $9, 'reserve', $10::uuid, $11, NULL, $12)`,
 					tc.TenantID, tc.StoreID, pl.InventoryItemID, pl.ProductID, pl.VariantID,
-					-pl.Quantity, pl.AvailBefore, availAfter, orderRec.ID, "order_reserved:"+orderNumber, now,
+					-pl.Quantity, pl.StockBefore, pl.ReservedBefore, reservedAfter, orderRec.ID, "order_reserved:"+orderNumber, now,
 				); err != nil {
 					return err
 				}
@@ -882,6 +937,13 @@ func (r *PostgresRepository) UpdateOrderStatus(
 			return err
 		}
 
+		// AUD-016: Fulfill reserved inventory atomically when order is fulfilled, shipped, or delivered.
+		if targetFulfillment == FulfillmentStatusFulfilled || targetStatus == OrderStatusShipped || targetStatus == OrderStatusDelivered {
+			if err := fulfillReservationsForOrderLocked(ctx, tx, sc, current.ID, current.OrderNumber); err != nil {
+				return err
+			}
+		}
+
 		nextTracking := current.TrackingNumber
 		if clearTracking {
 			nextTracking = nil
@@ -963,6 +1025,9 @@ func (r *PostgresRepository) CancelOrder(ctx context.Context, sc middleware.Stor
 
 		if !CanCancel(current.OrderStatus) {
 			return fmt.Errorf("%w: order in status %s cannot be cancelled", ErrInvalidTransition, current.OrderStatus)
+		}
+		if current.FulfillmentStatus != FulfillmentStatusUnfulfilled {
+			return fmt.Errorf("%w: cannot cancel an order that is %s", ErrInvalidTransition, current.FulfillmentStatus)
 		}
 
 		if err := releaseReservationsForOrderLocked(ctx, tx, sc, current.ID, current.OrderNumber); err != nil {
@@ -1077,25 +1142,125 @@ func releaseReservationsForOrderLocked(
 			continue
 		}
 
-		var availBefore int
+		var stockBefore, reservedBefore int
 		if err := tx.QueryRow(ctx, `
-			SELECT available_quantity
+			SELECT stock_quantity, reserved_quantity
 			FROM public.inventory_items
 			WHERE id = $1::uuid
 			FOR UPDATE`,
 			r.InventoryItemID,
-		).Scan(&availBefore); err != nil {
+		).Scan(&stockBefore, &reservedBefore); err != nil {
 			return err
 		}
 
-		var availAfter int
+		var reservedAfter int
 		if err := tx.QueryRow(ctx, `
 			UPDATE public.inventory_items
 			SET reserved_quantity = reserved_quantity - $2, updated_at = NOW()
 			WHERE id = $1::uuid
-			RETURNING available_quantity`,
+			RETURNING reserved_quantity`,
 			r.InventoryItemID, r.Quantity,
-		).Scan(&availAfter); err != nil {
+		).Scan(&reservedAfter); err != nil {
+			return mapOrderPGError(err)
+		}
+
+		if r.ProductID != nil {
+			// AUD-019: quantity_before/after strictly track stock_quantity; reserved_before/after track reserved_quantity.
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO public.inventory_movements (
+					tenant_id, store_id, inventory_item_id, product_id, variant_id,
+					delta, quantity_before, quantity_after, reserved_before, reserved_after,
+					movement_type, order_id, reason, performed_by, created_at
+				)
+				VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $7, $8, $9, 'release', $10::uuid, $11, $12::uuid, NOW())`,
+				sc.TenantID, sc.StoreID, r.InventoryItemID, *r.ProductID, r.VariantID,
+				r.Quantity, stockBefore, reservedBefore, reservedAfter, orderID, "order_cancelled:"+orderNumber, sc.UserID,
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// fulfillReservationsForOrderLocked transitions reserved inventory rows to fulfilled atomically,
+// decrementing both stock_quantity and reserved_quantity and writing immutable 'fulfill' movements
+// (AUD-016 + AUD-019). Idempotent across repeated status updates.
+func fulfillReservationsForOrderLocked(
+	ctx context.Context,
+	tx pgx.Tx,
+	sc middleware.StoreContext,
+	orderID, orderNumber string,
+) error {
+	type resRow struct {
+		ID              string
+		InventoryItemID string
+		ProductID       *string
+		VariantID       *string
+		Quantity        int
+	}
+
+	rows, err := tx.Query(ctx, `
+		SELECT id::text, inventory_item_id::text, product_id::text, variant_id::text, quantity
+		FROM public.inventory_reservations
+		WHERE order_id = $1::uuid AND status = 'reserved'
+		ORDER BY inventory_item_id ASC, id ASC
+		FOR UPDATE`,
+		orderID,
+	)
+	if err != nil {
+		return err
+	}
+	var pending []resRow
+	for rows.Next() {
+		var r resRow
+		if err := rows.Scan(&r.ID, &r.InventoryItemID, &r.ProductID, &r.VariantID, &r.Quantity); err != nil {
+			rows.Close()
+			return err
+		}
+		pending = append(pending, r)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	for _, r := range pending {
+		tag, err := tx.Exec(ctx, `
+			UPDATE public.inventory_reservations
+			SET status = 'fulfilled', fulfilled_at = NOW()
+			WHERE id = $1::uuid AND status = 'reserved'`,
+			r.ID,
+		)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			continue
+		}
+
+		var stockBefore, reservedBefore int
+		if err := tx.QueryRow(ctx, `
+			SELECT stock_quantity, reserved_quantity
+			FROM public.inventory_items
+			WHERE id = $1::uuid
+			FOR UPDATE`,
+			r.InventoryItemID,
+		).Scan(&stockBefore, &reservedBefore); err != nil {
+			return err
+		}
+
+		var stockAfter, reservedAfter int
+		if err := tx.QueryRow(ctx, `
+			UPDATE public.inventory_items
+			SET stock_quantity = stock_quantity - $2,
+			    reserved_quantity = reserved_quantity - $2,
+			    updated_at = NOW()
+			WHERE id = $1::uuid
+			RETURNING stock_quantity, reserved_quantity`,
+			r.InventoryItemID, r.Quantity,
+		).Scan(&stockAfter, &reservedAfter); err != nil {
 			return mapOrderPGError(err)
 		}
 
@@ -1103,11 +1268,12 @@ func releaseReservationsForOrderLocked(
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO public.inventory_movements (
 					tenant_id, store_id, inventory_item_id, product_id, variant_id,
-					delta, quantity_before, quantity_after, movement_type, order_id, reason, performed_by, created_at
+					delta, quantity_before, quantity_after, reserved_before, reserved_after,
+					movement_type, order_id, reason, performed_by, created_at
 				)
-				VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, 'release', $9::uuid, $10, $11::uuid, NOW())`,
+				VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, $9, $10, 'fulfill', $11::uuid, $12, $13::uuid, NOW())`,
 				sc.TenantID, sc.StoreID, r.InventoryItemID, *r.ProductID, r.VariantID,
-				r.Quantity, availBefore, availAfter, orderID, "order_cancelled:"+orderNumber, sc.UserID,
+				-r.Quantity, stockBefore, stockAfter, reservedBefore, reservedAfter, orderID, "order_fulfilled:"+orderNumber, sc.UserID,
 			); err != nil {
 				return err
 			}
