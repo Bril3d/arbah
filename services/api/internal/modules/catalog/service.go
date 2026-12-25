@@ -5,17 +5,42 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
+	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 )
+
+const (
+	catalogCacheScope        = "catalog"
+	categoriesCacheName      = "categories"
+	productDetailCacheName   = "product_detail"
+	productListCacheName     = "product_list"
+	maxCachedSearchLength    = 64
+	maxCachedPaginationDepth = 10
+)
+
+// CacheTTLs configures expiration windows for public catalog cache namespaces.
+type CacheTTLs struct {
+	CategoriesTTL    time.Duration
+	ProductDetailTTL time.Duration
+	ProductListTTL   time.Duration
+}
+
+type cachedProductPage struct {
+	Items []PublicProduct `json:"items"`
+	Meta  PageMeta        `json:"meta"`
+}
 
 // Service implements business rules and validation for catalog and public storefront endpoints.
 type Service struct {
 	repo               Repository
 	resolver           StoreResolver
 	mediaPublicBaseURL string
+	cacheHelper        *cache.Helper
+	cacheTTLs          CacheTTLs
 }
 
 // NewService constructs a catalog Service.
@@ -26,7 +51,35 @@ func NewService(repo Repository, resolver StoreResolver) (*Service, error) {
 	if resolver == nil {
 		return nil, errors.New("catalog: store resolver must not be nil")
 	}
-	return &Service{repo: repo, resolver: resolver}, nil
+	return &Service{
+		repo:     repo,
+		resolver: resolver,
+		cacheTTLs: CacheTTLs{
+			CategoriesTTL:    3 * time.Minute,
+			ProductDetailTTL: 60 * time.Second,
+			ProductListTTL:   30 * time.Second,
+		},
+	}, nil
+}
+
+// SetCache configures the disposable Redis-backed cache helper for public storefront catalog reads.
+func (s *Service) SetCache(helper *cache.Helper, ttls CacheTTLs) {
+	s.cacheHelper = helper
+	if ttls.CategoriesTTL > 0 {
+		s.cacheTTLs.CategoriesTTL = ttls.CategoriesTTL
+	}
+	if ttls.ProductDetailTTL > 0 {
+		s.cacheTTLs.ProductDetailTTL = ttls.ProductDetailTTL
+	}
+	if ttls.ProductListTTL > 0 {
+		s.cacheTTLs.ProductListTTL = ttls.ProductListTTL
+	}
+}
+
+func (s *Service) invalidateCatalogCache(ctx context.Context, storeID string) {
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		_ = s.cacheHelper.BumpVersion(ctx, productListCacheName, storeID, catalogCacheScope)
+	}
 }
 
 // SetMediaPublicBaseURL configures an optional origin prepended to /api/v1/public/media/{id} URLs.
@@ -99,7 +152,7 @@ func (s *Service) CreateCategory(ctx context.Context, sc middleware.StoreContext
 		imageURL = &u
 	}
 
-	return s.repo.CreateCategory(ctx, sc, CreateCategoryInput{
+	cat, err := s.repo.CreateCategory(ctx, sc, CreateCategoryInput{
 		ParentID:    parentID,
 		Name:        name,
 		Slug:        slug,
@@ -108,6 +161,11 @@ func (s *Service) CreateCategory(ctx context.Context, sc middleware.StoreContext
 		SortOrder:   input.SortOrder,
 		IsActive:    input.IsActive,
 	})
+	if err != nil {
+		return Category{}, err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return cat, nil
 }
 
 // ListCategories returns store-scoped categories.
@@ -177,7 +235,12 @@ func (s *Service) UpdateCategory(ctx context.Context, sc middleware.StoreContext
 		sanitized.ImageURL = &v
 	}
 
-	return s.repo.UpdateCategory(ctx, sc, normID, sanitized)
+	cat, err := s.repo.UpdateCategory(ctx, sc, normID, sanitized)
+	if err != nil {
+		return Category{}, err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return cat, nil
 }
 
 // ArchiveCategory deactivates a category safely.
@@ -186,7 +249,11 @@ func (s *Service) ArchiveCategory(ctx context.Context, sc middleware.StoreContex
 	if !ok {
 		return fmt.Errorf("%w: valid category id is required", ErrInvalidInput)
 	}
-	return s.repo.ArchiveCategory(ctx, sc, normID)
+	if err := s.repo.ArchiveCategory(ctx, sc, normID); err != nil {
+		return err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return nil
 }
 
 // CreateProduct validates simple/variable product rules, pricing, SKU, and initial stock.
@@ -287,7 +354,7 @@ func (s *Service) CreateProduct(ctx context.Context, sc middleware.StoreContext,
 		}
 	}
 
-	return s.repo.CreateProduct(ctx, sc, CreateProductInput{
+	prod, err := s.repo.CreateProduct(ctx, sc, CreateProductInput{
 		Name:             name,
 		Slug:             slug,
 		Description:      desc,
@@ -306,6 +373,11 @@ func (s *Service) CreateProduct(ctx context.Context, sc middleware.StoreContext,
 		TrackInventory:   input.TrackInventory,
 		AllowNegative:    input.AllowNegative,
 	})
+	if err != nil {
+		return Product{}, err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return prod, nil
 }
 
 // ListProducts returns filtered paginated products for the authorized store.
@@ -451,7 +523,12 @@ func (s *Service) UpdateProduct(ctx context.Context, sc middleware.StoreContext,
 		sanitized.CategoryIDs = cats
 	}
 
-	return s.repo.UpdateProduct(ctx, sc, normID, sanitized)
+	prod, err := s.repo.UpdateProduct(ctx, sc, normID, sanitized)
+	if err != nil {
+		return Product{}, err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return prod, nil
 }
 
 // ArchiveProduct safely archives a product.
@@ -460,7 +537,11 @@ func (s *Service) ArchiveProduct(ctx context.Context, sc middleware.StoreContext
 	if !ok {
 		return fmt.Errorf("%w: valid product id is required", ErrInvalidInput)
 	}
-	return s.repo.ArchiveProduct(ctx, sc, normID)
+	if err := s.repo.ArchiveProduct(ctx, sc, normID); err != nil {
+		return err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return nil
 }
 
 // CreateVariant validates variant options, pricing, SKU, and initial stock before creation.
@@ -504,7 +585,7 @@ func (s *Service) CreateVariant(ctx context.Context, sc middleware.StoreContext,
 		return ProductVariant{}, fmt.Errorf("%w: initial_stock cannot be negative unless allow_negative is enabled", ErrInvalidInput)
 	}
 
-	return s.repo.CreateVariant(ctx, sc, normProdID, CreateVariantInput{
+	v, err := s.repo.CreateVariant(ctx, sc, normProdID, CreateVariantInput{
 		SKU:            sku,
 		Price:          price,
 		CompareAtPrice: compareAt,
@@ -514,6 +595,11 @@ func (s *Service) CreateVariant(ctx context.Context, sc middleware.StoreContext,
 		TrackInventory: input.TrackInventory,
 		AllowNegative:  input.AllowNegative,
 	}, optsJSON, optionSig)
+	if err != nil {
+		return ProductVariant{}, err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return v, nil
 }
 
 // ListVariants returns all variants for a variable product.
@@ -602,7 +688,12 @@ func (s *Service) UpdateVariant(ctx context.Context, sc middleware.StoreContext,
 		}
 	}
 
-	return s.repo.UpdateVariant(ctx, sc, normProdID, normVarID, sanitized, optsJSON, optionSig)
+	v, err := s.repo.UpdateVariant(ctx, sc, normProdID, normVarID, sanitized, optsJSON, optionSig)
+	if err != nil {
+		return ProductVariant{}, err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return v, nil
 }
 
 // ArchiveVariant safely archives a product variant.
@@ -615,7 +706,11 @@ func (s *Service) ArchiveVariant(ctx context.Context, sc middleware.StoreContext
 	if !ok {
 		return fmt.Errorf("%w: valid variant id is required", ErrInvalidInput)
 	}
-	return s.repo.ArchiveVariant(ctx, sc, normProdID, normVarID)
+	if err := s.repo.ArchiveVariant(ctx, sc, normProdID, normVarID); err != nil {
+		return err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return nil
 }
 
 // ListProductMedia returns verified media assets attached to productID.
@@ -653,6 +748,7 @@ func (s *Service) AttachProductMedia(ctx context.Context, sc middleware.StoreCon
 	if err != nil {
 		return ProductMedia{}, err
 	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
 	slice := []ProductMedia{pm}
 	s.qualifyProductMedia(slice)
 	return slice[0], nil
@@ -678,6 +774,7 @@ func (s *Service) UpdateProductMedia(ctx context.Context, sc middleware.StoreCon
 	if err != nil {
 		return ProductMedia{}, err
 	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
 	slice := []ProductMedia{pm}
 	s.qualifyProductMedia(slice)
 	return slice[0], nil
@@ -693,7 +790,33 @@ func (s *Service) DetachProductMedia(ctx context.Context, sc middleware.StoreCon
 	if !ok {
 		return fmt.Errorf("%w: valid media id is required", ErrInvalidInput)
 	}
-	return s.repo.DetachProductMedia(ctx, sc, normProdID, normMediaID)
+	if err := s.repo.DetachProductMedia(ctx, sc, normProdID, normMediaID); err != nil {
+		return err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return nil
+}
+
+func (s *Service) canonicalFilterKey(prefix string, f ProductFilter) string {
+	minP, maxP := "", ""
+	if f.MinPrice != nil {
+		minP = *f.MinPrice
+	}
+	if f.MaxPrice != nil {
+		maxP = *f.MaxPrice
+	}
+	return fmt.Sprintf("%s|base=%s|p=%d|l=%d|q=%s|c=%s|s=%s|min=%s|max=%s",
+		prefix, s.mediaPublicBaseURL, f.Page, f.Limit, f.Search, f.CategorySlug, f.Sort, minP, maxP)
+}
+
+func shouldSkipListCache(f ProductFilter) bool {
+	if len([]rune(f.Search)) > maxCachedSearchLength {
+		return true
+	}
+	if f.Page > maxCachedPaginationDepth {
+		return true
+	}
+	return false
 }
 
 // ListPublicProducts resolves the verified storefront host and returns active public products.
@@ -706,14 +829,26 @@ func (s *Service) ListPublicProducts(ctx context.Context, host string, filter Pr
 	if err != nil {
 		return nil, PageMeta{}, err
 	}
-	items, meta, err := s.repo.ListPublicProducts(ctx, tc, norm)
+	skip := shouldSkipListCache(norm)
+	var cacheKey string
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() && !skip {
+		ver, _ := s.cacheHelper.GetVersion(ctx, productListCacheName, tc.StoreID, catalogCacheScope)
+		cacheKey, _ = cache.StoreDataKey(s.cacheHelper.Prefix(), tc.StoreID, catalogCacheScope, ver, s.canonicalFilterKey("products", norm))
+	}
+	page, _, err := cache.GetOrLoad(ctx, s.cacheHelper, productListCacheName, cacheKey, s.cacheTTLs.ProductListTTL, skip, func(loadCtx context.Context) (cachedProductPage, error) {
+		items, meta, dbErr := s.repo.ListPublicProducts(loadCtx, tc, norm)
+		if dbErr != nil {
+			return cachedProductPage{}, dbErr
+		}
+		for i := range items {
+			s.qualifyPublicProduct(&items[i])
+		}
+		return cachedProductPage{Items: items, Meta: meta}, nil
+	})
 	if err != nil {
 		return nil, PageMeta{}, err
 	}
-	for i := range items {
-		s.qualifyPublicProduct(&items[i])
-	}
-	return items, meta, nil
+	return page.Items, page.Meta, nil
 }
 
 // GetPublicProductBySlug resolves the verified storefront host and returns one active public product.
@@ -726,11 +861,23 @@ func (s *Service) GetPublicProductBySlug(ctx context.Context, host, slug string)
 	if err != nil {
 		return PublicProduct{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
-	item, err := s.repo.GetPublicProductBySlug(ctx, tc, normSlug)
+	var cacheKey string
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		ver, _ := s.cacheHelper.GetVersion(ctx, productDetailCacheName, tc.StoreID, catalogCacheScope)
+		canonical := fmt.Sprintf("product|base=%s|slug=%s", s.mediaPublicBaseURL, normSlug)
+		cacheKey, _ = cache.StoreDataKey(s.cacheHelper.Prefix(), tc.StoreID, catalogCacheScope, ver, canonical)
+	}
+	item, _, err := cache.GetOrLoad(ctx, s.cacheHelper, productDetailCacheName, cacheKey, s.cacheTTLs.ProductDetailTTL, false, func(loadCtx context.Context) (PublicProduct, error) {
+		p, dbErr := s.repo.GetPublicProductBySlug(loadCtx, tc, normSlug)
+		if dbErr != nil {
+			return PublicProduct{}, dbErr
+		}
+		s.qualifyPublicProduct(&p)
+		return p, nil
+	})
 	if err != nil {
 		return PublicProduct{}, err
 	}
-	s.qualifyPublicProduct(&item)
 	return item, nil
 }
 
@@ -740,7 +887,19 @@ func (s *Service) ListPublicCategories(ctx context.Context, host string) ([]Publ
 	if err != nil {
 		return nil, err
 	}
-	return s.repo.ListPublicCategories(ctx, tc)
+	var cacheKey string
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		ver, _ := s.cacheHelper.GetVersion(ctx, categoriesCacheName, tc.StoreID, catalogCacheScope)
+		canonical := fmt.Sprintf("categories|base=%s", s.mediaPublicBaseURL)
+		cacheKey, _ = cache.StoreDataKey(s.cacheHelper.Prefix(), tc.StoreID, catalogCacheScope, ver, canonical)
+	}
+	cats, _, err := cache.GetOrLoad(ctx, s.cacheHelper, categoriesCacheName, cacheKey, s.cacheTTLs.CategoriesTTL, false, func(loadCtx context.Context) ([]PublicCategory, error) {
+		return s.repo.ListPublicCategories(loadCtx, tc)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return cats, nil
 }
 
 // ListPublicCategoryProducts resolves the verified storefront host and returns active products for categorySlug.
@@ -757,14 +916,26 @@ func (s *Service) ListPublicCategoryProducts(ctx context.Context, host, category
 	if err != nil {
 		return nil, PageMeta{}, err
 	}
-	items, meta, err := s.repo.ListPublicCategoryProducts(ctx, tc, normCatSlug, normFilter)
+	skip := shouldSkipListCache(normFilter)
+	var cacheKey string
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() && !skip {
+		ver, _ := s.cacheHelper.GetVersion(ctx, productListCacheName, tc.StoreID, catalogCacheScope)
+		cacheKey, _ = cache.StoreDataKey(s.cacheHelper.Prefix(), tc.StoreID, catalogCacheScope, ver, s.canonicalFilterKey("cat:"+normCatSlug, normFilter))
+	}
+	page, _, err := cache.GetOrLoad(ctx, s.cacheHelper, productListCacheName, cacheKey, s.cacheTTLs.ProductListTTL, skip, func(loadCtx context.Context) (cachedProductPage, error) {
+		items, meta, dbErr := s.repo.ListPublicCategoryProducts(loadCtx, tc, normCatSlug, normFilter)
+		if dbErr != nil {
+			return cachedProductPage{}, dbErr
+		}
+		for i := range items {
+			s.qualifyPublicProduct(&items[i])
+		}
+		return cachedProductPage{Items: items, Meta: meta}, nil
+	})
 	if err != nil {
 		return nil, PageMeta{}, err
 	}
-	for i := range items {
-		s.qualifyPublicProduct(&items[i])
-	}
-	return items, meta, nil
+	return page.Items, page.Meta, nil
 }
 
 func (s *Service) resolveTenantContext(ctx context.Context, host string) (database.TenantContext, error) {

@@ -15,11 +15,14 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
+	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
 )
 
 const (
 	defaultPreviewCodeTTL    = 60 * time.Second
 	defaultPreviewSessionTTL = 15 * time.Minute
+	themeCacheName           = "theme"
+	themeCacheScope          = "theme"
 )
 
 // ServiceConfig tunes theme resolution caching, preview session lifetimes, and clock injection.
@@ -37,6 +40,8 @@ type Service struct {
 	storeResolver     PublicStoreResolver
 	registry          *ThemeRegistry
 	cache             *ThemeCache
+	cacheHelper       *cache.Helper
+	cacheTTL          time.Duration
 	previewCodeTTL    time.Duration
 	previewSessionTTL time.Duration
 	now               func() time.Time
@@ -81,10 +86,20 @@ func NewServiceWithRegistry(
 		storeResolver:     storeResolver,
 		registry:          registry,
 		cache:             NewThemeCache(cfg.CacheTTL, cfg.Clock),
+		cacheTTL:          cfg.CacheTTL,
 		previewCodeTTL:    cfg.PreviewCodeTTL,
 		previewSessionTTL: cfg.PreviewSessionTTL,
 		now:               cfg.Clock,
 	}, nil
+}
+
+// SetCache configures a shared Redis-backed cache helper for published theme resolution.
+// When enabled, the process-local ThemeCache is bypassed to avoid dual-cache inconsistency.
+func (s *Service) SetCache(helper *cache.Helper, ttl time.Duration) {
+	s.cacheHelper = helper
+	if ttl > 0 {
+		s.cacheTTL = ttl
+	}
 }
 
 // GetStoreThemes lists registered themes and the store's active/draft/published theme states.
@@ -221,7 +236,7 @@ func (s *Service) PublishTheme(
 	if err != nil {
 		return StoreThemeConfig{}, "", err
 	}
-	s.cache.InvalidateStore(normStoreID)
+	s.invalidateStoreCache(ctx, normStoreID)
 
 	cfg, err := s.buildStoreThemeConfig(meta, "", nil, stored, true, sel.ActiveThemeKey == meta.Key)
 	if err != nil {
@@ -294,7 +309,7 @@ func (s *Service) SwitchActiveTheme(
 	if err != nil {
 		return "", 0, StoreThemeConfig{}, err
 	}
-	s.cache.InvalidateStore(normStoreID)
+	s.invalidateStoreCache(ctx, normStoreID)
 
 	cfg, err := s.buildStoreThemeConfig(meta, "", nil, stored, true, true)
 	if err != nil {
@@ -389,20 +404,47 @@ func (s *Service) ResolvePublicTheme(ctx context.Context, host string) (PublicTh
 
 	metaHash := ComputeStoreMetaHash(storeRes.StoreName, storeRes.StoreSlug, storeRes.CurrencyCode, storeRes.TimeZone)
 	legacyHash := ComputeRawBytesHash(storeRes.PublicSettings)
+
+	// When Redis cache is enabled, use it as the sole theme cache (singleflight + generation counter)
+	// rather than maintaining a second process-local cache that can drift across instances.
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		ver, _ := s.cacheHelper.GetVersion(ctx, themeCacheName, storeRes.StoreID, themeCacheScope)
+		canonical := fmt.Sprintf("meta=%s|legacy=%s", metaHash, legacyHash)
+		cacheKey, keyErr := cache.StoreDataKey(s.cacheHelper.Prefix(), storeRes.StoreID, themeCacheScope, ver, canonical)
+		cached, _, loadErr := cache.GetOrLoad(ctx, s.cacheHelper, themeCacheName, cacheKey, s.cacheTTL, keyErr != nil, func(loadCtx context.Context) (CachedPublicTheme, error) {
+			return s.loadPublishedThemeFromDB(loadCtx, storeRes.Domain)
+		})
+		if loadErr != nil {
+			return PublicThemeResolution{}, "", loadErr
+		}
+		cached.Resolution.Domain = storeRes.Domain
+		return cached.Resolution, cached.ETag, nil
+	}
+
 	if cached, ok := s.cache.Get(storeRes.StoreID, metaHash, legacyHash, storeRes.Domain); ok {
 		return cached.Resolution, cached.ETag, nil
 	}
 
-	row, err := s.repo.ResolvePublishedThemeByDomain(ctx, storeRes.Domain)
+	entry, err := s.loadPublishedThemeFromDB(ctx, storeRes.Domain)
 	if err != nil {
 		return PublicThemeResolution{}, "", err
+	}
+
+	s.cache.Set(entry.Resolution.StoreID, entry)
+	return entry.Resolution, entry.ETag, nil
+}
+
+func (s *Service) loadPublishedThemeFromDB(ctx context.Context, domain string) (CachedPublicTheme, error) {
+	row, err := s.repo.ResolvePublishedThemeByDomain(ctx, domain)
+	if err != nil {
+		return CachedPublicTheme{}, err
 	}
 
 	var doc ThemeConfigDocument
 	rev := 0
 	if len(row.PublishedConfigRaw) > 0 {
 		if err := json.Unmarshal(row.PublishedConfigRaw, &doc); err != nil {
-			return PublicThemeResolution{}, "", fmt.Errorf("themes: decode published config: %w", err)
+			return CachedPublicTheme{}, fmt.Errorf("themes: decode published config: %w", err)
 		}
 		if row.PublishedRevision != nil {
 			rev = *row.PublishedRevision
@@ -438,13 +480,12 @@ func (s *Service) ResolvePublicTheme(ctx context.Context, host string) (PublicTh
 	rowLegacyHash := ComputeRawBytesHash(row.LegacyPublicSettings)
 	etag := BuildPublicThemeETag(row.StoreID, row.ThemeKey, row.PublishedRevision, rowMetaHash)
 
-	s.cache.Set(row.StoreID, CachedPublicTheme{
+	return CachedPublicTheme{
 		Resolution:         res,
 		ETag:               etag,
 		MetaHash:           rowMetaHash,
 		LegacySettingsHash: rowLegacyHash,
-	})
-	return res, etag, nil
+	}, nil
 }
 
 // ExchangePreviewCode verifies host and atomically exchanges a single-use code for a preview token.
@@ -541,7 +582,14 @@ func (s *Service) RevokePreviewToken(ctx context.Context, host, rawToken string)
 
 // InvalidateStoreCache evicts any cached public theme for storeID.
 func (s *Service) InvalidateStoreCache(storeID string) {
+	s.invalidateStoreCache(context.Background(), storeID)
+}
+
+func (s *Service) invalidateStoreCache(ctx context.Context, storeID string) {
 	s.cache.InvalidateStore(storeID)
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		_ = s.cacheHelper.BumpVersion(ctx, themeCacheName, storeID, themeCacheScope)
+	}
 }
 
 func (s *Service) defaultBuilderFor(meta ThemeMetadata) DefaultConfigBuilder {

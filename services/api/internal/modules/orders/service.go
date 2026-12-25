@@ -10,6 +10,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/cart"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
+	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 )
 
@@ -22,10 +23,22 @@ type ServiceConfig struct {
 // Service implements order creation, inventory reservation coordination, lifecycle transitions,
 // and secure guest order retrieval.
 type Service struct {
-	repo      Repository
-	resolver  StoreResolver
-	now       func() time.Time
-	publisher EventPublisher
+	repo        Repository
+	resolver    StoreResolver
+	cacheHelper *cache.Helper
+	now         func() time.Time
+	publisher   EventPublisher
+}
+
+// SetCache configures optional post-commit invalidation for public catalog caches when stock changes.
+func (s *Service) SetCache(helper *cache.Helper) {
+	s.cacheHelper = helper
+}
+
+func (s *Service) invalidateCatalogCache(ctx context.Context, storeID string) {
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		_ = s.cacheHelper.BumpVersion(ctx, "product_list", storeID, "catalog")
+	}
 }
 
 // NewService constructs an orders Service.
@@ -111,6 +124,7 @@ func (s *Service) CreatePublicOrder(
 	}
 	if !replayed {
 		res.GuestAccessToken = rawGuestToken
+		s.invalidateCatalogCache(ctx, created.StoreID)
 		s.publisher.PublishOrderCreated(ctx, created.ID, created.StoreID, created.OrderNumber)
 	}
 	return res, nil
@@ -274,6 +288,7 @@ func (s *Service) CancelOrder(ctx context.Context, sc middleware.StoreContext, o
 	if err != nil {
 		return Order{}, err
 	}
+	s.invalidateCatalogCache(ctx, cancelled.StoreID)
 	s.publisher.PublishOrderCancelled(ctx, cancelled.ID, cancelled.StoreID, cancelled.OrderNumber, cancelled.RefundRequired)
 	return cancelled, nil
 }

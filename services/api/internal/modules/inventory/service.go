@@ -8,6 +8,7 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
+	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
 )
 
 const (
@@ -19,7 +20,8 @@ const (
 
 // Service validates inventory operations and enforces domain invariants.
 type Service struct {
-	repo Repository
+	repo        Repository
+	cacheHelper *cache.Helper
 }
 
 // NewService constructs an inventory Service.
@@ -28,6 +30,17 @@ func NewService(repo Repository) (*Service, error) {
 		return nil, errors.New("inventory: repository must not be nil")
 	}
 	return &Service{repo: repo}, nil
+}
+
+// SetCache configures optional post-commit invalidation for public catalog caches.
+func (s *Service) SetCache(helper *cache.Helper) {
+	s.cacheHelper = helper
+}
+
+func (s *Service) invalidateCatalogCache(ctx context.Context, storeID string) {
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		_ = s.cacheHelper.BumpVersion(ctx, "product_list", storeID, "catalog")
+	}
 }
 
 // GetProductInventory fetches inventory items for productID.
@@ -62,11 +75,16 @@ func (s *Service) AdjustInventory(ctx context.Context, sc middleware.StoreContex
 		variantID = &vid
 	}
 
-	return s.repo.AdjustInventory(ctx, sc, normProdID, AdjustInventoryInput{
+	res, err := s.repo.AdjustInventory(ctx, sc, normProdID, AdjustInventoryInput{
 		VariantID: variantID,
 		Delta:     input.Delta,
 		Reason:    reason,
 	})
+	if err != nil {
+		return AdjustmentResult{}, err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return res, nil
 }
 
 // UpdateConfig validates and updates tracking / negative-stock policy on an inventory item.
@@ -88,11 +106,16 @@ func (s *Service) UpdateConfig(ctx context.Context, sc middleware.StoreContext, 
 		variantID = &vid
 	}
 
-	return s.repo.UpdateConfig(ctx, sc, normProdID, UpdateConfigInput{
+	item, err := s.repo.UpdateConfig(ctx, sc, normProdID, UpdateConfigInput{
 		VariantID:      variantID,
 		TrackInventory: input.TrackInventory,
 		AllowNegative:  input.AllowNegative,
 	})
+	if err != nil {
+		return InventoryItem{}, err
+	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
+	return item, nil
 }
 
 // ListMovements returns paginated immutable inventory movement history for productID.
