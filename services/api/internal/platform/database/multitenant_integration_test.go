@@ -235,8 +235,17 @@ func TestIntegrationMultiTenantSchemaConstraints(t *testing.T) {
 		t.Fatalf("insert Tenant A domain failed: %v", err)
 	}
 
+	// AUD-004: Pending unverified claim by Tenant B is allowed (anti-squatting),
+	// while a second VERIFIED row for the same domain must be rejected with 23505.
+	if err := runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantBID, StoreID: storeBID}, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO store_domains (tenant_id, store_id, domain, verification_status, is_primary) VALUES ($1, $2, $3, 'pending', false)", tenantBID, storeBID, sharedDomain)
+		return err
+	}); err != nil {
+		t.Fatalf("expected unverified pending claim for Tenant B to be allowed under partial unique index, got: %v", err)
+	}
+
 	err = runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantBID, StoreID: storeBID}, func(ctx context.Context, tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO store_domains (tenant_id, store_id, domain, verification_status, is_primary) VALUES ($1, $2, $3, 'pending', true)", tenantBID, storeBID, sharedDomain)
+		_, err := tx.Exec(ctx, "INSERT INTO store_domains (tenant_id, store_id, domain, verification_status, is_primary) VALUES ($1, $2, $3, 'verified', true)", tenantBID, storeBID, sharedDomain)
 		return err
 	})
 	assertPgErrCode(t, err, "23505")

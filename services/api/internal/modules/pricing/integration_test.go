@@ -923,8 +923,8 @@ func TestTaxInclusivePerCustomerAndAntiStackingIntegration(t *testing.T) {
 		t.Fatalf("expected 409 for per_customer_limit exceeded, got %d %s", o2.Code, o2.Body.String())
 	}
 
-	// Using FREEDEL (stackable=true): Auto (€5) applies to merchandise + FREEDEL zeroes €12 shipping!
-	// Wait: non-stackable Auto (€5) + stackable FREEDEL? Because FREEDEL is stackable, only Check requires either stackable!
+	// AUD-017: Symmetric anti-stacking — stackable FREEDEL code must NOT stack with non-stackable Auto (€5).
+	// FREEDEL zeroes €12 shipping and grand_total stays €120.00 (Auto is not stacked).
 	o3 := g2.do(http.MethodPost, "/api/v1/public/orders", map[string]any{
 		"customer_name": "Hans", "customer_email": "hans@pricing.test",
 		"shipping_method_id": mOut.Method.ID, "discount_code": "FREEDEL",
@@ -937,8 +937,8 @@ func TestTaxInclusivePerCustomerAndAntiStackingIntegration(t *testing.T) {
 		Order orders.PublicOrder `json:"order"`
 	}
 	_ = json.Unmarshal(o3.Body.Bytes(), &ord3)
-	if ord3.Order.ShippingTotal != "0.00" || ord3.Order.GrandTotal != "115.00" {
-		t.Fatalf("expected shipping=0.00 and grand_total=115.00 with Auto+FREEDEL, got %+v", ord3.Order)
+	if ord3.Order.ShippingTotal != "0.00" || ord3.Order.DiscountTotal != "12.00" || ord3.Order.GrandTotal != "120.00" {
+		t.Fatalf("expected shipping=0.00, discount=12.00, grand_total=120.00 (symmetric anti-stacking), got %+v", ord3.Order)
 	}
 }
 

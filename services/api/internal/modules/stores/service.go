@@ -205,9 +205,10 @@ func (s *Service) AddMember(ctx context.Context, sc middleware.StoreContext, sto
 	if err != nil {
 		return CreateInvitationResult{}, err
 	}
-	expiresAt := s.now().Add(72 * time.Hour)
+	now := s.now()
+	expiresAt := now.Add(72 * time.Hour)
 
-	inv, err := s.repo.CreateInvitation(ctx, sc, normStoreID, email, string(role), tokenHash, expiresAt)
+	inv, err := s.repo.CreateInvitation(ctx, sc, normStoreID, email, string(role), tokenHash, now, expiresAt)
 	if err != nil {
 		return CreateInvitationResult{}, err
 	}

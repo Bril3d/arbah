@@ -28,7 +28,7 @@ type Repository interface {
 	UpdateStore(ctx context.Context, sc middleware.StoreContext, storeID string, input UpdateStoreInput) (Store, error)
 
 	ListMembers(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Member, error)
-	CreateInvitation(ctx context.Context, sc middleware.StoreContext, storeID, email, role, tokenHash string, expiresAt time.Time) (Invitation, error)
+	CreateInvitation(ctx context.Context, sc middleware.StoreContext, storeID, email, role, tokenHash string, createdAt, expiresAt time.Time) (Invitation, error)
 	ListInvitations(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Invitation, error)
 	RevokeInvitation(ctx context.Context, sc middleware.StoreContext, storeID, invitationID string) error
 	AcceptInvitation(ctx context.Context, tokenHash, userID string, now time.Time) (AcceptInvitationResult, error)
@@ -319,7 +319,7 @@ func (r *PostgresRepository) CreateInvitation(
 	ctx context.Context,
 	sc middleware.StoreContext,
 	storeID, email, role, tokenHash string,
-	expiresAt time.Time,
+	createdAt, expiresAt time.Time,
 ) (Invitation, error) {
 	var inv Invitation
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
@@ -353,11 +353,11 @@ func (r *PostgresRepository) CreateInvitation(
 
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO public.store_invitations (
-				tenant_id, store_id, email, role, token_hash, created_by, expires_at
+				tenant_id, store_id, email, role, token_hash, created_by, created_at, expires_at
 			)
-			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7, $8)
 			RETURNING id::text, tenant_id::text, store_id::text, email, role, expires_at, accepted_at, revoked_at, created_at`,
-			sc.TenantID, storeID, email, role, tokenHash, sc.UserID, expiresAt.UTC(),
+			sc.TenantID, storeID, email, role, tokenHash, sc.UserID, createdAt.UTC(), expiresAt.UTC(),
 		).Scan(&inv.ID, &inv.TenantID, &inv.StoreID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.AcceptedAt, &inv.RevokedAt, &inv.CreatedAt); err != nil {
 			return err
 		}
