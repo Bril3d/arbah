@@ -188,6 +188,7 @@ jobs:
   backup-dr:
     name: Backup, Media & Disaster Recovery (ShellCheck, Restic, PG18, MinIO)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:18
