@@ -51,6 +51,9 @@ export BACKUP_ENABLED="true"
 export BACKUP_ALLOW_LOCAL_REPO="true"
 export BACKUP_AUTO_INIT_REPO="true"
 export BACKUP_PG_MODE="direct"
+export TMPDIR="${TEST_ROOT}/tmp"
+mkdir -p "${TMPDIR}"
+chmod 700 "${TMPDIR}"
 export BACKUP_STATUS_DIR="${TEST_ROOT}/status"
 export BACKUP_LOCK_FILE="${TEST_ROOT}/backup.lock"
 export BACKUP_PASSWORD_FILE="${TEST_ROOT}/restic-password"
@@ -155,8 +158,8 @@ SQL
 echo "=== 3. PostgreSQL encrypted backup & isolated restore + FORCE RLS verification ==="
 assert_ok "backup-postgres.sh succeeds with DB_BACKUP_USER" "${SCRIPT_DIR}/backup-postgres.sh"
 
-# Ensure no plaintext .dump files linger in /tmp.
-LEFTOVER_DUMPS="$(find "${TMPDIR:-/tmp}" -maxdepth 2 -name "arbah_${POSTGRES_DB}_*.dump" 2>/dev/null | wc -l | tr -d ' ')"
+# Ensure no plaintext .dump files linger in TMPDIR.
+LEFTOVER_DUMPS="$({ find "${TMPDIR}" -maxdepth 3 -name "arbah_${POSTGRES_DB}_*.dump" 2>/dev/null || true; } | wc -l | tr -d ' ')"
 assert_ok "zero plaintext dumps left on disk" test "${LEFTOVER_DUMPS}" -eq 0
 
 RESTORE_DB="arbah_restore_drill"
