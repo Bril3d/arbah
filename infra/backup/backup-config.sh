@@ -78,9 +78,8 @@ FAILED_REASON="restic_upload_failed"
     --exclude "**/node_modules" \
     --exclude "dist" \
     --exclude "**/dist" \
-    --exclude "tmp" \
-    --exclude "**/tmp" \
     --exclude "services/api/tmp" \
+    --exclude "infra/**/tmp" \
     --exclude "docs/audits" \
     --exclude "*.log" \
     --exclude "*.dump" \
