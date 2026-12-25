@@ -24,13 +24,27 @@ func TestPostgresBackgroundJobsIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	db, err := database.New(ctx, database.Config{URL: dbURL, MaxConns: 6, MinConns: 1})
+	db, err := database.New(ctx, database.Config{
+		URL:               dbURL,
+		MaxConns:          6,
+		MinConns:          1,
+		MaxConnLifetime:   30 * time.Minute,
+		MaxConnIdleTime:   5 * time.Minute,
+		HealthCheckPeriod: time.Minute,
+	})
 	if err != nil {
 		t.Fatalf("database.New app: %v", err)
 	}
 	defer db.Close()
 
-	adminDB, err := database.New(ctx, database.Config{URL: migURL, MaxConns: 2, MinConns: 1})
+	adminDB, err := database.New(ctx, database.Config{
+		URL:               migURL,
+		MaxConns:          2,
+		MinConns:          1,
+		MaxConnLifetime:   30 * time.Minute,
+		MaxConnIdleTime:   5 * time.Minute,
+		HealthCheckPeriod: time.Minute,
+	})
 	if err != nil {
 		t.Fatalf("database.New mig: %v", err)
 	}
