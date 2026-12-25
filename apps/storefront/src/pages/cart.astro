@@ -1,0 +1,39 @@
+---
+import CartIsland from '@/components/CartIsland';
+import UnavailableView from '@/components/UnavailableView.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { fetchPublicCart } from '@/lib/api-server';
+import { buildCanonicalUrl } from '@/lib/format';
+import { loadStorefrontContext } from '@/lib/store-context';
+import type { Cart } from '@/lib/types';
+
+const ctx = await loadStorefrontContext(Astro);
+
+let initialCart: Cart | null = null;
+if (ctx.ok) {
+  const cookieHeader = Astro.request.headers.get('cookie');
+  if (cookieHeader && cookieHeader.includes('arbah_cart=')) {
+    const cartRes = await fetchPublicCart(ctx.host, cookieHeader);
+    if (cartRes.ok && cartRes.data?.cart) {
+      initialCart = cartRes.data.cart;
+    }
+  }
+}
+
+const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/cart') : undefined;
+---
+
+{!ctx.ok ? (
+  <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
+) : (
+  <StoreLayout
+    ctx={ctx}
+    title={`Shopping cart — ${ctx.theme.brandName}`}
+    description={`Review your shopping cart at ${ctx.theme.brandName}.`}
+    canonicalUrl={canonical}
+  >
+    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+      <CartIsland client:load initialCart={initialCart} storeCurrency={ctx.store.currency_code} />
+    </section>
+  </StoreLayout>
+)}

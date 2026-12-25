@@ -1,0 +1,892 @@
+// Package config loads and validates typed API runtime configuration from environment variables.
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"net"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	defaultEnv                 = "development"
+	defaultHTTPAddr            = ":8080"
+	defaultHTTPReadTimeout     = 5 * time.Second
+	defaultHTTPWriteTimeout    = 10 * time.Second
+	defaultHTTPIdleTimeout     = 60 * time.Second
+	defaultHTTPShutdownTimeout = 10 * time.Second
+	defaultLogLevel            = slog.LevelInfo
+
+	defaultDBPoolMaxConns        int32 = 10
+	defaultDBPoolMinConns        int32 = 2
+	defaultDBPoolMaxConnLifetime       = time.Hour
+	defaultDBPoolMaxConnIdleTime       = 30 * time.Minute
+	defaultDBHealthCheckPeriod         = time.Minute
+
+	defaultSessionCookieName     = "arbah_session"
+	defaultSessionTTL            = 24 * time.Hour
+	defaultSessionActivityWindow = 5 * time.Minute
+	defaultCSRFCookieName        = "arbah_csrf"
+	defaultAuthRateLimitPerMin   = 10
+	defaultAuthRateLimitBurst    = 5
+	defaultArgon2MaxConcurrent   = 3
+	minCSRFSecretLen             = 32
+
+	defaultDomainVerificationTTL          = 24 * time.Hour
+	defaultPublicResolutionCacheTTL       = time.Minute
+	defaultDomainVerifyRateLimitPerMinute = 10
+	defaultDomainVerifyRateLimitBurst     = 5
+
+	defaultS3Provider          = "minio"
+	defaultS3Region            = "us-east-1"
+	defaultS3PresignTTL        = 5 * time.Minute
+	defaultMediaMaxFileBytes   = int64(10 * 1024 * 1024)
+	defaultMediaOptEnabled     = true
+	defaultMediaOptWebPQuality = 82
+	defaultMediaOptMaxConc     = 2
+
+	defaultCartCookieName       = "arbah_cart"
+	defaultCartTTL              = 168 * time.Hour // 7 days
+	defaultCartCleanupRetention = time.Duration(0)
+
+	defaultOrdersLookupRateLimitPerMinute = 20
+	defaultOrdersLookupRateLimitBurst     = 10
+)
+
+var defaultCORSAllowedOrigins = []string{
+	"http://localhost:4321",
+	"http://localhost:5173",
+}
+
+// LookupFunc resolves an environment variable by name, matching os.LookupEnv.
+type LookupFunc func(string) (string, bool)
+
+// DatabaseConfig holds validated PostgreSQL connection and pool settings.
+type DatabaseConfig struct {
+	URL               string
+	MaxConns          int32
+	MinConns          int32
+	MaxConnLifetime   time.Duration
+	MaxConnIdleTime   time.Duration
+	HealthCheckPeriod time.Duration
+}
+
+// AuthConfig holds cookie, session, CSRF, and auth rate-limit settings.
+type AuthConfig struct {
+	SessionCookieName     string
+	SessionCookieSecure   bool
+	SessionTTL            time.Duration
+	SessionActivityWindow time.Duration
+	CSRFCookieName        string
+	CSRFSecret            string
+	RateLimitPerMinute    int
+	RateLimitBurst        int
+	Argon2MaxConcurrent   int
+}
+
+// CORSConfig holds explicit cross-origin allowlist configuration.
+type CORSConfig struct {
+	AllowedOrigins []string
+}
+
+// DomainConfig holds custom domain verification and public storefront resolution settings.
+type DomainConfig struct {
+	VerificationTTL          time.Duration
+	PublicResolutionCacheTTL time.Duration
+	VerifyRateLimitPerMinute int
+	VerifyRateLimitBurst     int
+}
+
+// StorageConfig holds provider-independent S3-compatible object storage configuration.
+type StorageConfig struct {
+	Provider                  string
+	Endpoint                  string
+	PresignEndpoint           string
+	PublicBaseURL             string
+	MediaPublicBaseURL        string
+	Bucket                    string
+	Region                    string
+	AccessKeyID               string
+	SecretAccessKey           string
+	UsePathStyle              bool
+	PresignTTL                time.Duration
+	MaxFileSizeBytes          int64
+	OptimizationEnabled       bool
+	OptimizationWebPQuality   int
+	OptimizationMaxConcurrent int
+}
+
+// IsConfigured reports whether an object-storage endpoint, bucket, and credentials are configured.
+func (s StorageConfig) IsConfigured() bool {
+	return s.Endpoint != "" && s.Bucket != "" && s.AccessKeyID != "" && s.SecretAccessKey != ""
+}
+
+// CartConfig holds guest shopping cart cookie and expiration settings.
+type CartConfig struct {
+	CookieName       string
+	CookieSecure     bool
+	TTL              time.Duration
+	CleanupRetention time.Duration
+}
+
+// OrderConfig holds rate-limiting settings for public guest order access and lookup endpoints.
+type OrderConfig struct {
+	LookupRateLimitPerMinute int
+	LookupRateLimitBurst     int
+}
+
+// Config holds validated runtime settings for the API server.
+type Config struct {
+	Env                 string
+	HTTPAddr            string
+	MetricsAddr         string
+	HTTPReadTimeout     time.Duration
+	HTTPWriteTimeout    time.Duration
+	HTTPIdleTimeout     time.Duration
+	HTTPShutdownTimeout time.Duration
+	LogLevel            slog.Level
+	TrustedProxies      []string
+	Database            DatabaseConfig
+	Auth                AuthConfig
+	CORS                CORSConfig
+	Domains             DomainConfig
+	Storage             StorageConfig
+	Cart                CartConfig
+	Orders              OrderConfig
+}
+
+// Load reads and validates configuration from process environment variables.
+func Load() (Config, error) {
+	return LoadFromLookup(os.LookupEnv)
+}
+
+// LoadFromLookup reads and validates configuration using the provided lookup function.
+func LoadFromLookup(lookup LookupFunc) (Config, error) {
+	if lookup == nil {
+		return Config{}, errors.New("config lookup function is required")
+	}
+
+	cfg := Config{
+		Env:                 defaultEnv,
+		HTTPAddr:            defaultHTTPAddr,
+		HTTPReadTimeout:     defaultHTTPReadTimeout,
+		HTTPWriteTimeout:    defaultHTTPWriteTimeout,
+		HTTPIdleTimeout:     defaultHTTPIdleTimeout,
+		HTTPShutdownTimeout: defaultHTTPShutdownTimeout,
+		LogLevel:            defaultLogLevel,
+		Database: DatabaseConfig{
+			MaxConns:          defaultDBPoolMaxConns,
+			MinConns:          defaultDBPoolMinConns,
+			MaxConnLifetime:   defaultDBPoolMaxConnLifetime,
+			MaxConnIdleTime:   defaultDBPoolMaxConnIdleTime,
+			HealthCheckPeriod: defaultDBHealthCheckPeriod,
+		},
+		Auth: AuthConfig{
+			SessionCookieName:     defaultSessionCookieName,
+			SessionTTL:            defaultSessionTTL,
+			SessionActivityWindow: defaultSessionActivityWindow,
+			CSRFCookieName:        defaultCSRFCookieName,
+			RateLimitPerMinute:    defaultAuthRateLimitPerMin,
+			RateLimitBurst:        defaultAuthRateLimitBurst,
+			Argon2MaxConcurrent:   defaultArgon2MaxConcurrent,
+		},
+		CORS: CORSConfig{
+			AllowedOrigins: append([]string{}, defaultCORSAllowedOrigins...),
+		},
+		Domains: DomainConfig{
+			VerificationTTL:          defaultDomainVerificationTTL,
+			PublicResolutionCacheTTL: defaultPublicResolutionCacheTTL,
+			VerifyRateLimitPerMinute: defaultDomainVerifyRateLimitPerMinute,
+			VerifyRateLimitBurst:     defaultDomainVerifyRateLimitBurst,
+		},
+		Storage: StorageConfig{
+			Provider:                  defaultS3Provider,
+			Region:                    defaultS3Region,
+			UsePathStyle:              true,
+			PresignTTL:                defaultS3PresignTTL,
+			MaxFileSizeBytes:          defaultMediaMaxFileBytes,
+			OptimizationEnabled:       defaultMediaOptEnabled,
+			OptimizationWebPQuality:   defaultMediaOptWebPQuality,
+			OptimizationMaxConcurrent: defaultMediaOptMaxConc,
+		},
+		Cart: CartConfig{
+			CookieName:       defaultCartCookieName,
+			TTL:              defaultCartTTL,
+			CleanupRetention: defaultCartCleanupRetention,
+		},
+		Orders: OrderConfig{
+			LookupRateLimitPerMinute: defaultOrdersLookupRateLimitPerMinute,
+			LookupRateLimitBurst:     defaultOrdersLookupRateLimitBurst,
+		},
+	}
+
+	var errs []error
+
+	if raw, ok := lookup("APP_ENV"); ok {
+		env, err := parseEnv(raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Env = env
+		}
+	}
+
+	if raw, ok := lookup("HTTP_ADDR"); ok {
+		addr, err := parseHTTPAddr(raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.HTTPAddr = addr
+		}
+	}
+
+	if raw, ok := lookup("METRICS_ADDR"); ok && strings.TrimSpace(raw) != "" {
+		addr, err := parseHTTPAddr(raw)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("METRICS_ADDR: %w", err))
+		} else {
+			cfg.MetricsAddr = addr
+		}
+	}
+
+	if raw, ok := lookup("HTTP_READ_TIMEOUT"); ok {
+		d, err := parsePositiveDuration("HTTP_READ_TIMEOUT", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.HTTPReadTimeout = d
+		}
+	}
+
+	if raw, ok := lookup("HTTP_WRITE_TIMEOUT"); ok {
+		d, err := parsePositiveDuration("HTTP_WRITE_TIMEOUT", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.HTTPWriteTimeout = d
+		}
+	}
+
+	if raw, ok := lookup("HTTP_IDLE_TIMEOUT"); ok {
+		d, err := parsePositiveDuration("HTTP_IDLE_TIMEOUT", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.HTTPIdleTimeout = d
+		}
+	}
+
+	if raw, ok := lookup("HTTP_SHUTDOWN_TIMEOUT"); ok {
+		d, err := parsePositiveDuration("HTTP_SHUTDOWN_TIMEOUT", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.HTTPShutdownTimeout = d
+		}
+	}
+
+	if raw, ok := lookup("LOG_LEVEL"); ok {
+		lvl, err := parseLogLevel(raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.LogLevel = lvl
+		}
+	}
+
+	if raw, ok := lookup("DATABASE_URL"); !ok {
+		errs = append(errs, errors.New("DATABASE_URL is required"))
+	} else if dbURL, err := parseDatabaseURL(raw); err != nil {
+		errs = append(errs, err)
+	} else {
+		cfg.Database.URL = dbURL
+	}
+
+	if raw, ok := lookup("DB_POOL_MAX_CONNS"); ok {
+		n, err := parseInt32Range("DB_POOL_MAX_CONNS", raw, 1, math.MaxInt32)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.MaxConns = n
+		}
+	}
+
+	if raw, ok := lookup("DB_POOL_MIN_CONNS"); ok {
+		n, err := parseInt32Range("DB_POOL_MIN_CONNS", raw, 0, math.MaxInt32)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.MinConns = n
+		}
+	}
+
+	if cfg.Database.MinConns > cfg.Database.MaxConns {
+		errs = append(errs, errors.New("DB_POOL_MIN_CONNS must not exceed DB_POOL_MAX_CONNS"))
+	}
+
+	if raw, ok := lookup("DB_POOL_MAX_CONN_LIFETIME"); ok {
+		d, err := parsePositiveDuration("DB_POOL_MAX_CONN_LIFETIME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.MaxConnLifetime = d
+		}
+	}
+
+	if raw, ok := lookup("DB_POOL_MAX_CONN_IDLE_TIME"); ok {
+		d, err := parsePositiveDuration("DB_POOL_MAX_CONN_IDLE_TIME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.MaxConnIdleTime = d
+		}
+	}
+
+	if raw, ok := lookup("DB_HEALTH_CHECK_PERIOD"); ok {
+		d, err := parsePositiveDuration("DB_HEALTH_CHECK_PERIOD", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Database.HealthCheckPeriod = d
+		}
+	}
+
+	isDeployed := cfg.Env == "production" || cfg.Env == "staging"
+	cfg.Auth.SessionCookieSecure = isDeployed
+	cfg.Cart.CookieSecure = isDeployed
+
+	if raw, ok := lookup("SESSION_COOKIE_NAME"); ok {
+		name, err := parseCookieName("SESSION_COOKIE_NAME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.SessionCookieName = name
+		}
+	}
+
+	if raw, ok := lookup("SESSION_COOKIE_SECURE"); ok {
+		b, err := parseBool("SESSION_COOKIE_SECURE", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else if isDeployed && !b {
+			errs = append(errs, errors.New("SESSION_COOKIE_SECURE must be true in deployed environments"))
+		} else {
+			cfg.Auth.SessionCookieSecure = b
+			cfg.Cart.CookieSecure = b
+		}
+	}
+
+	if raw, ok := lookup("CART_COOKIE_NAME"); ok {
+		name, err := parseCookieName("CART_COOKIE_NAME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Cart.CookieName = name
+		}
+	}
+
+	if raw, ok := lookup("CART_COOKIE_SECURE"); ok {
+		b, err := parseBool("CART_COOKIE_SECURE", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else if isDeployed && !b {
+			errs = append(errs, errors.New("CART_COOKIE_SECURE must be true in deployed environments"))
+		} else {
+			cfg.Cart.CookieSecure = b
+		}
+	}
+
+	if raw, ok := lookup("CART_TTL"); ok {
+		d, err := parsePositiveDuration("CART_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else if d < time.Minute || d > 90*24*time.Hour {
+			errs = append(errs, errors.New("CART_TTL must be between 1m and 2160h"))
+		} else {
+			cfg.Cart.TTL = d
+		}
+	}
+
+	if raw, ok := lookup("CART_CLEANUP_RETENTION"); ok {
+		d, err := time.ParseDuration(strings.TrimSpace(raw))
+		if err != nil || d < 0 || d > 90*24*time.Hour {
+			errs = append(errs, errors.New("CART_CLEANUP_RETENTION must be a non-negative duration up to 2160h"))
+		} else {
+			cfg.Cart.CleanupRetention = d
+		}
+	}
+
+	if raw, ok := lookup("SESSION_TTL"); ok {
+		d, err := parsePositiveDuration("SESSION_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.SessionTTL = d
+		}
+	}
+
+	if raw, ok := lookup("SESSION_ACTIVITY_UPDATE_INTERVAL"); ok {
+		d, err := parsePositiveDuration("SESSION_ACTIVITY_UPDATE_INTERVAL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.SessionActivityWindow = d
+		}
+	}
+
+	if raw, ok := lookup("CSRF_COOKIE_NAME"); ok {
+		name, err := parseCookieName("CSRF_COOKIE_NAME", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.CSRFCookieName = name
+		}
+	}
+
+	if raw, ok := lookup("CSRF_SECRET"); ok {
+		secret := strings.TrimSpace(raw)
+		if len(secret) < minCSRFSecretLen {
+			errs = append(errs, fmt.Errorf("CSRF_SECRET must be at least %d characters", minCSRFSecretLen))
+		} else {
+			cfg.Auth.CSRFSecret = secret
+		}
+	} else if isDeployed {
+		errs = append(errs, errors.New("CSRF_SECRET is required in deployed environments"))
+	} else {
+		ephemeral, err := randomHexSecret(32)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("generate ephemeral CSRF secret: %w", err))
+		} else {
+			cfg.Auth.CSRFSecret = ephemeral
+		}
+	}
+
+	if raw, ok := lookup("API_CORS_ALLOWED_ORIGINS"); ok {
+		origins, err := parseCORSOrigins(raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.CORS.AllowedOrigins = origins
+		}
+	}
+
+	if raw, ok := lookup("AUTH_RATE_LIMIT_PER_MINUTE"); ok {
+		n, err := parseInt32Range("AUTH_RATE_LIMIT_PER_MINUTE", raw, 1, 10000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.RateLimitPerMinute = int(n)
+		}
+	}
+
+	if raw, ok := lookup("AUTH_RATE_LIMIT_BURST"); ok {
+		n, err := parseInt32Range("AUTH_RATE_LIMIT_BURST", raw, 1, 1000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.RateLimitBurst = int(n)
+		}
+	}
+
+	if raw, ok := lookup("ARGON2_MAX_CONCURRENT"); ok {
+		n, err := parseInt32Range("ARGON2_MAX_CONCURRENT", raw, 1, 16)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Auth.Argon2MaxConcurrent = int(n)
+		}
+	}
+
+	if raw, ok := lookup("TRUSTED_PROXIES"); ok {
+		proxies, err := parseTrustedProxies(raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.TrustedProxies = proxies
+		}
+	}
+
+	if raw, ok := lookup("DOMAIN_VERIFICATION_TTL"); ok {
+		d, err := parsePositiveDuration("DOMAIN_VERIFICATION_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Domains.VerificationTTL = d
+		}
+	}
+
+	if raw, ok := lookup("PUBLIC_RESOLUTION_CACHE_TTL"); ok {
+		d, err := parsePositiveDuration("PUBLIC_RESOLUTION_CACHE_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Domains.PublicResolutionCacheTTL = d
+		}
+	}
+
+	if raw, ok := lookup("DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE"); ok {
+		n, err := parseInt32Range("DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE", raw, 1, 10000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Domains.VerifyRateLimitPerMinute = int(n)
+		}
+	}
+
+	if raw, ok := lookup("DOMAIN_VERIFY_RATE_LIMIT_BURST"); ok {
+		n, err := parseInt32Range("DOMAIN_VERIFY_RATE_LIMIT_BURST", raw, 1, 1000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Domains.VerifyRateLimitBurst = int(n)
+		}
+	}
+
+	if raw, ok := lookup("ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE"); ok {
+		n, err := parseInt32Range("ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE", raw, 1, 10000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Orders.LookupRateLimitPerMinute = int(n)
+		}
+	}
+
+	if raw, ok := lookup("ORDERS_LOOKUP_RATE_LIMIT_BURST"); ok {
+		n, err := parseInt32Range("ORDERS_LOOKUP_RATE_LIMIT_BURST", raw, 1, 1000)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Orders.LookupRateLimitBurst = int(n)
+		}
+	}
+
+	if raw, ok := lookup("S3_PROVIDER"); ok {
+		prov := strings.ToLower(strings.TrimSpace(raw))
+		switch prov {
+		case "minio", "r2", "s3":
+			cfg.Storage.Provider = prov
+			if prov == "r2" {
+				cfg.Storage.Region = "auto"
+				cfg.Storage.UsePathStyle = false
+			}
+		default:
+			errs = append(errs, errors.New("S3_PROVIDER must be one of minio, r2, s3"))
+		}
+	}
+
+	if raw, ok := lookup("S3_ENDPOINT"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("S3_ENDPOINT", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.Endpoint = u
+		}
+	}
+
+	if raw, ok := lookup("S3_PRESIGN_ENDPOINT"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("S3_PRESIGN_ENDPOINT", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.PresignEndpoint = u
+		}
+	}
+
+	if raw, ok := lookup("S3_PUBLIC_BASE_URL"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("S3_PUBLIC_BASE_URL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.PublicBaseURL = strings.TrimSuffix(u, "/")
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_PUBLIC_BASE_URL"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("MEDIA_PUBLIC_BASE_URL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.MediaPublicBaseURL = strings.TrimSuffix(u, "/")
+		}
+	}
+
+	if raw, ok := lookup("S3_BUCKET"); ok && strings.TrimSpace(raw) != "" {
+		bucket := strings.TrimSpace(raw)
+		if strings.ContainsAny(bucket, " /\\?#") || len(bucket) < 3 || len(bucket) > 63 {
+			errs = append(errs, errors.New("S3_BUCKET must be a valid bucket name between 3 and 63 characters"))
+		} else {
+			cfg.Storage.Bucket = bucket
+		}
+	}
+
+	if raw, ok := lookup("S3_REGION"); ok && strings.TrimSpace(raw) != "" {
+		cfg.Storage.Region = strings.TrimSpace(raw)
+	}
+
+	if raw, ok := lookup("S3_ACCESS_KEY_ID"); ok {
+		cfg.Storage.AccessKeyID = strings.TrimSpace(raw)
+	}
+	if raw, ok := lookup("S3_SECRET_ACCESS_KEY"); ok {
+		cfg.Storage.SecretAccessKey = strings.TrimSpace(raw)
+	}
+
+	if raw, ok := lookup("S3_USE_PATH_STYLE"); ok {
+		b, err := parseBool("S3_USE_PATH_STYLE", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.UsePathStyle = b
+		}
+	}
+
+	if raw, ok := lookup("S3_PRESIGN_TTL"); ok {
+		d, err := parsePositiveDuration("S3_PRESIGN_TTL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else if d < 10*time.Second || d > time.Hour {
+			errs = append(errs, errors.New("S3_PRESIGN_TTL must be between 10s and 1h"))
+		} else {
+			cfg.Storage.PresignTTL = d
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_MAX_FILE_SIZE_BYTES"); ok {
+		n, err := parseInt32Range("MEDIA_MAX_FILE_SIZE_BYTES", raw, 1024, 100*1024*1024)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.MaxFileSizeBytes = int64(n)
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_OPT_ENABLED"); ok {
+		b, err := parseBool("MEDIA_OPT_ENABLED", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.OptimizationEnabled = b
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_OPT_WEBP_QUALITY"); ok {
+		n, err := parseInt32Range("MEDIA_OPT_WEBP_QUALITY", raw, 1, 100)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.OptimizationWebPQuality = int(n)
+		}
+	}
+
+	if raw, ok := lookup("MEDIA_OPT_MAX_CONCURRENCY"); ok {
+		n, err := parseInt32Range("MEDIA_OPT_MAX_CONCURRENCY", raw, 1, 16)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Storage.OptimizationMaxConcurrent = int(n)
+		}
+	}
+
+	anyS3Set := cfg.Storage.Endpoint != "" || cfg.Storage.Bucket != "" || cfg.Storage.AccessKeyID != "" || cfg.Storage.SecretAccessKey != ""
+	if isDeployed || anyS3Set {
+		if cfg.Storage.Endpoint == "" {
+			errs = append(errs, errors.New("S3_ENDPOINT is required when object storage is enabled"))
+		}
+		if cfg.Storage.Bucket == "" {
+			errs = append(errs, errors.New("S3_BUCKET is required when object storage is enabled"))
+		}
+		if cfg.Storage.AccessKeyID == "" {
+			errs = append(errs, errors.New("S3_ACCESS_KEY_ID is required when object storage is enabled"))
+		}
+		if cfg.Storage.SecretAccessKey == "" {
+			errs = append(errs, errors.New("S3_SECRET_ACCESS_KEY is required when object storage is enabled"))
+		}
+	}
+
+	if len(errs) > 0 {
+		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
+	}
+
+	return cfg, nil
+}
+
+func parseEnv(raw string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "development", "test", "staging", "production":
+		return v, nil
+	default:
+		return "", errors.New("APP_ENV must be one of development, test, staging, production")
+	}
+}
+
+func parseHTTPAddr(raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", errors.New("HTTP_ADDR must not be empty")
+	}
+
+	_, portStr, err := net.SplitHostPort(v)
+	if err != nil {
+		return "", errors.New("HTTP_ADDR must be a valid host:port address")
+	}
+
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 0 || port > 65535 {
+		return "", errors.New("HTTP_ADDR must specify a valid port between 0 and 65535")
+	}
+
+	return v, nil
+}
+
+func parsePositiveDuration(name, raw string) (time.Duration, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return 0, fmt.Errorf("%s must not be empty", name)
+	}
+
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a valid duration", name)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("%s must be greater than zero", name)
+	}
+
+	return d, nil
+}
+
+func parseLogLevel(raw string) (slog.Level, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "debug":
+		return slog.LevelDebug, nil
+	case "info":
+		return slog.LevelInfo, nil
+	case "warn":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	default:
+		return 0, errors.New("LOG_LEVEL must be one of debug, info, warn, error")
+	}
+}
+
+func parseDatabaseURL(raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", errors.New("DATABASE_URL must not be empty")
+	}
+
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return "", errors.New("DATABASE_URL must be a valid postgres:// or postgresql:// URL")
+	}
+
+	return v, nil
+}
+
+func parseInt32Range(name, raw string, minVal, maxVal int32) (int32, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return 0, fmt.Errorf("%s must not be empty", name)
+	}
+
+	n, err := strconv.ParseInt(v, 10, 32)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a valid integer", name)
+	}
+	if int32(n) < minVal || int32(n) > maxVal {
+		return 0, fmt.Errorf("%s must be between %d and %d", name, minVal, maxVal)
+	}
+
+	return int32(n), nil
+}
+
+func parseCookieName(name, raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" || strings.ContainsAny(v, " \t\r\n;=,") {
+		return "", fmt.Errorf("%s must be a valid non-empty HTTP cookie name", name)
+	}
+	return v, nil
+}
+
+func parseBool(name, raw string) (bool, error) {
+	v := strings.TrimSpace(raw)
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("%s must be a boolean", name)
+	}
+	return b, nil
+}
+
+func parseCORSOrigins(raw string) ([]string, error) {
+	parts := strings.Split(raw, ",")
+	origins := make([]string, 0, len(parts))
+	for _, part := range parts {
+		origin := strings.TrimSpace(part)
+		if origin == "" {
+			continue
+		}
+		if strings.Contains(origin, "*") {
+			return nil, errors.New("API_CORS_ALLOWED_ORIGINS must not contain wildcard '*' when credentialed requests are enabled")
+		}
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" && u.Path != "/" {
+			return nil, errors.New("API_CORS_ALLOWED_ORIGINS entries must be valid http:// or https:// origins")
+		}
+		origins = append(origins, strings.TrimSuffix(origin, "/"))
+	}
+	if len(origins) == 0 {
+		return nil, errors.New("API_CORS_ALLOWED_ORIGINS must contain at least one explicit origin")
+	}
+	return origins, nil
+}
+
+func randomHexSecret(numBytes int) (string, error) {
+	buf := make([]byte, numBytes)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+func parseTrustedProxies(raw string) ([]string, error) {
+	parts := strings.Split(raw, ",")
+	proxies := make([]string, 0, len(parts))
+	for _, part := range parts {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
+		}
+		if net.ParseIP(p) != nil {
+			proxies = append(proxies, p)
+			continue
+		}
+		if _, _, err := net.ParseCIDR(p); err == nil {
+			proxies = append(proxies, p)
+			continue
+		}
+		return nil, fmt.Errorf("TRUSTED_PROXIES entry %q must be a valid IP address or CIDR block", p)
+	}
+	if len(proxies) == 0 {
+		return nil, nil
+	}
+	return proxies, nil
+}
+
+func parseHTTPURL(name, raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", fmt.Errorf("%s must be a valid http:// or https:// URL", name)
+	}
+	return strings.TrimSuffix(v, "/"), nil
+}

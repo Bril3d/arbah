@@ -1,0 +1,81 @@
+---
+import type { FeaturedProductsSettings } from '@/lib/section-registry';
+import type { PublicProduct } from '@/lib/types';
+import MotoProductCard from '../MotoProductCard.astro';
+
+interface Props {
+  settings: FeaturedProductsSettings;
+  products: PublicProduct[];
+  storeHasAnyProducts: boolean;
+  currencyCode: string;
+  showSku?: boolean;
+  showStockBadge?: boolean;
+}
+
+const {
+  settings,
+  products,
+  storeHasAnyProducts,
+  currencyCode,
+  showSku = true,
+  showStockBadge = true,
+} = Astro.props;
+
+const visibleProducts = products.slice(0, settings.limit);
+// Hide empty category-filtered sections cleanly when the store carries other active products.
+const shouldHide =
+  visibleProducts.length === 0 &&
+  settings.filter === 'category' &&
+  storeHasAnyProducts;
+
+const gridClass =
+  settings.columns === 3
+    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
+    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5';
+
+const viewAllHref =
+  settings.filter === 'category' && settings.category_slug
+    ? `/categories/${encodeURIComponent(settings.category_slug)}`
+    : '/products';
+---
+
+{!shouldHide && (
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 sm:gap-4">
+      <div class="space-y-1 min-w-0">
+        <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+          {settings.heading}
+        </h2>
+        <p class="text-sm text-ink-muted max-w-[65ch]">
+          {settings.subheading || `Live inventory and pricing in ${currencyCode}.`}
+        </p>
+      </div>
+      <a
+        href={viewAllHref}
+        class="text-sm font-semibold text-ink hover:text-accent underline underline-offset-4 shrink-0 self-start sm:self-auto"
+      >
+        Browse catalog
+      </a>
+    </div>
+
+    {visibleProducts.length === 0 ? (
+      <div class="border border-hairline bg-surface p-8 sm:p-10 text-center space-y-2 card-radius">
+        <h3 class="font-display text-xl font-semibold text-ink">No active products published yet</h3>
+        <p class="text-sm text-ink-muted max-w-md mx-auto">
+          Active items will appear here once published in the merchant catalog.
+        </p>
+      </div>
+    ) : (
+      <div class={gridClass}>
+        {visibleProducts.map((product, index) => (
+          <MotoProductCard
+            product={product}
+            index={index}
+            showSku={showSku}
+            showStockBadge={showStockBadge}
+          />
+        ))}
+      </div>
+    )}
+  </section>
+)}

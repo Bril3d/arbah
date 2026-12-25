@@ -1,0 +1,148 @@
+import type { PageKey, SectionType, ThemeKey, ThemeStatus } from './types';
+
+export interface ThemeDefinition {
+  key: ThemeKey;
+  name: string;
+  version: string;
+  description: string;
+  status: ThemeStatus;
+  selectable: boolean;
+  fontPresets: readonly string[];
+  radiusPresets: readonly string[];
+  allowedSections: Readonly<Record<PageKey, readonly SectionType[]>>;
+}
+
+export interface ResolvedThemeDefinition {
+  requestedKey: string | null;
+  resolvedKey: ThemeKey;
+  fellBack: boolean;
+  definition: ThemeDefinition;
+}
+
+const HOME_SECTIONS: readonly SectionType[] = [
+  'hero_showcase',
+  'category_grid',
+  'featured_products',
+  'feature_strip',
+  'promo_banner',
+  'brand_story',
+  'faq_or_notices',
+];
+
+const CATALOG_SECTIONS: readonly SectionType[] = [
+  'promo_banner',
+  'feature_strip',
+  'faq_or_notices',
+];
+
+const PRODUCT_SECTIONS: readonly SectionType[] = [
+  'feature_strip',
+  'faq_or_notices',
+  'promo_banner',
+];
+
+const MOTO_DEFINITION: ThemeDefinition = {
+  key: 'moto',
+  name: 'Moto Flagship',
+  version: '1.0.0',
+  description:
+    'Precision workshop & paddock storefront built for motorcycles, scooters, spare parts, and riding gear.',
+  status: 'implemented',
+  selectable: true,
+  fontPresets: ['moto_industrial', 'moto_technical'],
+  radiusPresets: ['machined', 'sharp', 'soft'],
+  allowedSections: {
+    home: HOME_SECTIONS,
+    catalog: CATALOG_SECTIONS,
+    product: PRODUCT_SECTIONS,
+  },
+};
+
+const ATELIER_DEFINITION: ThemeDefinition = {
+  key: 'atelier',
+  name: 'Atelier',
+  version: '1.0.0',
+  description: 'Editorial craft and bespoke collection layout (scheduled for a future release).',
+  status: 'registered_stub',
+  selectable: false,
+  fontPresets: ['editorial', 'modern'],
+  radiusPresets: ['sharp', 'soft'],
+  allowedSections: {
+    home: HOME_SECTIONS,
+    catalog: CATALOG_SECTIONS,
+    product: PRODUCT_SECTIONS,
+  },
+};
+
+const MAISON_DEFINITION: ThemeDefinition = {
+  key: 'maison',
+  name: 'Maison',
+  version: '1.0.0',
+  description: 'Warm architectural home and lifestyle showcase (scheduled for a future release).',
+  status: 'registered_stub',
+  selectable: false,
+  fontPresets: ['editorial', 'modern'],
+  radiusPresets: ['soft', 'sharp'],
+  allowedSections: {
+    home: HOME_SECTIONS,
+    catalog: CATALOG_SECTIONS,
+    product: PRODUCT_SECTIONS,
+  },
+};
+
+/**
+ * Compile-time allowlist of storefront themes.
+ * Dynamic imports from database or request input are strictly prohibited.
+ */
+export const THEME_REGISTRY: Readonly<Record<ThemeKey, ThemeDefinition>> = {
+  moto: MOTO_DEFINITION,
+  atelier: ATELIER_DEFINITION,
+  maison: MAISON_DEFINITION,
+};
+
+const REGISTERED_ORDER: readonly ThemeKey[] = ['moto', 'atelier', 'maison'];
+
+export function getRegisteredThemes(): ThemeDefinition[] {
+  return REGISTERED_ORDER.map((key) => THEME_REGISTRY[key]);
+}
+
+export function isImplementedThemeKey(themeKey: string | null | undefined): themeKey is ThemeKey {
+  if (!themeKey) return false;
+  const normalized = themeKey.trim().toLowerCase();
+  if (normalized !== 'moto' && normalized !== 'atelier' && normalized !== 'maison') {
+    return false;
+  }
+  return THEME_REGISTRY[normalized].status === 'implemented';
+}
+
+/**
+ * Resolves a requested theme key deterministically against the compile-time allowlist.
+ * Unknown, missing, or stub/unimplemented themes cleanly fall back to Moto.
+ */
+export function resolveThemeDefinition(themeKey?: string | null): ResolvedThemeDefinition {
+  const normalized = typeof themeKey === 'string' ? themeKey.trim().toLowerCase() : '';
+  if (normalized === 'moto' || normalized === 'atelier' || normalized === 'maison') {
+    const def = THEME_REGISTRY[normalized];
+    if (def.status === 'implemented') {
+      return {
+        requestedKey: normalized,
+        resolvedKey: def.key,
+        fellBack: false,
+        definition: def,
+      };
+    }
+    return {
+      requestedKey: normalized,
+      resolvedKey: 'moto',
+      fellBack: true,
+      definition: MOTO_DEFINITION,
+    };
+  }
+
+  return {
+    requestedKey: normalized || null,
+    resolvedKey: 'moto',
+    fellBack: true,
+    definition: MOTO_DEFINITION,
+  };
+}

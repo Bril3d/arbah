@@ -1,0 +1,191 @@
+---
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+  currentPath: string;
+  minimalNav?: boolean;
+  searchQuery?: string;
+}
+
+const { ctx, currentPath, minimalNav = false, searchQuery = '' } = Astro.props;
+const topCategories = ctx.categories.filter((c) => !c.parent_id).slice(0, 5);
+const headerSettings = ctx.theme.header;
+---
+
+{ctx.theme.announcement && (
+  <div class="bg-accent text-accent-ink text-xs py-1.5 px-4 text-center font-medium border-b border-hairline">
+    {ctx.theme.announcement}
+  </div>
+)}
+
+<header
+  class="sticky top-0 z-40 bg-header text-header-ink border-b"
+  style="border-color: color-mix(in srgb, var(--arbah-header-ink) 16%, transparent)"
+>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <a
+      href="/"
+      class="flex items-center gap-3 min-w-0 shrink-0"
+      aria-label={`${ctx.theme.brandName} home`}
+    >
+      {ctx.theme.logoUrl && (
+        <img
+          src={ctx.theme.logoUrl}
+          alt={`${ctx.theme.brandName} logo`}
+          class="h-8 w-8 object-contain shrink-0 bg-surface p-0.5 control-radius"
+        />
+      )}
+      <span class="font-display text-lg sm:text-xl font-bold tracking-tight truncate">
+        {ctx.theme.brandName}
+      </span>
+    </a>
+
+    {!minimalNav && headerSettings.show_search && (
+      <form
+        method="get"
+        action="/products"
+        role="search"
+        class="hidden md:flex flex-1 max-w-lg items-stretch bg-surface text-ink border border-hairline control-radius overflow-hidden"
+      >
+        <label for="header-catalog-search" class="sr-only">Search catalog</label>
+        <input
+          id="header-catalog-search"
+          type="search"
+          name="q"
+          value={searchQuery}
+          placeholder={headerSettings.search_placeholder}
+          class="flex-1 h-9 px-3 text-sm bg-transparent text-ink placeholder:text-ink-muted focus:outline-none"
+        />
+        <button
+          type="submit"
+          aria-label="Search catalog"
+          class="px-3.5 h-9 inline-flex items-center gap-1.5 bg-accent text-accent-ink text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+        >
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <span>Search</span>
+        </button>
+      </form>
+    )}
+
+    <div class="flex items-center gap-2.5 sm:gap-4 shrink-0">
+      {headerSettings.show_order_lookup && (
+        <a
+          href="/orders/lookup"
+          class="hidden sm:inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium opacity-85 hover:opacity-100 transition-opacity"
+        >
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+            <path d="M12 22V12" />
+            <path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7" />
+          </svg>
+          <span>Track order</span>
+        </a>
+      )}
+
+      <a
+        href="/cart"
+        class="inline-flex items-center gap-2 px-3 py-1.5 text-xs sm:text-sm font-semibold border control-radius transition-opacity hover:opacity-90"
+        style="border-color: color-mix(in srgb, var(--arbah-header-ink) 28%, transparent); background-color: color-mix(in srgb, var(--arbah-header-ink) 8%, transparent);"
+        aria-label="Shopping cart"
+      >
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+          <path d="M3 6h18" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+        <span>Cart</span>
+        <span
+          id="header-cart-badge"
+          class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 text-xs font-bold tabular-nums bg-accent text-accent-ink control-radius"
+        >
+          {ctx.cartItemCount}
+        </span>
+      </a>
+
+      {!minimalNav && (
+        <details class="md:hidden relative">
+          <summary
+            class="list-none cursor-pointer p-2 border control-radius"
+            style="border-color: color-mix(in srgb, var(--arbah-header-ink) 28%, transparent)"
+            aria-label="Open menu"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </summary>
+          <div class="absolute right-0 mt-2 w-72 bg-surface text-ink border border-hairline p-4 shadow-lg z-50 flex flex-col gap-3 text-sm card-radius">
+            {headerSettings.show_search && (
+              <form method="get" action="/products" role="search" class="flex border border-hairline bg-canvas control-radius overflow-hidden">
+                <label for="mobile-catalog-search" class="sr-only">Search catalog</label>
+                <input
+                  id="mobile-catalog-search"
+                  type="search"
+                  name="q"
+                  value={searchQuery}
+                  placeholder={headerSettings.search_placeholder}
+                  class="flex-1 h-9 px-2.5 text-xs bg-transparent text-ink focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  class="px-3 h-9 bg-accent text-accent-ink text-xs font-semibold cursor-pointer"
+                >
+                  Go
+                </button>
+              </form>
+            )}
+
+            <a href="/products" class="font-semibold text-ink hover:text-accent">All products</a>
+            {topCategories.map((cat) => (
+              <a href={`/categories/${encodeURIComponent(cat.slug)}`} class="text-ink-muted hover:text-ink">
+                {cat.name}
+              </a>
+            ))}
+            <div class="border-t border-hairline pt-3 flex flex-col gap-2">
+              {headerSettings.show_order_lookup && (
+                <a href="/orders/lookup" class="text-ink-muted hover:text-ink">Track order</a>
+              )}
+              <a href="/checkout" class="text-ink font-semibold hover:text-accent">Checkout</a>
+            </div>
+          </div>
+        </details>
+      )}
+    </div>
+  </div>
+
+  {!minimalNav && (
+    <nav
+      aria-label="Primary categories"
+      class="hidden md:block border-t"
+      style="border-color: color-mix(in srgb, var(--arbah-header-ink) 14%, transparent)"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-6 text-xs sm:text-sm overflow-x-auto">
+        <a
+          href="/products"
+          class={`whitespace-nowrap transition-opacity ${
+            currentPath === '/products'
+              ? 'font-semibold underline underline-offset-4 opacity-100'
+              : 'opacity-80 hover:opacity-100'
+          }`}
+        >
+          All products
+        </a>
+        {topCategories.map((cat) => (
+          <a
+            href={`/categories/${encodeURIComponent(cat.slug)}`}
+            class={`whitespace-nowrap transition-opacity ${
+              currentPath === `/categories/${encodeURIComponent(cat.slug)}`
+                ? 'font-semibold underline underline-offset-4 opacity-100'
+                : 'opacity-80 hover:opacity-100'
+            }`}
+          >
+            {cat.name}
+          </a>
+        ))}
+      </div>
+    </nav>
+  )}
+</header>

@@ -1,0 +1,133 @@
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      APP_DB_USER: ${DB_APP_USER:?Set DB_APP_USER in .env}
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./infra/postgres/init-runtime-role.sh:/docker-entrypoint-initdb.d/01-init-runtime-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  api:
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      HTTP_ADDR: ":8080"
+      HTTP_READ_TIMEOUT: ${HTTP_READ_TIMEOUT:-5s}
+      HTTP_WRITE_TIMEOUT: ${HTTP_WRITE_TIMEOUT:-10s}
+      HTTP_IDLE_TIMEOUT: ${HTTP_IDLE_TIMEOUT:-60s}
+      HTTP_SHUTDOWN_TIMEOUT: ${HTTP_SHUTDOWN_TIMEOUT:-10s}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: "postgres://${DB_APP_USER:?Set DB_APP_USER in .env}:${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}?sslmode=${DB_SSL_MODE:-disable}"
+      DB_POOL_MAX_CONNS: ${DB_POOL_MAX_CONNS:-10}
+      DB_POOL_MIN_CONNS: ${DB_POOL_MIN_CONNS:-2}
+      DB_POOL_MAX_CONN_LIFETIME: ${DB_POOL_MAX_CONN_LIFETIME:-1h}
+      DB_POOL_MAX_CONN_IDLE_TIME: ${DB_POOL_MAX_CONN_IDLE_TIME:-30m}
+      DB_HEALTH_CHECK_PERIOD: ${DB_HEALTH_CHECK_PERIOD:-1m}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-arbah_session}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:?Set SESSION_COOKIE_SECURE}
+      SESSION_TTL: ${SESSION_TTL:-24h}
+      SESSION_ACTIVITY_UPDATE_INTERVAL: ${SESSION_ACTIVITY_UPDATE_INTERVAL:-5m}
+      CSRF_COOKIE_NAME: ${CSRF_COOKIE_NAME:-arbah_csrf}
+      CSRF_SECRET: ${CSRF_SECRET:?Set CSRF_SECRET in .env}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
+      AUTH_RATE_LIMIT_BURST: ${AUTH_RATE_LIMIT_BURST:-5}
+      API_CORS_ALLOWED_ORIGINS: ${API_CORS_ALLOWED_ORIGINS:?Set API_CORS_ALLOWED_ORIGINS}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,::1}
+      DOMAIN_VERIFICATION_TTL: ${DOMAIN_VERIFICATION_TTL:-24h}
+      PUBLIC_RESOLUTION_CACHE_TTL: ${PUBLIC_RESOLUTION_CACHE_TTL:-1m}
+      DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE: ${DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE:-10}
+      DOMAIN_VERIFY_RATE_LIMIT_BURST: ${DOMAIN_VERIFY_RATE_LIMIT_BURST:-5}
+      S3_PROVIDER: ${S3_PROVIDER:-r2}
+      S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT}
+      S3_PRESIGN_ENDPOINT: ${S3_PRESIGN_ENDPOINT:-}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+      MEDIA_PUBLIC_BASE_URL: ${MEDIA_PUBLIC_BASE_URL:-}
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      S3_USE_PATH_STYLE: ${S3_USE_PATH_STYLE:-false}
+      S3_PRESIGN_TTL: ${S3_PRESIGN_TTL:-5m}
+      MEDIA_MAX_FILE_SIZE_BYTES: ${MEDIA_MAX_FILE_SIZE_BYTES:-10485760}
+      MEDIA_OPT_ENABLED: ${MEDIA_OPT_ENABLED:-true}
+      MEDIA_OPT_WEBP_QUALITY: ${MEDIA_OPT_WEBP_QUALITY:-82}
+      MEDIA_OPT_MAX_CONCURRENCY: ${MEDIA_OPT_MAX_CONCURRENCY:-2}
+      CART_COOKIE_NAME: ${CART_COOKIE_NAME:-arbah_cart}
+      CART_COOKIE_SECURE: ${CART_COOKIE_SECURE:-true}
+      CART_TTL: ${CART_TTL:-168h}
+      CART_CLEANUP_RETENTION: ${CART_CLEANUP_RETENTION:-0s}
+      ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE: ${ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE:-20}
+      ORDERS_LOOKUP_RATE_LIMIT_BURST: ${ORDERS_LOOKUP_RATE_LIMIT_BURST:-10}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/api", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  migrate:
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+      target: migrate
+    profiles: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MIGRATION_DATABASE_URL: "postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}?sslmode=${DB_SSL_MODE:-disable}"
+
+  postgres-test:
+    image: postgres:18
+    profiles: ["test"]
+    restart: "no"
+    environment:
+      POSTGRES_DB: ${POSTGRES_TEST_DB:?Set POSTGRES_TEST_DB in .env}
+      POSTGRES_USER: ${POSTGRES_TEST_USER:?Set POSTGRES_TEST_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:?Set POSTGRES_TEST_PASSWORD in .env}
+      APP_DB_USER: ${DB_TEST_APP_USER:?Set DB_TEST_APP_USER in .env}
+      APP_DB_PASSWORD: ${DB_TEST_APP_PASSWORD:?Set DB_TEST_APP_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_TEST_PORT:-5433}:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql
+      - ./infra/postgres/init-runtime-role.sh:/docker-entrypoint-initdb.d/01-init-runtime-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_TEST_USER\" -d \"$$POSTGRES_TEST_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  postgres_data:
+  postgres_test_data:

@@ -63,11 +63,19 @@ arbah/
 - **Server-Side Domain & Auth Resolution:**
   - Storefront hostnames are normalized, validated, and resolved server-side to a verified store record. Forwarded host/protocol headers are trusted only from configured trusted proxies.
   - Client-supplied `tenant_id`, `store_id`, roles, or permissions are never trusted as authorization proof. Every protected request resolves the authenticated session, active tenant membership, and store access on the server.
-- **Database Isolation:**
+- **Database Isolation & Planned PostgreSQL RLS Strategy:**
   - Tenant/store-owned tables carry explicit `tenant_id` (and `store_id` where applicable) with foreign keys, `NOT NULL`, and composite uniqueness constraints (e.g., `(tenant_id, slug)` or `(store_id, sku)`).
-  - Every tenant-owned query is scoped to the authorized tenant/store.
-  - PostgreSQL Row-Level Security (RLS) provides defense in depth, configured transaction-locally (e.g., `set_config(..., true)`) so pooled connections never retain tenant state across requests. Missing tenant context fails closed.
-  - Every tenant-owned module requires automated cross-tenant isolation tests against PostgreSQL.
+  - Every tenant-owned query is parameterized and scoped to the authorized tenant/store.
+  - **PostgreSQL Row-Level Security (RLS):** Implemented across `tenants`, `stores`, `store_memberships`, `store_domains`, and `store_settings` with `ENABLE` + `FORCE ROW LEVEL SECURITY`, enforced against the restricted `arbah_app` runtime role (`NOBYPASSRLS`, non-owner). See [Multi-Tenant Architecture & RLS](../multi-tenancy.md).
+  - Application database roles will avoid `SUPERUSER` / `BYPASSRLS` privileges so RLS policies remain enforced.
+  - Every tenant-owned module requires automated cross-tenant isolation tests against real PostgreSQL.
+
+### 3. Database Infrastructure & Connection Lifecycle
+
+- **PostgreSQL 18 (`postgres:18`):** Standardized across local Docker development and isolated integration testing (`compose.yaml`).
+- **`pgx/v5` (`pgxpool`):** Direct typed SQL access without an ORM; pool bounds (`DB_POOL_MAX_CONNS`, `DB_POOL_MIN_CONNS`), lifetimes, idle timeouts, and background health checks are configured via environment variables and validated at startup.
+- **Lifecycle & Readiness:** Startup validates connectivity with a bounded `Ping` before accepting HTTP traffic; `/health/live` remains independent of the database while `/health/ready` performs a bounded ping returning `503` when PostgreSQL is unavailable. Graceful shutdown drains HTTP requests before closing `pgxpool`.
+- **Migrations (`pressly/goose/v3`):** Plain SQL migrations under `services/api/migrations/` run as explicit operational commands—never automatically during API startup.
 
 ### 3. Authentication & Authorization
 
@@ -96,14 +104,15 @@ arbah/
 
 Work proceeds in small, vertically integrated, tested milestones (per `GEMINI.md` §14):
 
-1. Repository foundation & Git workflow *(current milestone)*
-2. Backend skeleton, Docker Compose, config, structured logging, `/api/v1/health`
-3. PostgreSQL migrations & tenant/store/domain data model
-4. Identity, sessions, memberships, roles & tenant isolation tests
-5. Store configuration, verified domains, themes & feature flags
-6. Catalog, categories, variants & media
-7. Inventory & auditable stock adjustments
-8. Cart & checkout
-9. Orders & payment provider adapters
-10. Shipping, promotions & customer management
-11. Admin workflows, storefront polish, observability, backups & deployment hardening
+1. Repository foundation & Git workflow *(completed)*
+2. Backend skeleton, configuration, structured logging, middleware, `/health/live` & `/health/ready` *(completed)*
+3. PostgreSQL 18 Docker Compose, `pgxpool` connection pool, DB readiness, Goose migrations & integration tests *(completed)*
+4. Tenant/store/domain PostgreSQL schema, RLS policies & isolation tests *(completed)*
+5. Identity, sessions, memberships, roles & RBAC enforcement *(current milestone — see [Authentication & Authorization](../authentication-and-authorization.md))*
+6. Store configuration, verified domains, themes & feature flags
+7. Catalog, categories, variants & media
+8. Inventory & auditable stock adjustments
+9. Cart & checkout
+10. Orders & payment provider adapters
+11. Shipping, promotions & customer management
+12. Admin workflows, storefront polish, observability, backups & deployment hardening

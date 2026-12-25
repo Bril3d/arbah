@@ -1,0 +1,144 @@
+---
+import UnavailableView from '@/components/UnavailableView.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { fetchPublicCategoryProducts, fetchPublicProducts } from '@/lib/api-server';
+import { buildCanonicalUrl } from '@/lib/format';
+import { loadStorefrontContext } from '@/lib/store-context';
+import type { PublicProduct } from '@/lib/types';
+import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
+
+const ctx = await loadStorefrontContext(Astro);
+
+let newestProducts: PublicProduct[] = [];
+let storeHasAnyProducts = false;
+const categoryProductsBySlug: Record<string, PublicProduct[]> = {};
+
+if (ctx.ok) {
+  const homeSections = ctx.theme.pages.home.sections;
+  const needsNewest = homeSections.some(
+    (s) =>
+      s.type === 'hero_showcase' ||
+      (s.type === 'featured_products' && s.settings.filter === 'newest'),
+  );
+  const newestLimit = Math.max(
+    8,
+    ...homeSections
+      .filter((s) => s.type === 'featured_products' && s.settings.filter === 'newest')
+      .map((s) => (s.type === 'featured_products' ? s.settings.limit : 8)),
+  );
+
+  const categorySections = homeSections.filter(
+    (s) =>
+      s.type === 'featured_products' &&
+      s.settings.filter === 'category' &&
+      Boolean(s.settings.category_slug),
+  );
+
+  const slugLimits = new Map<string, number>();
+  for (const s of categorySections) {
+    if (s.type !== 'featured_products' || !s.settings.category_slug) continue;
+    const prev = slugLimits.get(s.settings.category_slug) ?? 0;
+    slugLimits.set(s.settings.category_slug, Math.max(prev, s.settings.limit));
+  }
+
+  const [newestRes, ...catResults] = await Promise.all([
+    needsNewest || slugLimits.size > 0
+      ? fetchPublicProducts(ctx.host, { limit: newestLimit, sort: 'newest' })
+      : Promise.resolve(null),
+    ...Array.from(slugLimits.entries()).map(async ([slug, limit]) => ({
+      slug,
+      res: await fetchPublicCategoryProducts(ctx.host, slug, { limit, sort: 'newest' }),
+    })),
+  ]);
+
+  if (newestRes?.ok && newestRes.data) {
+    newestProducts = newestRes.data.products ?? [];
+    storeHasAnyProducts =
+      newestProducts.length > 0 || (newestRes.data.pagination?.total ?? 0) > 0;
+  }
+
+  for (const entry of catResults) {
+    if (entry.res.ok && entry.res.data?.products) {
+      categoryProductsBySlug[entry.slug] = entry.res.data.products;
+      if (entry.res.data.products.length > 0) {
+        storeHasAnyProducts = true;
+      }
+    } else {
+      categoryProductsBySlug[entry.slug] = [];
+    }
+  }
+}
+
+const hasVisibleHomeContent =
+  ctx.ok &&
+  ctx.theme.pages.home.sections.some((section) => {
+    if (section.type === 'category_grid') {
+      return ctx.categories.length > 0;
+    }
+    if (section.type === 'featured_products') {
+      if (section.settings.filter === 'category' && section.settings.category_slug) {
+        const list = categoryProductsBySlug[section.settings.category_slug] ?? [];
+        return list.length > 0 || !storeHasAnyProducts;
+      }
+      return true;
+    }
+    return true;
+  });
+
+const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/') : undefined;
+---
+
+{!ctx.ok ? (
+  <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
+) : (
+  <StoreLayout ctx={ctx} canonicalUrl={canonical}>
+    {hasVisibleHomeContent ? (
+      <MotoSectionRenderer
+        ctx={ctx}
+        sections={ctx.theme.pages.home.sections}
+        newestProducts={newestProducts}
+        categoryProductsBySlug={categoryProductsBySlug}
+        storeHasAnyProducts={storeHasAnyProducts}
+      />
+    ) : (
+      <section class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+        <div class="border border-hairline bg-surface p-8 sm:p-12 space-y-6 card-radius">
+          <div class="space-y-2">
+            <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink">
+              {ctx.theme.brandName}
+            </h1>
+            <p class="text-base text-ink-muted max-w-[60ch]">
+              {ctx.theme.tagline}
+            </p>
+          </div>
+
+          <form method="get" action="/products" role="search" class="max-w-md flex border border-hairline bg-canvas control-radius overflow-hidden">
+            <label for="fallback-search" class="sr-only">Search catalog</label>
+            <input
+              id="fallback-search"
+              type="search"
+              name="q"
+              placeholder={ctx.theme.header.search_placeholder}
+              class="flex-1 h-11 px-4 bg-transparent text-sm text-ink focus:outline-none"
+            />
+            <button
+              type="submit"
+              class="px-5 h-11 bg-accent text-accent-ink text-xs font-semibold cursor-pointer"
+            >
+              Search
+            </button>
+          </form>
+
+          <div>
+            <a
+              href="/products"
+              class="inline-flex items-center justify-center bg-accent text-accent-ink px-6 py-3 text-sm font-semibold control-radius hover:opacity-90 transition-opacity"
+            >
+              Browse catalog
+            </a>
+          </div>
+        </div>
+      </section>
+    )}
+  </StoreLayout>
+)}

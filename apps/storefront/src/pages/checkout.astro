@@ -1,0 +1,63 @@
+---
+import CheckoutIsland from '@/components/CheckoutIsland';
+import UnavailableView from '@/components/UnavailableView.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { fetchPublicCart, fetchPublicPaymentMethods } from '@/lib/api-server';
+import { buildCanonicalUrl } from '@/lib/format';
+import { loadStorefrontContext } from '@/lib/store-context';
+import type { Cart, PublicPaymentMethod } from '@/lib/types';
+
+const ctx = await loadStorefrontContext(Astro);
+
+let initialCart: Cart | null = null;
+let paymentMethods: PublicPaymentMethod[] = [];
+
+if (ctx.ok) {
+  const cookieHeader = Astro.request.headers.get('cookie');
+  const hasCartCookie = Boolean(cookieHeader && cookieHeader.includes('arbah_cart='));
+
+  const [cartRes, payRes] = await Promise.all([
+    hasCartCookie ? fetchPublicCart(ctx.host, cookieHeader) : Promise.resolve(null),
+    fetchPublicPaymentMethods(ctx.host),
+  ]);
+
+  if (cartRes?.ok && cartRes.data?.cart) {
+    initialCart = cartRes.data.cart;
+  }
+  if (payRes.ok && payRes.data?.payment_methods) {
+    paymentMethods = payRes.data.payment_methods;
+  }
+}
+
+const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/checkout') : undefined;
+---
+
+{!ctx.ok ? (
+  <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
+) : (
+  <StoreLayout
+    ctx={ctx}
+    title={`Checkout — ${ctx.theme.brandName}`}
+    description={`Complete your order at ${ctx.theme.brandName}.`}
+    canonicalUrl={canonical}
+    minimalNav={true}
+  >
+    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8">
+      <div class="border-b border-hairline pb-5 flex items-baseline justify-between">
+        <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink">
+          Guest checkout
+        </h1>
+        <a href="/cart" class="text-xs font-semibold text-ink-muted hover:text-ink underline underline-offset-4">
+          Return to cart
+        </a>
+      </div>
+
+      <CheckoutIsland
+        client:load
+        initialCart={initialCart}
+        paymentMethods={paymentMethods}
+        storeCurrency={ctx.store.currency_code}
+      />
+    </section>
+  </StoreLayout>
+)}

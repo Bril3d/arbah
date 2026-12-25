@@ -1,0 +1,57 @@
+---
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+}
+
+const { ctx } = Astro.props;
+const topCategories = ctx.categories.filter((c) => !c.parent_id).slice(0, 4);
+const footer = ctx.theme.footer;
+---
+
+<footer class="border-t border-hairline bg-surface mt-16">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-10">
+    <div class="md:col-span-5 space-y-3">
+      <div class="font-display text-lg font-bold tracking-tight text-ink">
+        {ctx.theme.brandName}
+      </div>
+      <p class="text-sm text-ink-muted max-w-sm leading-relaxed">
+        {ctx.theme.tagline}
+      </p>
+      {footer.support_note && (
+        <p class="text-xs text-ink-muted max-w-sm leading-relaxed">
+          {footer.support_note}
+        </p>
+      )}
+      {footer.show_store_meta && (
+        <p class="text-xs text-ink-muted tabular-nums pt-1">
+          {ctx.store.domain} · {ctx.store.currency_code} · {ctx.store.time_zone}
+        </p>
+      )}
+    </div>
+
+    <div class="md:col-span-4 space-y-2.5 text-sm">
+      <div class="font-semibold text-ink">Catalog</div>
+      <ul class="space-y-2 text-ink-muted">
+        <li><a href="/products" class="hover:text-ink transition-colors">All products</a></li>
+        {topCategories.map((cat) => (
+          <li>
+            <a href={`/categories/${encodeURIComponent(cat.slug)}`} class="hover:text-ink transition-colors">
+              {cat.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <div class="md:col-span-3 space-y-2.5 text-sm">
+      <div class="font-semibold text-ink">Orders & checkout</div>
+      <ul class="space-y-2 text-ink-muted">
+        <li><a href="/cart" class="hover:text-ink transition-colors">Shopping cart</a></li>
+        <li><a href="/checkout" class="hover:text-ink transition-colors">Guest checkout</a></li>
+        <li><a href="/orders/lookup" class="hover:text-ink transition-colors">Track order</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>

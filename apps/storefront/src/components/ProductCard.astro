@@ -1,0 +1,16 @@
+---
+import type { PublicProduct } from '@/lib/types';
+import MotoProductCard from '@/themes/moto/MotoProductCard.astro';
+
+interface Props {
+  product: PublicProduct;
+  featured?: boolean;
+  showSku?: boolean;
+  showStockBadge?: boolean;
+  index?: number;
+}
+
+const props = Astro.props;
+---
+
+<MotoProductCard {...props} />

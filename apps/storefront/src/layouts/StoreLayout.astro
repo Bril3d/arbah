@@ -1,0 +1,26 @@
+---
+import type { StorefrontContext } from '@/lib/store-context';
+import { resolveThemeDefinition } from '@/lib/theme-registry';
+import MotoLayout from '@/themes/moto/MotoLayout.astro';
+
+interface Props {
+  ctx: StorefrontContext;
+  title?: string;
+  description?: string;
+  canonicalUrl?: string;
+  ogType?: string;
+  jsonLd?: Record<string, unknown>;
+  minimalNav?: boolean;
+  searchQuery?: string;
+}
+
+const { ctx, ...rest } = Astro.props;
+// Resolve through the compile-time allowlisted theme registry (moto implemented; others fall back deterministically).
+const resolved = resolveThemeDefinition(ctx.themeKey);
+---
+
+{resolved.resolvedKey === 'moto' && (
+  <MotoLayout ctx={ctx} {...rest}>
+    <slot />
+  </MotoLayout>
+)}

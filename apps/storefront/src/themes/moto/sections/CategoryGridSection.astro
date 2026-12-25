@@ -1,0 +1,99 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import type { CategoryGridSettings } from '@/lib/section-registry';
+import { sanitizeSafeAssetUrl } from '@/lib/theme';
+import type { PublicCategory } from '@/lib/types';
+import { resolveMotoCategoryImage } from '../demo-media';
+
+interface Props {
+  settings: CategoryGridSettings;
+  categories: PublicCategory[];
+}
+
+const { settings, categories } = Astro.props;
+const visibleCategories = categories.slice(0, settings.max_items);
+---
+
+{visibleCategories.length > 0 && (
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 border-b border-hairline">
+    <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 sm:gap-4 mb-6">
+      <div class="space-y-1 min-w-0">
+        <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+          {settings.heading}
+        </h2>
+        {settings.subheading && (
+          <p class="text-sm text-ink-muted max-w-[65ch]">{settings.subheading}</p>
+        )}
+      </div>
+      <a
+        href="/products"
+        class="text-sm font-semibold text-ink hover:text-accent underline underline-offset-4 shrink-0 self-start sm:self-auto"
+      >
+        All categories
+      </a>
+    </div>
+
+    <div
+      class={
+        settings.layout === 'rail'
+          ? 'flex gap-4 overflow-x-auto pb-2 snap-x'
+          : visibleCategories.length === 2
+            ? 'grid grid-cols-1 sm:grid-cols-2 gap-5'
+            : visibleCategories.length === 5 || visibleCategories.length === 10
+              ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4'
+              : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
+      }
+    >
+      {visibleCategories.map((cat, idx) => {
+        const merchantImg = sanitizeSafeAssetUrl(cat.image_url);
+        const demoImg = merchantImg ? null : resolveMotoCategoryImage(cat, idx);
+        const imgUrl = merchantImg || demoImg?.src || null;
+        const imgAlt = merchantImg ? cat.name : (demoImg?.alt || cat.name);
+        return (
+          <a
+            href={`/categories/${encodeURIComponent(cat.slug)}`}
+            class={`group border border-hairline bg-surface overflow-hidden hover:border-ink transition-colors card-radius flex flex-col ${
+              settings.layout === 'rail' ? 'min-w-72 snap-start shrink-0' : ''
+            }`}
+          >
+            {imgUrl && (
+              <div class={`w-full bg-muted border-b border-hairline overflow-hidden ${visibleCategories.length === 2 ? 'aspect-[16/9]' : 'aspect-[4/3]'}`}>
+                <ResponsiveImage
+                  src={imgUrl}
+                  alt={imgAlt}
+                  variants={demoImg?.variants}
+                  width={demoImg?.width ?? 800}
+                  height={demoImg?.height ?? 600}
+                  sizes={visibleCategories.length === 2 ? '(max-width: 640px) 100vw, 50vw' : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'}
+                  preferredWidth={800}
+                  loading="lazy"
+                  decoding="async"
+                  class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              </div>
+            )}
+            <div class="p-4 sm:p-5 flex items-center justify-between gap-4">
+              <div class="min-w-0 space-y-1">
+                <div class={`font-display font-semibold text-ink group-hover:text-accent transition-colors leading-snug ${visibleCategories.length === 5 || visibleCategories.length === 10 ? 'text-sm sm:text-base line-clamp-2' : 'text-lg truncate'}`}>
+                  {cat.name}
+                </div>
+                {cat.description && (
+                  <p class="text-xs text-ink-muted line-clamp-2">{cat.description}</p>
+                )}
+              </div>
+              <span
+                class="w-8 h-8 border border-hairline bg-canvas flex items-center justify-center text-ink-muted group-hover:border-ink group-hover:text-ink shrink-0 control-radius transition-colors"
+                aria-hidden="true"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </span>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+  </section>
+)}

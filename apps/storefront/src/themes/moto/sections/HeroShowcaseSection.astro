@@ -1,0 +1,195 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import { formatPriceRange } from '@/lib/format';
+import type { HeroShowcaseSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+import type { PublicProduct } from '@/lib/types';
+import { resolveMotoHeroImage } from '../demo-media';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: HeroShowcaseSettings;
+  leadProduct?: PublicProduct | null;
+}
+
+const { ctx, settings, leadProduct = null } = Astro.props;
+const demoHero = settings.image_url ? null : resolveMotoHeroImage(ctx.store.store_slug, settings.image_alt || ctx.theme.brandName);
+const heroSrc = settings.image_url || demoHero?.src || null;
+const heroAlt = settings.image_alt || demoHero?.alt || ctx.theme.brandName;
+---
+
+<section class="border-b border-hairline bg-surface">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+    <div class="lg:col-span-6 space-y-5">
+      <h1 class="font-display text-3xl sm:text-5xl font-bold tracking-tight text-ink leading-[1.06] max-w-[20ch]">
+        {settings.heading}
+      </h1>
+
+      {settings.subheading && (
+        <p class="text-base sm:text-lg text-ink-muted leading-relaxed max-w-[54ch]">
+          {settings.subheading}
+        </p>
+      )}
+
+      {settings.show_search_bar && (
+        <form
+          method="get"
+          action="/products"
+          role="search"
+          class="max-w-lg flex border border-hairline bg-canvas control-radius overflow-hidden"
+        >
+          <label for="hero-catalog-search" class="sr-only">Search catalog</label>
+          <input
+            id="hero-catalog-search"
+            type="search"
+            name="q"
+            placeholder={ctx.theme.header.search_placeholder}
+            class="flex-1 min-w-0 h-11 px-4 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+          />
+          <button
+            type="submit"
+            class="px-5 h-11 bg-header text-header-ink text-xs sm:text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+          >
+            Search
+          </button>
+        </form>
+      )}
+
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <a
+          href={settings.primary_cta_href}
+          class="inline-flex items-center justify-center bg-accent text-accent-ink px-6 py-3 text-sm font-semibold control-radius hover:opacity-90 transition-opacity"
+        >
+          {settings.primary_cta_label}
+        </a>
+
+        {settings.secondary_cta_label && settings.secondary_cta_href && (
+          <a
+            href={settings.secondary_cta_href}
+            class="inline-flex items-center justify-center border border-hairline bg-surface hover:border-ink text-ink px-5 py-3 text-sm font-semibold control-radius transition-colors"
+          >
+            {settings.secondary_cta_label}
+          </a>
+        )}
+      </div>
+
+      {settings.highlights.length > 0 && (
+        <ul class="flex flex-wrap gap-2 pt-1" aria-label="Store highlights">
+          {settings.highlights.map((item) => (
+            <li class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-canvas border border-hairline text-xs text-ink-muted control-radius">
+              <span class="w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden="true" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+
+    <div class="lg:col-span-6 space-y-3">
+      {heroSrc ? (
+        <div class="border border-hairline bg-header overflow-hidden card-radius">
+          <div class="aspect-[4/3] w-full bg-header relative overflow-hidden">
+            <ResponsiveImage
+              src={heroSrc}
+              alt={heroAlt}
+              variants={demoHero?.variants}
+              width={demoHero?.width ?? 1200}
+              height={demoHero?.height ?? 900}
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              preferredWidth={1200}
+              loading="eager"
+              decoding="async"
+              fetchpriority="high"
+              class="w-full h-full object-cover"
+            />
+          </div>
+          {leadProduct && (
+            <div class="bg-header text-header-ink px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10">
+              <div class="min-w-0">
+                <div class="text-[11px] opacity-75 truncate">
+                  {leadProduct.brand ? `${leadProduct.brand} · Featured listing` : 'Featured active listing'}
+                </div>
+                <a
+                  href={`/products/${encodeURIComponent(leadProduct.slug)}`}
+                  class="font-display text-sm sm:text-base font-semibold hover:underline underline-offset-4 truncate block"
+                >
+                  {leadProduct.name}
+                </a>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <span class="text-sm font-bold tabular-nums">{formatPriceRange(leadProduct)}</span>
+                <a
+                  href={`/products/${encodeURIComponent(leadProduct.slug)}`}
+                  class="px-3 py-1.5 bg-surface text-ink text-xs font-semibold control-radius hover:opacity-90 transition-opacity"
+                >
+                  View
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : leadProduct ? (
+        <div class="border border-hairline bg-canvas p-6 sm:p-7 space-y-4 card-radius">
+          <div class="flex items-center justify-between gap-2 text-xs text-ink-muted border-b border-hairline pb-3">
+            <span class="font-medium text-ink">Featured active listing</span>
+            {leadProduct.sku && (
+              <span class="font-mono-code bg-surface px-2 py-0.5 border border-hairline text-ink">
+                {leadProduct.sku}
+              </span>
+            )}
+          </div>
+
+          <div class="space-y-2">
+            {leadProduct.brand && (
+              <div class="text-xs font-medium text-ink-muted">{leadProduct.brand}</div>
+            )}
+            <h2 class="font-display text-2xl font-bold text-ink tracking-tight leading-snug">
+              <a
+                href={`/products/${encodeURIComponent(leadProduct.slug)}`}
+                class="hover:text-accent transition-colors"
+              >
+                {leadProduct.name}
+              </a>
+            </h2>
+            {leadProduct.short_description && (
+              <p class="text-sm text-ink-muted leading-relaxed line-clamp-3">
+                {leadProduct.short_description}
+              </p>
+            )}
+          </div>
+
+          <div class="pt-3 border-t border-hairline flex items-center justify-between gap-4">
+            <div class="space-y-0.5">
+              <div class="text-lg font-bold tabular-nums text-ink">
+                {formatPriceRange(leadProduct)}
+              </div>
+              <div class={`text-xs font-medium ${leadProduct.in_stock ? 'text-success' : 'text-danger'}`}>
+                {leadProduct.in_stock ? 'In stock' : 'Out of stock'}
+              </div>
+            </div>
+            <a
+              href={`/products/${encodeURIComponent(leadProduct.slug)}`}
+              class="px-4 py-2 border border-ink bg-surface text-xs font-semibold text-ink hover:bg-muted control-radius transition-colors"
+            >
+              Inspect part
+            </a>
+          </div>
+        </div>
+      ) : (
+        <div class="border border-hairline bg-muted p-7 aspect-[4/3] flex flex-col justify-between card-radius">
+          <div class="flex items-center justify-between text-xs text-ink-muted border-b border-hairline pb-3">
+            <span>{ctx.store.domain}</span>
+            <span class="tabular-nums">{ctx.store.currency_code}</span>
+          </div>
+          <div class="space-y-2">
+            <div class="font-display text-2xl sm:text-3xl font-bold text-ink">{ctx.theme.brandName}</div>
+            <p class="text-sm text-ink-muted max-w-xs">{ctx.theme.tagline}</p>
+          </div>
+          <div class="text-xs text-ink-muted border-t border-hairline pt-3">
+            Verified storefront catalog
+          </div>
+        </div>
+      )}
+    </div>
+  </div>
+</section>

@@ -1,0 +1,160 @@
+# Production stack override — bypasses compose.override.yaml when invoked as:
+#   docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml up -d --build
+#
+# Network isolation:
+#   - `backend` (internal: true): postgres, api (metrics :9091), migrate
+#   - `edge`: caddy (only container publishing 80/443), api (:8080), storefront (:4321), admin (:8080)
+# PostgreSQL ports, MinIO consoles, and API metrics are NEVER published publicly.
+
+services:
+  postgres:
+    networks:
+      - backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 1g
+    cpus: "1.5"
+
+  api:
+    networks:
+      - backend
+      - edge
+    tmpfs:
+      - /tmp
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: info
+      METRICS_ADDR: ${METRICS_ADDR:-0.0.0.0:9091}
+      SESSION_COOKIE_SECURE: "true"
+      CART_COOKIE_SECURE: "true"
+      CSRF_SECRET: ${CSRF_SECRET:?CSRF_SECRET must be set for production}
+      API_CORS_ALLOWED_ORIGINS: ${API_CORS_ALLOWED_ORIGINS:?API_CORS_ALLOWED_ORIGINS must be set for production}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES must be set for production}
+      S3_PROVIDER: ${S3_PROVIDER:-r2}
+      S3_ENDPOINT: ${S3_ENDPOINT:?S3_ENDPOINT must be set for production}
+      S3_BUCKET: ${S3_BUCKET:?S3_BUCKET must be set for production}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID must be set for production}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY must be set for production}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    mem_limit: 512m
+    cpus: "1.0"
+
+  migrate:
+    networks:
+      - backend
+    tmpfs:
+      - /tmp
+
+  storefront:
+    build:
+      context: ./apps/storefront
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "4321"
+      API_BASE_URL: http://api:8080/api/v1
+      STOREFRONT_TRUST_FORWARDED_HOST: "true"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 512m
+    cpus: "1.0"
+
+  admin:
+    build:
+      context: ./apps/admin
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${PUBLIC_ADMIN_API_BASE_URL:?PUBLIC_ADMIN_API_BASE_URL must be set for production}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 128m
+    cpus: "0.5"
+
+  caddy:
+    image: caddy:2.9.1-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      storefront:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    networks:
+      - edge
+      - backend
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL must be set for production}
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN must be set for production}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?ADMIN_DOMAIN must be set for production}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    mem_limit: 256m
+    cpus: "0.5"
+
+networks:
+  edge:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:

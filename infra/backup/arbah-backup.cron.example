@@ -1,0 +1,5 @@
+# Example cron entry for daily encrypted PostgreSQL backups at 02:30 UTC:
+# Install via: sudo crontab -e
+30 2 * * * set -a && . /opt/arbah/.env.production && set +a && cd /opt/arbah && /opt/arbah/infra/backup/backup-postgres.sh >> /var/log/arbah-backup.log 2>&1
+# Weekly expired guest cart cleanup at 03:15 UTC Sundays:
+15 3 * * 0 docker compose -f /opt/arbah/compose.yaml -f /opt/arbah/compose.prod.yaml --env-file /opt/arbah/.env.production exec -T api /usr/local/bin/api -cleanup-carts >> /var/log/arbah-cart-cleanup.log 2>&1

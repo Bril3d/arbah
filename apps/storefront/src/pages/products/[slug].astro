@@ -1,0 +1,404 @@
+---
+import ProductPurchaseIsland from '@/components/ProductPurchaseIsland';
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import UnavailableView from '@/components/UnavailableView.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { fetchPublicProduct } from '@/lib/api-server';
+import {
+  buildCanonicalUrl,
+  buildProductImageFallback,
+  buildProductJsonLd,
+  extractOptionAxes,
+} from '@/lib/format';
+import { loadStorefrontContext } from '@/lib/store-context';
+import type { PublicProduct } from '@/lib/types';
+import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
+import { resolveMotoProductGallery } from '@/themes/moto/demo-media';
+
+const ctx = await loadStorefrontContext(Astro);
+const slug = Astro.params['slug'] ?? '';
+
+let product: PublicProduct | null = null;
+let notFound = false;
+
+if (ctx.ok) {
+  const res = await fetchPublicProduct(ctx.host, slug);
+  if (res.ok && res.data?.product) {
+    product = res.data.product;
+  } else {
+    notFound = true;
+    Astro.response.status = res.status === 503 ? 503 : 404;
+  }
+}
+
+const canonical =
+  ctx.ok && product
+    ? buildCanonicalUrl(ctx.store.domain, `/products/${encodeURIComponent(product.slug)}`)
+    : undefined;
+const jsonLd =
+  ctx.ok && product && canonical
+    ? buildProductJsonLd(ctx.store, product, canonical)
+    : undefined;
+const merchantPrimaryImage = product ? (product.image_url ?? buildProductImageFallback(product)) : null;
+const hasMerchantPrimary = Boolean(
+  product && (merchantPrimaryImage || (product.image_variants && product.image_variants.length > 0)),
+);
+const demoGallery = product ? resolveMotoProductGallery(product) : [];
+const primaryDemo = !hasMerchantPrimary ? demoGallery[0] ?? null : null;
+const primaryImage = hasMerchantPrimary ? merchantPrimaryImage : primaryDemo?.src ?? null;
+const primaryVariants = hasMerchantPrimary ? product?.image_variants : primaryDemo?.variants;
+const primaryWidth = hasMerchantPrimary ? product?.image_width : primaryDemo?.width;
+const primaryHeight = hasMerchantPrimary ? product?.image_height : primaryDemo?.height;
+const primaryAlt = product
+  ? hasMerchantPrimary
+    ? product.image_alt || product.name
+    : primaryDemo?.alt || product.name
+  : '';
+
+interface GalleryThumb {
+  src: string;
+  alt: string;
+  srcset?: string;
+}
+const galleryThumbs: GalleryThumb[] = [];
+if (product && product.images && product.images.length > 0) {
+  for (const img of product.images) {
+    galleryThumbs.push({
+      src: img.url,
+      alt: img.alt_text || product.name,
+      srcset: img.variants?.map((v) => `${v.url} ${v.width}w`).join(', '),
+    });
+  }
+} else if (product && primaryImage) {
+  galleryThumbs.push({
+    src: primaryImage,
+    alt: primaryAlt,
+    srcset: primaryVariants?.map((v) => `${v.url} ${v.width}w`).join(', '),
+  });
+  for (const item of demoGallery) {
+    if (!hasMerchantPrimary && item.asset.id === primaryDemo?.asset.id) continue;
+    galleryThumbs.push({
+      src: item.src,
+      alt: item.alt,
+      srcset: item.variants.map((v) => `${v.url} ${v.width}w`).join(', '),
+    });
+  }
+}
+
+const productSettings = ctx.ok
+  ? ctx.theme.pages.product.settings
+  : { show_specs_table: true, show_weight: true, show_compatibility_notice: false };
+const productSections = ctx.ok ? ctx.theme.pages.product.sections : [];
+
+interface SpecRow {
+  label: string;
+  value: string;
+  mono?: boolean;
+}
+
+const specRows: SpecRow[] = [];
+if (product) {
+  if (product.brand) {
+    specRows.push({ label: 'Brand', value: product.brand });
+  }
+  const primarySku =
+    product.product_type === 'simple'
+      ? product.sku
+      : product.variants && product.variants.length > 0
+        ? product.variants.map((v) => v.sku).filter(Boolean).join(', ')
+        : product.sku;
+  if (primarySku) {
+    specRows.push({ label: 'SKU', value: primarySku, mono: true });
+  }
+  specRows.push({
+    label: 'Configuration',
+    value: product.product_type === 'variable' ? 'Variable options' : 'Standard specification',
+  });
+  const variantWeights = (product.variants ?? [])
+    .map((v) => v.weight_grams)
+    .filter((w): w is number => typeof w === 'number' && w > 0);
+  const resolvedWeight =
+    typeof product.weight_grams === 'number' && product.weight_grams > 0
+      ? `${product.weight_grams} g`
+      : variantWeights.length > 0
+        ? `${Array.from(new Set(variantWeights)).join(' / ')} g`
+        : null;
+  if (productSettings.show_weight && resolvedWeight) {
+    specRows.push({ label: 'Weight', value: resolvedWeight });
+  }
+  if (product.categories && product.categories.length > 0) {
+    specRows.push({
+      label: 'Categories',
+      value: product.categories.map((c) => c.name).join(', '),
+    });
+  }
+  if (product.variants && product.variants.length > 0) {
+    const axes = extractOptionAxes(product.variants);
+    for (const axis of axes) {
+      specRows.push({
+        label: axis.name,
+        value: axis.values.join(', '),
+      });
+    }
+  }
+}
+
+const verifiedCompatibility =
+  product && Array.isArray(product.compatibility) && product.compatibility.length > 0
+    ? product.compatibility
+    : null;
+---
+
+{!ctx.ok ? (
+  <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
+) : notFound || !product ? (
+  <StoreLayout ctx={ctx} title={`Product not found — ${ctx.theme.brandName}`}>
+    <section class="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
+      <h1 class="font-display text-3xl sm:text-4xl font-bold text-ink">Product not found</h1>
+      <p class="text-sm text-ink-muted">This product is unavailable or no longer active in this storefront.</p>
+      <div>
+        <a
+          href="/products"
+          class="inline-block bg-accent text-accent-ink px-5 py-2.5 text-sm font-semibold control-radius"
+        >
+          Browse all products
+        </a>
+      </div>
+    </section>
+  </StoreLayout>
+) : (
+  <StoreLayout
+    ctx={ctx}
+    title={product.seo_title || `${product.name} — ${ctx.theme.brandName}`}
+    description={product.seo_description || product.short_description || ctx.theme.seoDescription}
+    canonicalUrl={canonical}
+    ogType="product"
+    jsonLd={jsonLd}
+  >
+    <article class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <nav aria-label="Breadcrumb" class="mb-6 text-xs text-ink-muted flex flex-wrap items-center gap-2">
+        <a href="/" class="hover:text-ink">Home</a>
+        <span>/</span>
+        <a href="/products" class="hover:text-ink">Products</a>
+        {product.categories && product.categories[0] && (
+          <>
+            <span>/</span>
+            <a
+              href={`/categories/${encodeURIComponent(product.categories[0].slug)}`}
+              class="hover:text-ink"
+            >
+              {product.categories[0].name}
+            </a>
+          </>
+        )}
+        <span>/</span>
+        <span class="text-ink font-medium">{product.name}</span>
+      </nav>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        <div class="lg:col-span-7 space-y-4">
+          <div class="aspect-[5/4] sm:aspect-[4/3] border border-hairline bg-muted overflow-hidden card-radius">
+            {primaryImage || (primaryVariants && primaryVariants.length > 0) ? (
+              <ResponsiveImage
+                id="pdp-main-image"
+                src={primaryImage}
+                alt={primaryAlt}
+                variants={primaryVariants}
+                width={primaryWidth}
+                height={primaryHeight}
+                sizes="(max-width: 1024px) 100vw, 58vw"
+                preferredWidth={1200}
+                loading="eager"
+                decoding="async"
+                fetchpriority="high"
+                class="w-full h-full object-cover"
+              />
+            ) : (
+              <div class="w-full h-full p-6 sm:p-10 flex flex-col justify-between bg-muted">
+                <div class="flex items-center justify-between gap-2 text-xs text-ink-muted border-b border-hairline pb-3">
+                  <span class="font-semibold text-ink">{product.brand || ctx.theme.brandName}</span>
+                  {product.sku && (
+                    <span class="font-mono-code bg-surface px-2 py-0.5 border border-hairline text-ink">
+                      {product.sku}
+                    </span>
+                  )}
+                </div>
+                <div class="font-display text-3xl sm:text-4xl font-bold text-ink tracking-tight leading-tight max-w-lg">
+                  {product.name}
+                </div>
+                <div class="flex items-center justify-between text-xs text-ink-muted border-t border-hairline pt-3">
+                  <span>{product.categories?.map((c) => c.name).join(', ') || 'Store catalog'}</span>
+                  <span class="tabular-nums font-medium">{product.currency_code}</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {galleryThumbs.length > 1 && (
+            <div class="grid grid-cols-3 gap-3" role="group" aria-label="Product image gallery">
+              {galleryThumbs.map((thumb, idx) => (
+                <button
+                  type="button"
+                  data-pdp-thumb
+                  data-src={thumb.src}
+                  data-srcset={thumb.srcset ?? ''}
+                  data-alt={thumb.alt}
+                  aria-pressed={idx === 0 ? 'true' : 'false'}
+                  class={`aspect-[4/3] border overflow-hidden bg-muted cursor-pointer card-radius transition-colors ${
+                    idx === 0 ? 'border-ink ring-1 ring-ink' : 'border-hairline hover:border-ink'
+                  }`}
+                >
+                  <img
+                    src={thumb.src}
+                    alt={thumb.alt}
+                    loading="lazy"
+                    decoding="async"
+                    width="400"
+                    height="300"
+                    onerror="this.style.display='none';"
+                    class="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+
+          {product.description && (
+            <div class="bg-surface border border-hairline p-6 sm:p-8 space-y-3 card-radius">
+              <h2 class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
+                Product overview
+              </h2>
+              <p class="text-sm sm:text-base text-ink-muted leading-relaxed whitespace-pre-line max-w-[70ch]">
+                {product.description}
+              </p>
+            </div>
+          )}
+
+          {productSettings.show_specs_table && specRows.length > 0 && (
+            <section class="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius" aria-labelledby="specs-heading">
+              <h2 id="specs-heading" class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
+                Technical specifications
+              </h2>
+              <dl class="divide-y divide-hairline text-sm">
+                {specRows.map((row) => (
+                  <div class="py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
+                    <dt class="text-ink-muted font-medium">{row.label}</dt>
+                    <dd class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs sm:text-sm' : ''}`}>
+                      {row.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
+          {verifiedCompatibility ? (
+            <section class="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius" aria-labelledby="compat-heading">
+              <h2 id="compat-heading" class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
+                Verified vehicle compatibility
+              </h2>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm border-collapse">
+                  <thead>
+                    <tr class="border-b border-hairline text-xs text-ink-muted">
+                      <th class="py-2 pr-4 font-semibold">Make</th>
+                      <th class="py-2 pr-4 font-semibold">Model</th>
+                      <th class="py-2 pr-4 font-semibold">Years</th>
+                      <th class="py-2 font-semibold">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-hairline">
+                    {verifiedCompatibility.map((fit) => (
+                      <tr>
+                        <td class="py-2.5 pr-4 font-medium text-ink">{fit.make}</td>
+                        <td class="py-2.5 pr-4 text-ink">{fit.model}</td>
+                        <td class="py-2.5 pr-4 tabular-nums text-ink-muted">
+                          {fit.year_start && fit.year_end
+                            ? `${fit.year_start}–${fit.year_end}`
+                            : fit.year_start ?? fit.year_end ?? '—'}
+                        </td>
+                        <td class="py-2.5 text-ink-muted">{fit.notes || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : productSettings.show_compatibility_notice ? (
+            <section class="bg-surface border border-hairline p-5 sm:p-6 space-y-1.5 card-radius" aria-labelledby="compat-notice-heading">
+              <h2 id="compat-notice-heading" class="font-display text-base font-bold text-ink">
+                Fitment verification
+              </h2>
+              <p class="text-sm text-ink-muted leading-relaxed">
+                Contact store support with your vehicle model or VIN to verify fitment before ordering.
+              </p>
+            </section>
+          ) : null}
+        </div>
+
+        <aside class="lg:col-span-5 lg:sticky lg:top-28 bg-surface border border-hairline p-6 sm:p-8 space-y-6 card-radius">
+          <div class="space-y-2">
+            {product.brand && <div class="text-xs font-semibold text-ink-muted">{product.brand}</div>}
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink leading-tight">
+              {product.name}
+            </h1>
+            {product.short_description && (
+              <p class="text-sm text-ink-muted leading-relaxed">{product.short_description}</p>
+            )}
+          </div>
+
+          <ProductPurchaseIsland client:load product={product} />
+
+          {product.categories && product.categories.length > 0 && (
+            <div class="pt-4 border-t border-hairline flex flex-wrap gap-2">
+              {product.categories.map((cat) => (
+                <a
+                  href={`/categories/${encodeURIComponent(cat.slug)}`}
+                  class="px-2.5 py-1 text-xs border border-hairline bg-canvas text-ink-muted hover:text-ink hover:border-ink control-radius"
+                >
+                  {cat.name}
+                </a>
+              ))}
+            </div>
+          )}
+        </aside>
+      </div>
+    </article>
+
+    {productSections.length > 0 && (
+      <MotoSectionRenderer ctx={ctx} sections={productSections} />
+    )}
+
+    {galleryThumbs.length > 1 && (
+      <script is:inline>
+        document.querySelectorAll('[data-pdp-thumb]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const main = document.getElementById('pdp-main-image');
+            if (!main) return;
+            const nextSrc = btn.getAttribute('data-src');
+            const nextSrcSet = btn.getAttribute('data-srcset');
+            const nextAlt = btn.getAttribute('data-alt');
+            if (nextSrc) {
+              main.style.display = '';
+              main.setAttribute('src', nextSrc);
+            }
+            if (nextSrcSet) {
+              main.setAttribute('srcset', nextSrcSet);
+            } else {
+              main.removeAttribute('srcset');
+            }
+            if (nextAlt) main.setAttribute('alt', nextAlt);
+            document.querySelectorAll('[data-pdp-thumb]').forEach((other) => {
+              const active = other === btn;
+              other.setAttribute('aria-pressed', active ? 'true' : 'false');
+              other.classList.toggle('border-ink', active);
+              other.classList.toggle('ring-1', active);
+              other.classList.toggle('ring-ink', active);
+              other.classList.toggle('border-hairline', !active);
+            });
+          });
+        });
+      </script>
+    )}
+  </StoreLayout>
+)}
