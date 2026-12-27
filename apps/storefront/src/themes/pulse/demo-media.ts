@@ -26,7 +26,8 @@ const DEFAULT_WIDTHS = [400, 800, 1200] as const;
 const HERO_WIDTHS = [800, 1200, 1600] as const;
 
 /**
- * Seeded Unsplash clothing & streetwear photo URLs for Pulse theme demo fallbacks.
+ * Curated, Playwright-verified (all HTTP 200 & naturalWidth > 0) Unsplash clothing & streetwear
+ * photos strictly for Pulse theme demo fallbacks.
  * Merchant-uploaded media (`image_url`, `image_variants`) always takes precedence when present.
  * Set `STOREFRONT_ENABLE_DEMO_MEDIA=false` to disable stock demo fallbacks in production.
  */
@@ -34,7 +35,7 @@ export const PULSE_DEMO_ASSETS: Readonly<Record<string, PulseDemoAsset>> = {
   'pulse-hero-main': {
     id: 'pulse-hero-main',
     photoId: 'photo-1529139574466-a303027c1d8b',
-    subject: 'Editorial streetwear fashion model portrait with sunglasses',
+    subject: 'Editorial streetwear model in red top and bold sunglasses',
     alt: 'Editorial fashion model in bold streetwear outerwear and sunglasses',
     width: 1200,
     height: 1500,
@@ -44,77 +45,67 @@ export const PULSE_DEMO_ASSETS: Readonly<Record<string, PulseDemoAsset>> = {
   'pulse-drop-outerwear': {
     id: 'pulse-drop-outerwear',
     photoId: 'photo-1551028719-00167b16eac5',
-    subject: 'Black statement outerwear jacket',
-    alt: 'Black structured streetwear jacket closeup',
+    subject: 'Black statement leather moto outerwear jacket',
+    alt: 'Black structured leather streetwear jacket closeup',
     width: 800,
     height: 1000,
-    tags: ['jacket', 'outerwear', 'leather', 'black', 'drop', 'promo'],
+    tags: ['jacket', 'outerwear', 'leather', 'black', 'drop', 'puffer'],
     sourceUrl: 'https://unsplash.com/s/photos/black-jacket',
   },
-  'pulse-col-streetwear': {
-    id: 'pulse-col-streetwear',
+  'pulse-col-yellow-set': {
+    id: 'pulse-col-yellow-set',
     photoId: 'photo-1515886657613-9f3515b0c78f',
-    subject: 'Vibrant urban streetwear outfit set',
-    alt: 'Model wearing bright coordinated streetwear set',
+    subject: 'Vibrant yellow tracksuit streetwear set outdoors',
+    alt: 'Model wearing bright yellow coordinated streetwear tracksuit',
     width: 800,
     height: 1067,
-    tags: ['y2k', 'set', 'tracksuit', 'sporty', 'streetwear', 'yellow', 'urban'],
+    tags: ['y2k', 'set', 'tracksuit', 'sporty', 'hoodie', 'yellow'],
     sourceUrl: 'https://unsplash.com/s/photos/streetwear',
   },
-  'pulse-col-techwear': {
-    id: 'pulse-col-techwear',
-    photoId: 'photo-1548883354-7622d03aca70',
-    subject: 'Heavyweight black graphic hoodie',
-    alt: 'Model in oversized black streetwear hoodie',
-    width: 800,
-    height: 1067,
-    tags: ['hoodie', 'tech', 'techwear', 'black', 'fleece', 'drop'],
-    sourceUrl: 'https://unsplash.com/s/photos/hoodie',
-  },
-  'pulse-col-denim': {
-    id: 'pulse-col-denim',
+  'pulse-col-denim-flat': {
+    id: 'pulse-col-denim-flat',
     photoId: 'photo-1516762689617-e1cffcef479d',
-    subject: 'Vintage wash denim jacket and white tee',
-    alt: 'Layered vintage wash denim jacket over white tee',
+    subject: 'Layered denim, chunky knitwear, and boots flat-lay',
+    alt: 'Layered vintage denim jeans with oversized neutral knitwear',
     width: 800,
     height: 1067,
-    tags: ['denim', 'jean', 'jacket', 'vintage', 'street', 'core'],
+    tags: ['denim', 'jean', 'knit', 'sweater', 'layer', 'flatlay'],
     sourceUrl: 'https://unsplash.com/s/photos/denim',
   },
-  'pulse-col-utility': {
-    id: 'pulse-col-utility',
-    photoId: 'photo-1617137968427-85924c800a22',
-    subject: 'Structured mens urban tailoring and layers',
-    alt: 'Contemporary menswear layered urban look',
+  'pulse-col-rack': {
+    id: 'pulse-col-rack',
+    photoId: 'photo-1512436991641-6745cdb1723f',
+    subject: 'Curated clothing capsule rack in boutique',
+    alt: 'Boutique clothing rack showing seasonal apparel capsule',
     width: 800,
     height: 1067,
-    tags: ['men', 'utility', 'tailored', 'layer', 'coat', 'minimal'],
-    sourceUrl: 'https://unsplash.com/s/photos/mens-fashion',
+    tags: ['collection', 'capsule', 'store', 'boutique', 'windbreaker'],
+    sourceUrl: 'https://unsplash.com/s/photos/clothing-store',
   },
-  'pulse-col-sporty': {
-    id: 'pulse-col-sporty',
-    photoId: 'photo-1609873814058-a8928924184a',
-    subject: 'Relaxed pullover hoodie streetwear edit',
-    alt: 'Relaxed fit hoodie styled for everyday streetwear',
-    width: 800,
-    height: 1067,
-    tags: ['hoodie', 'sweatshirt', 'sporty', 'casual', 'fleece'],
-    sourceUrl: 'https://unsplash.com/s/photos/oversized-hoodie',
-  },
-  'pulse-prod-tees': {
-    id: 'pulse-prod-tees',
+  'pulse-col-tees-rack': {
+    id: 'pulse-col-tees-rack',
     photoId: 'photo-1523381210434-271e8be1f52b',
-    subject: 'Rack of oversized cotton t-shirts',
-    alt: 'Minimal rack of heavyweight cotton t-shirts',
+    subject: 'Minimal rack of oversized cotton t-shirts',
+    alt: 'Rack of heavyweight oversized cotton t-shirts',
     width: 800,
     height: 1067,
     tags: ['tee', 't-shirt', 'shirt', 'cotton', 'oversized', 'basics'],
     sourceUrl: 'https://unsplash.com/s/photos/oversized-tshirt',
   },
+  'pulse-col-denim-woman': {
+    id: 'pulse-col-denim-woman',
+    photoId: 'photo-1762343935832-b065ea3e781b',
+    subject: 'Woman in relaxed denim jacket and dark sunglasses',
+    alt: 'Woman wearing relaxed denim jacket and dark sunglasses',
+    width: 800,
+    height: 1067,
+    tags: ['denim', 'jacket', 'women', 'sunglasses', 'street'],
+    sourceUrl: 'https://unsplash.com/s/photos/denim-jacket',
+  },
   'pulse-prod-white-tee': {
     id: 'pulse-prod-white-tee',
     photoId: 'photo-1521572163474-6864f9cf17ab',
-    subject: 'Classic crisp white tee',
+    subject: 'Classic crisp white heavyweight tee',
     alt: 'Model wearing a clean white heavyweight t-shirt',
     width: 800,
     height: 1067,
@@ -124,8 +115,8 @@ export const PULSE_DEMO_ASSETS: Readonly<Record<string, PulseDemoAsset>> = {
   'pulse-prod-red-tee': {
     id: 'pulse-prod-red-tee',
     photoId: 'photo-1521498542256-5aeb47ba2b36',
-    subject: 'Bold red graphic streetwear tee',
-    alt: 'Streetwear model wearing bold red t-shirt',
+    subject: 'Bold maroon graphic streetwear tee',
+    alt: 'Streetwear model wearing dark red graphic t-shirt',
     width: 800,
     height: 1067,
     tags: ['red', 'tee', 't-shirt', 'graphic', 'bold'],
@@ -138,116 +129,100 @@ export const PULSE_DEMO_ASSETS: Readonly<Record<string, PulseDemoAsset>> = {
     alt: 'Oversized structured blazer styled for modern streetwear',
     width: 800,
     height: 1067,
-    tags: ['blazer', 'coat', 'suit', 'tailored', 'women', 'editorial'],
+    tags: ['blazer', 'coat', 'suit', 'tailored', 'utility'],
     sourceUrl: 'https://unsplash.com/s/photos/blazer',
   },
-  'pulse-prod-capsule': {
-    id: 'pulse-prod-capsule',
-    photoId: 'photo-1512436991641-6745cdb1723f',
-    subject: 'Curated clothing capsule rack',
-    alt: 'Boutique clothing rack showing seasonal apparel capsule',
+  'pulse-prod-hoodie-clean': {
+    id: 'pulse-prod-hoodie-clean',
+    photoId: 'photo-1609873814058-a8928924184a',
+    subject: 'Relaxed pullover hoodie streetwear edit',
+    alt: 'Relaxed fit hoodie styled for everyday streetwear',
     width: 800,
     height: 1067,
-    tags: ['collection', 'capsule', 'store', 'boutique', 'apparel'],
-    sourceUrl: 'https://unsplash.com/s/photos/clothing-store',
+    tags: ['hoodie', 'sweatshirt', 'sporty', 'casual', 'fleece'],
+    sourceUrl: 'https://unsplash.com/s/photos/oversized-hoodie',
   },
-  'pulse-prod-hoodie-flat': {
-    id: 'pulse-prod-hoodie-flat',
+  'pulse-prod-apparel-flat': {
+    id: 'pulse-prod-apparel-flat',
     photoId: 'photo-1544441893-675973e31985',
-    subject: 'Minimal folded hoodie & apparel display',
-    alt: 'Styled streetwear garments ready for seasonal drop',
+    subject: 'Minimal styled apparel garments ready for drop',
+    alt: 'Minimal streetwear garments display',
     width: 800,
     height: 1067,
-    tags: ['hoodie', 'flatlay', 'fleece', 'drop', 'shop'],
+    tags: ['apparel', 'drop', 'flatlay', 'shop', 'hoodie'],
     sourceUrl: 'https://unsplash.com/s/photos/apparel',
   },
-  'pulse-look-1': {
-    id: 'pulse-look-1',
+  'pulse-look-boutique': {
+    id: 'pulse-look-boutique',
     photoId: 'photo-1721152531778-47bb07d618bc',
-    subject: 'Urban fashion lookbook portrait',
-    alt: 'Urban streetwear outfit captured outdoors for lookbook',
+    subject: 'Urban fashion boutique interior lookbook',
+    alt: 'Urban streetwear store interior and styled silhouettes',
     width: 800,
     height: 1067,
-    tags: ['lookbook', 'urban', 'outfit', 'street'],
+    tags: ['lookbook', 'urban', 'boutique', 'store'],
     sourceUrl: 'https://unsplash.com/s/photos/urban-streetwear',
   },
-  'pulse-look-2': {
-    id: 'pulse-look-2',
-    photoId: 'photo-1674704740432-1a0bc951164',
-    subject: 'Denim jacket and sunglasses portrait',
-    alt: 'Model wearing denim jacket and dark sunglasses',
-    width: 800,
-    height: 1067,
-    tags: ['lookbook', 'denim', 'sunglasses', 'men'],
-    sourceUrl: 'https://unsplash.com/s/photos/denim-jacket',
-  },
-  'pulse-look-3': {
-    id: 'pulse-look-3',
-    photoId: 'photo-1762343935832-b065ea3e781b',
-    subject: 'Woman in denim jacket and sunglasses',
-    alt: 'Woman wearing relaxed denim jacket and sunglasses',
-    width: 800,
-    height: 1067,
-    tags: ['lookbook', 'denim', 'women', 'sunglasses'],
-    sourceUrl: 'https://unsplash.com/s/photos/fashion-sunglasses',
-  },
-  'pulse-look-4': {
-    id: 'pulse-look-4',
+  'pulse-look-jacket-shades': {
+    id: 'pulse-look-jacket-shades',
     photoId: 'photo-1683844399879-0122f0dffda6',
-    subject: 'Street style jean jacket and shades',
-    alt: 'Streetwear model in jean jacket and eyewear',
+    subject: 'Street style green leather jacket and shades',
+    alt: 'Streetwear model in dark jacket and sunglasses',
     width: 800,
     height: 1067,
-    tags: ['lookbook', 'jean', 'eyewear', 'street'],
+    tags: ['lookbook', 'jacket', 'eyewear', 'street'],
     sourceUrl: 'https://unsplash.com/s/photos/street-style',
   },
-  'pulse-look-5': {
-    id: 'pulse-look-5',
+  'pulse-look-editorial-print': {
+    id: 'pulse-look-editorial-print',
     photoId: 'photo-1496747611176-843222e1e57c',
     subject: 'Editorial print summer fashion portrait',
     alt: 'Editorial fashion model wearing printed seasonal silhouette',
     width: 800,
     height: 1067,
-    tags: ['print', 'summer', 'dress', 'women', 'forecast', 'editorial'],
+    tags: ['print', 'summer', 'dress', 'forecast', 'editorial'],
     sourceUrl: 'https://unsplash.com/s/photos/editorial-fashion-photography',
   },
 };
 
+/** 5 guaranteed-unique photos for the 5-column TREND COLLECTIONS strip. */
 export const PULSE_COLLECTION_POOL: readonly string[] = [
-  'pulse-col-streetwear',
-  'pulse-col-techwear',
-  'pulse-col-denim',
-  'pulse-col-utility',
-  'pulse-col-sporty',
+  'pulse-col-yellow-set',
+  'pulse-drop-outerwear',
+  'pulse-col-denim-woman',
+  'pulse-look-jacket-shades',
+  'pulse-col-tees-rack',
 ];
 
+/** 5 guaranteed-unique photos for the 5-column #PULSEFIT lookbook strip. */
 export const PULSE_LOOKBOOK_POOL: readonly string[] = [
-  'pulse-look-1',
-  'pulse-look-2',
-  'pulse-look-3',
-  'pulse-look-4',
-  'pulse-look-5',
+  'pulse-look-boutique',
+  'pulse-prod-hoodie-clean',
+  'pulse-col-denim-woman',
+  'pulse-look-jacket-shades',
+  'pulse-look-editorial-print',
 ];
 
+/** 3 guaranteed-unique photos for the slanted TREND FORECAST triptych. */
 export const PULSE_FORECAST_POOL: readonly string[] = [
-  'pulse-look-5',
-  'pulse-col-streetwear',
+  'pulse-look-editorial-print',
+  'pulse-col-yellow-set',
   'pulse-drop-outerwear',
 ];
 
+/** Rotating pool ensuring distinct visuals across product grids (zero repeats in 8-card rows). */
 const PULSE_PRODUCT_POOL: readonly string[] = [
-  'pulse-col-techwear',
+  'pulse-col-rack',
   'pulse-drop-outerwear',
-  'pulse-col-denim',
-  'pulse-prod-white-tee',
-  'pulse-col-utility',
-  'pulse-prod-red-tee',
+  'pulse-col-denim-flat',
+  'pulse-col-yellow-set',
+  'pulse-look-jacket-shades',
+  'pulse-hero-main',
   'pulse-prod-blazer',
-  'pulse-col-sporty',
-  'pulse-prod-tees',
-  'pulse-prod-capsule',
-  'pulse-prod-hoodie-flat',
-  'pulse-look-1',
+  'pulse-prod-red-tee',
+  'pulse-prod-white-tee',
+  'pulse-prod-hoodie-clean',
+  'pulse-col-tees-rack',
+  'pulse-prod-apparel-flat',
 ];
 
 function isDemoMediaEnabled(): boolean {
@@ -305,9 +280,9 @@ export function buildPulseResolvedImage(
   };
 }
 
-function matchAssetByKeywords(text: string, pool: readonly string[], index: number): string {
+function matchAssetByKeywords(text: string, fallbackPool: readonly string[], index: number): string {
   const normalized = text.toLowerCase();
-  let bestId = pool[index % pool.length]!;
+  let bestId = fallbackPool[index % fallbackPool.length]!;
   let bestScore = 0;
 
   for (const id of Object.keys(PULSE_DEMO_ASSETS)) {
@@ -339,23 +314,37 @@ export function resolvePulseCategoryImage(
   index = 0,
 ): ResolvedPulseDemoImage | null {
   if (category.image_url) return null;
-  const assetId = matchAssetByKeywords(
-    `${category.name} ${category.slug}`,
-    PULSE_COLLECTION_POOL,
-    index,
-  );
+  const assetId = PULSE_COLLECTION_POOL[index % PULSE_COLLECTION_POOL.length]!;
   return buildPulseResolvedImage(assetId, { altOverride: category.name });
 }
 
 export function resolvePulseProductImage(
   product: Pick<PublicProduct, 'name' | 'slug' | 'brand' | 'image_url'>,
-  index = 0,
+  index?: number,
 ): ResolvedPulseDemoImage | null {
   if (product.image_url) return null;
-  const assetId = matchAssetByKeywords(
+  const assetId =
+    typeof index === 'number'
+      ? PULSE_PRODUCT_POOL[index % PULSE_PRODUCT_POOL.length]!
+      : matchAssetByKeywords(`${product.name} ${product.slug} ${product.brand ?? ''}`, PULSE_PRODUCT_POOL, 0);
+  return buildPulseResolvedImage(assetId, { altOverride: product.name });
+}
+
+export function resolvePulseProductGallery(
+  product: Pick<PublicProduct, 'name' | 'slug' | 'brand'>,
+): ResolvedPulseDemoImage[] {
+  if (!isDemoMediaEnabled()) return [];
+  const leadId = matchAssetByKeywords(
     `${product.name} ${product.slug} ${product.brand ?? ''}`,
     PULSE_PRODUCT_POOL,
-    index,
+    0,
   );
-  return buildPulseResolvedImage(assetId, { altOverride: product.name });
+  const ids = [leadId];
+  for (const cand of ['pulse-drop-outerwear', 'pulse-prod-hoodie-clean', 'pulse-col-tees-rack', 'pulse-look-boutique']) {
+    if (ids.length >= 3) break;
+    if (!ids.includes(cand)) ids.push(cand);
+  }
+  return ids
+    .map((id) => buildPulseResolvedImage(id, { altOverride: product.name }))
+    .filter((img): img is ResolvedPulseDemoImage => Boolean(img));
 }

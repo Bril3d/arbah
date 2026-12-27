@@ -16,7 +16,7 @@ const {
   product,
   showSku = false,
   showStockBadge = true,
-  index = 0,
+  index,
 } = Astro.props;
 
 const priceLabel = formatPriceRange(product);
@@ -48,7 +48,7 @@ const finalAlt = hasMerchantImage ? (product.image_alt || product.name) : demoIm
         height={demoImg?.height ?? 1067}
         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         preferredWidth={800}
-        class="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+        class="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
       />
     ) : (
       <div class="w-full h-full flex items-center justify-center text-[11px] font-bold uppercase tracking-widest text-ink-muted">
@@ -73,6 +73,15 @@ const finalAlt = hasMerchantImage ? (product.image_alt || product.name) : demoIm
         {stockCount} left
       </span>
     )}
+
+    <!-- Desktop hover quick-action bar -->
+    <span
+      class="hidden lg:flex absolute inset-x-0 bottom-0 h-10 bg-header/95 text-accent px-3 items-center justify-between text-[11px] font-black uppercase tracking-[0.14em] translate-y-full group-hover:translate-y-0 transition-transform duration-200 ease-out"
+      aria-hidden="true"
+    >
+      <span>{product.in_stock ? 'View drop' : 'View archive'}</span>
+      <span>→</span>
+    </span>
   </a>
 
   <div class="pt-3 flex-1 flex flex-col justify-between gap-2">

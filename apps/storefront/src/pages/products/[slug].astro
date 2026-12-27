@@ -14,6 +14,8 @@ import { loadStorefrontContext } from '@/lib/store-context';
 import type { PublicProduct } from '@/lib/types';
 import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
 import { resolveMotoProductGallery } from '@/themes/moto/demo-media';
+import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
+import { resolvePulseProductGallery } from '@/themes/pulse/demo-media';
 
 const ctx = await loadStorefrontContext(Astro);
 const slug = Astro.params['slug'] ?? '';
@@ -43,7 +45,12 @@ const merchantPrimaryImage = product ? (product.image_url ?? buildProductImageFa
 const hasMerchantPrimary = Boolean(
   product && (merchantPrimaryImage || (product.image_variants && product.image_variants.length > 0)),
 );
-const demoGallery = product ? resolveMotoProductGallery(product) : [];
+const isPulseTheme = ctx.ok && ctx.theme.themeKey === 'pulse';
+const demoGallery = product
+  ? isPulseTheme
+    ? resolvePulseProductGallery(product)
+    : resolveMotoProductGallery(product)
+  : [];
 const primaryDemo = !hasMerchantPrimary ? demoGallery[0] ?? null : null;
 const primaryImage = hasMerchantPrimary ? merchantPrimaryImage : primaryDemo?.src ?? null;
 const primaryVariants = hasMerchantPrimary ? product?.image_variants : primaryDemo?.variants;
@@ -366,7 +373,11 @@ const verifiedCompatibility =
     </article>
 
     {productSections.length > 0 && (
-      <MotoSectionRenderer ctx={ctx} sections={productSections} />
+      isPulseTheme ? (
+        <PulseSectionRenderer ctx={ctx} sections={productSections} />
+      ) : (
+        <MotoSectionRenderer ctx={ctx} sections={productSections} />
+      )
     )}
 
     {galleryThumbs.length > 1 && (
