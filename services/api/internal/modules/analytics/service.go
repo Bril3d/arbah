@@ -16,7 +16,7 @@ var unsupportedMetrics = []string{
 	"conversion_rate",
 }
 
-const cohortNote = "Financial metrics (amount paid, refunds, net cash retained, pending COD, and outstanding refunds) are cohort-aligned to orders placed within [from, to) in the store timezone. True cash-flow-date ledger accounting requires a future payment_transactions table."
+const cohortNote = "Financial metrics on the order-cohort overview (amount paid, refunds, net cash retained, pending COD, and outstanding refunds) are cohort-aligned to orders placed within [from, to) in the store timezone. For actual money movement dates, use GET /api/v1/admin/analytics/cash-flow."
 
 // Service coordinates store-scoped analytics validation, querying, and comparisons.
 type Service struct {
@@ -170,6 +170,46 @@ func (s *Service) GetRevenueSeries(
 		Range:        dr,
 		Points:       points,
 	}, nil
+}
+
+func (s *Service) GetCashFlow(
+	ctx context.Context,
+	tenantID, userID, storeID string,
+	rawFrom, rawTo, rawGranularity string,
+) (*CashFlowResponse, error) {
+	start := time.Now()
+	defer s.logSlow("cash_flow", start)
+
+	g, err := ParseGranularity(rawGranularity)
+	if err != nil {
+		return nil, err
+	}
+	if g == GranularityHour {
+		return nil, errors.Join(ErrInvalidInput, errors.New("cash-flow granularity must be one of day, week, month"))
+	}
+	meta, err := s.repo.GetStoreMeta(ctx, tenantID, userID, storeID)
+	if err != nil {
+		return nil, err
+	}
+	dr, err := ParseDateRange(rawFrom, rawTo, meta.TimeZone, s.now(), g)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := s.repo.GetCashFlow(ctx, tenantID, userID, storeID, dr, g)
+	if err != nil {
+		return nil, err
+	}
+	res.CurrencyCode = meta.CurrencyCode
+	res.TimeZone = dr.TimeZone
+	res.Granularity = g
+	res.Range = dr
+	if res.Summary.HasPreLedgerPayments {
+		res.HistoricalDataNote = "Cash-flow series strictly counts immutable payment_transactions by occurred_at. Pre-ledger paid payments are excluded from historical buckets rather than assigned fabricated dates."
+	} else {
+		res.HistoricalDataNote = "Cash-flow figures reflect actual immutable payment_transactions bucketed by occurred_at in the store timezone. Order-cohort sales remain available in Overview."
+	}
+	return res, nil
 }
 
 func (s *Service) GetOrderAnalytics(

@@ -2,6 +2,8 @@ package payments
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,14 +11,17 @@ import (
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/Bril3d/arbah/services/api/internal/modules/cart"
+	"github.com/Bril3d/arbah/services/api/internal/modules/catalog"
 	"github.com/Bril3d/arbah/services/api/internal/modules/orders"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// Repository defines RLS-scoped persistence for payment methods, payments, COD confirmation,
-// refunds, and verified webhook idempotency.
+// Repository defines RLS-scoped persistence for payment methods, payments, immutable ledger
+// transactions, COD confirmation, refunds, reversals, fees, adjustments, reconciliation,
+// and verified webhook idempotency.
 type Repository interface {
 	ListPublicPaymentMethods(ctx context.Context, tc database.TenantContext) ([]PublicPaymentMethod, error)
 
@@ -26,8 +31,15 @@ type Repository interface {
 
 	ListPayments(ctx context.Context, sc middleware.StoreContext, filter PaymentFilter) ([]Payment, PageMeta, error)
 	GetPaymentByID(ctx context.Context, sc middleware.StoreContext, paymentID string) (Payment, error)
-	ConfirmCODCollection(ctx context.Context, sc middleware.StoreContext, paymentID, note string) (Payment, error)
-	ApplyRefund(ctx context.Context, sc middleware.StoreContext, paymentID string, provider Provider, req RefundRequest, noteReason string) (Payment, error)
+	ConfirmCODCollection(ctx context.Context, sc middleware.StoreContext, paymentID, note, idempotencyKey string) (Payment, error)
+	ApplyRefund(ctx context.Context, sc middleware.StoreContext, paymentID string, provider Provider, req RefundRequest, idempotencyKey string) (Payment, error)
+
+	ListTransactions(ctx context.Context, sc middleware.StoreContext, filter TransactionFilter) ([]PaymentTransaction, PageMeta, error)
+	GetTransactionByID(ctx context.Context, sc middleware.StoreContext, txID string) (PaymentTransaction, error)
+	RecordReversal(ctx context.Context, sc middleware.StoreContext, paymentID string, input RecordReversalInput) (PaymentTransaction, bool, error)
+	RecordFee(ctx context.Context, sc middleware.StoreContext, paymentID string, input RecordFeeInput) (PaymentTransaction, bool, error)
+	RecordAdjustment(ctx context.Context, sc middleware.StoreContext, paymentID string, input RecordAdjustmentInput) (PaymentTransaction, bool, error)
+	ReconcileStore(ctx context.Context, sc middleware.StoreContext) (ReconciliationReport, error)
 
 	GetEnabledPaymentMethodInTx(ctx context.Context, tx pgx.Tx, storeID, methodType string) (PaymentMethod, error)
 	CreatePaymentInTx(
@@ -244,10 +256,11 @@ func (r *PostgresRepository) ListPayments(ctx context.Context, sc middleware.Sto
 		if err := tx.QueryRow(ctx, `
 			SELECT COUNT(*)
 			FROM public.payments p
-			WHERE ($1::text IS NULL OR p.status = $1)
-			  AND ($2::text IS NULL OR p.provider = $2)
-			  AND ($3::uuid IS NULL OR p.order_id = $3::uuid)`,
-			statusPtr, provPtr, orderPtr,
+			WHERE p.store_id = $1::uuid
+			  AND ($2::text IS NULL OR p.status = $2)
+			  AND ($3::text IS NULL OR p.provider = $3)
+			  AND ($4::uuid IS NULL OR p.order_id = $4::uuid)`,
+			sc.StoreID, statusPtr, provPtr, orderPtr,
 		).Scan(&total); err != nil {
 			return err
 		}
@@ -258,29 +271,42 @@ func (r *PostgresRepository) ListPayments(ctx context.Context, sc middleware.Sto
 			       p.payment_method_id::text, p.provider, p.payment_method,
 			       p.amount::text, p.refunded_amount::text, p.currency_code, p.status,
 			       p.provider_transaction_ref, p.collected_by::text, p.collected_at, p.collection_note,
-			       p.created_at, p.updated_at
+			       p.refund_required, p.created_at, p.updated_at
 			FROM public.payments p
-			INNER JOIN public.orders o ON o.id = p.order_id
-			WHERE ($1::text IS NULL OR p.status = $1)
-			  AND ($2::text IS NULL OR p.provider = $2)
-			  AND ($3::uuid IS NULL OR p.order_id = $3::uuid)
+			INNER JOIN public.orders o ON o.id = p.order_id AND o.store_id = p.store_id
+			WHERE p.store_id = $1::uuid
+			  AND ($2::text IS NULL OR p.status = $2)
+			  AND ($3::text IS NULL OR p.provider = $3)
+			  AND ($4::uuid IS NULL OR p.order_id = $4::uuid)
 			ORDER BY p.created_at DESC, p.id DESC
-			LIMIT $4 OFFSET $5`,
-			statusPtr, provPtr, orderPtr, filter.Limit, offset,
+			LIMIT $5 OFFSET $6`,
+			sc.StoreID, statusPtr, provPtr, orderPtr, filter.Limit, offset,
 		)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 
+		var ids []string
 		for rows.Next() {
 			p, err := scanPayment(rows)
 			if err != nil {
 				return err
 			}
 			items = append(items, p)
+			ids = append(ids, p.ID)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		totalsMap, err := loadPaymentLedgerTotalsBatch(ctx, tx, ids)
+		if err != nil {
+			return err
+		}
+		for i := range items {
+			applyEligibilityToPayment(&items[i], totalsMap[items[i].ID])
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, PageMeta{}, fmt.Errorf("payments: list payments: %w", err)
@@ -309,11 +335,28 @@ func (r *PostgresRepository) GetPaymentByID(ctx context.Context, sc middleware.S
 }
 
 // ConfirmCODCollection atomically confirms COD cash collection once, updates payment & order statuses
-// to paid, records collector & timestamp, and appends a cod.collected event.
+// to paid, inserts an immutable collection ledger transaction, records collector & timestamp,
+// and appends a cod.collected event.
 // Follows canonical lock order (AUD-013): orders FOR UPDATE -> payments FOR UPDATE.
-func (r *PostgresRepository) ConfirmCODCollection(ctx context.Context, sc middleware.StoreContext, paymentID, note string) (Payment, error) {
+func (r *PostgresRepository) ConfirmCODCollection(ctx context.Context, sc middleware.StoreContext, paymentID, note, idempotencyKey string) (Payment, error) {
 	var out Payment
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if idempotencyKey != "" {
+			if existing, ok, err := findTxByIdempotencyKey(ctx, tx, sc.StoreID, idempotencyKey); err != nil {
+				return err
+			} else if ok {
+				if existing.PaymentID != paymentID || existing.TransactionType != TxTypeCollection {
+					return fmt.Errorf("%w: idempotency_key already used for another transaction", ErrConflict)
+				}
+				loaded, err := loadPaymentFull(ctx, tx, paymentID)
+				if err != nil {
+					return err
+				}
+				out = loaded
+				return nil
+			}
+		}
+
 		// Step 1: Lookup order_id WITHOUT row lock.
 		orderID, err := lookupPaymentOrderID(ctx, tx, paymentID)
 		if err != nil {
@@ -348,24 +391,25 @@ func (r *PostgresRepository) ConfirmCODCollection(ctx context.Context, sc middle
 			return err
 		}
 
+		collectedAt := time.Now().UTC()
 		if _, err := tx.Exec(ctx, `
 			UPDATE public.payments
 			SET status = 'paid',
 			    collected_by = $2::uuid,
-			    collected_at = NOW(),
+			    collected_at = $4,
 			    collection_note = $3,
-			    updated_at = NOW()
+			    updated_at = $4
 			WHERE id = $1::uuid`,
-			pay.ID, sc.UserID, note,
+			pay.ID, sc.UserID, note, collectedAt,
 		); err != nil {
 			return err
 		}
 
 		if _, err := tx.Exec(ctx, `
 			UPDATE public.orders
-			SET payment_status = 'paid', updated_at = NOW()
+			SET payment_status = 'paid', updated_at = $2
 			WHERE id = $1::uuid`,
-			pay.OrderID,
+			pay.OrderID, collectedAt,
 		); err != nil {
 			return err
 		}
@@ -378,6 +422,31 @@ func (r *PostgresRepository) ConfirmCODCollection(ctx context.Context, sc middle
 		if err != nil {
 			return err
 		}
+
+		txIdempKey := idempotencyKey
+		if txIdempKey == "" {
+			txIdempKey = "cod-collection:" + pay.ID
+		}
+		if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
+			TenantID:        sc.TenantID,
+			StoreID:         sc.StoreID,
+			PaymentID:       pay.ID,
+			OrderID:         pay.OrderID,
+			TransactionType: TxTypeCollection,
+			Status:          TxStatusSucceeded,
+			Direction:       TxDirectionInflow,
+			Amount:          pay.Amount,
+			CurrencyCode:    pay.CurrencyCode,
+			Provider:        pay.Provider,
+			IdempotencyKey:  txIdempKey,
+			ActorUserID:     &sc.UserID,
+			Reason:          note,
+			OccurredAt:      collectedAt,
+			MetadataJSON:    metaJSON,
+		}); err != nil {
+			return mapPaymentPGError(err)
+		}
+
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO public.payment_events (tenant_id, store_id, payment_id, event_type, actor_user_id, metadata)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, 'cod.collected', $4::uuid, $5::jsonb)`,
@@ -399,8 +468,9 @@ func (r *PostgresRepository) ConfirmCODCollection(ctx context.Context, sc middle
 	return out, nil
 }
 
-// ApplyRefund validates refundable state and delegates refund computation to the provider adapter,
-// persisting the updated payment, order payment_status / refund_required flag, and audit event atomically.
+// ApplyRefund validates refundable state against both ledger transactions (including pending refunds)
+// and payment totals, delegates refund computation to the provider adapter, appends an immutable refund
+// ledger row, and persists payment/order/event updates atomically.
 // Follows canonical lock order (AUD-013): orders FOR UPDATE -> payments FOR UPDATE.
 func (r *PostgresRepository) ApplyRefund(
 	ctx context.Context,
@@ -408,10 +478,26 @@ func (r *PostgresRepository) ApplyRefund(
 	paymentID string,
 	provider Provider,
 	req RefundRequest,
-	_ string,
+	idempotencyKey string,
 ) (Payment, error) {
 	var out Payment
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if idempotencyKey != "" {
+			if existing, ok, err := findTxByIdempotencyKey(ctx, tx, sc.StoreID, idempotencyKey); err != nil {
+				return err
+			} else if ok {
+				if existing.PaymentID != paymentID || existing.TransactionType != TxTypeRefund {
+					return fmt.Errorf("%w: idempotency_key already used for another transaction", ErrConflict)
+				}
+				loaded, err := loadPaymentFull(ctx, tx, paymentID)
+				if err != nil {
+					return err
+				}
+				out = loaded
+				return nil
+			}
+		}
+
 		orderID, err := lookupPaymentOrderID(ctx, tx, paymentID)
 		if err != nil {
 			return err
@@ -432,26 +518,58 @@ func (r *PostgresRepository) ApplyRefund(
 			return fmt.Errorf("%w: provider %s does not support refunds yet", ErrUnsupportedProvider, pay.Provider)
 		}
 
+		_, reqMinor, err := catalog.ParseDecimalPrice(req.Amount, "amount")
+		if err != nil {
+			return err
+		}
+
+		totals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
+		if err != nil {
+			return err
+		}
+		elig := ComputePaymentEligibility(parseMinorOrZero(pay.Amount), parseMinorOrZero(pay.RefundedAmount), pay.Status, totals)
+		if err := ValidateOutflowEligibility(elig, OutflowRefund, reqMinor); err != nil {
+			return err
+		}
+		isLegacyFallback := elig.LegacyFallback
+		prevRefundedMinor := elig.RefundsSucceededMinor
+		// Pass collected minus succeeded reversals as provider ceiling so full remaining refund transitions to 'refunded'.
+		eligibleMinor := elig.CollectedMinor - elig.ReversalsSucceededMinor
+		if eligibleMinor < 0 {
+			eligibleMinor = 0
+		}
+
+		prevRefundedStr, err := cart.FormatMinorUnits(prevRefundedMinor)
+		if err != nil {
+			return err
+		}
+		eligibleStr, err := cart.FormatMinorUnits(eligibleMinor)
+		if err != nil {
+			return err
+		}
+
 		req.StoreID = pay.StoreID
 		req.PaymentID = pay.ID
 		req.OrderID = pay.OrderID
 		req.ProviderTransactionRef = pay.ProviderTransactionRef
 		req.CurrencyCode = pay.CurrencyCode
-		req.PreviouslyRefunded = pay.RefundedAmount
-		req.TotalCapturedAmount = pay.Amount
+		req.PreviouslyRefunded = prevRefundedStr
+		req.TotalCapturedAmount = eligibleStr
 
 		res, err := refundProv.RefundPayment(ctx, req)
 		if err != nil {
 			return err
 		}
 
+		now := time.Now().UTC()
 		if _, err := tx.Exec(ctx, `
 			UPDATE public.payments
 			SET status = $2,
 			    refunded_amount = $3::numeric(12,2),
-			    updated_at = NOW()
+			    refund_required = CASE WHEN $4 THEN FALSE ELSE refund_required END,
+			    updated_at = $5
 			WHERE id = $1::uuid`,
-			pay.ID, string(res.Status), res.NewRefundedTotal,
+			pay.ID, string(res.Status), res.NewRefundedTotal, res.Status == PaymentStatusRefunded, now,
 		); err != nil {
 			return err
 		}
@@ -461,17 +579,49 @@ func (r *PostgresRepository) ApplyRefund(
 			UPDATE public.orders
 			SET payment_status = $2,
 			    refund_required = CASE WHEN $3 THEN FALSE ELSE refund_required END,
-			    updated_at = NOW()
+			    updated_at = $4
 			WHERE id = $1::uuid`,
-			pay.OrderID, string(res.OrderPaymentStatus), clearRefundReq,
+			pay.OrderID, string(res.OrderPaymentStatus), clearRefundReq, now,
 		); err != nil {
 			return err
 		}
 
+		if res.SafeMetadata == nil {
+			res.SafeMetadata = map[string]any{}
+		}
+		if isLegacyFallback {
+			res.SafeMetadata["legacy_pre_ledger_payment"] = true
+		}
 		metaBytes, _, err := NormalizeSafeMetadataJSON(res.SafeMetadata, "metadata")
 		if err != nil {
 			return err
 		}
+
+		txIdempKey := idempotencyKey
+		if txIdempKey == "" {
+			txIdempKey = "refund:" + randomHexID()
+		}
+		if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
+			TenantID:          sc.TenantID,
+			StoreID:           sc.StoreID,
+			PaymentID:         pay.ID,
+			OrderID:           pay.OrderID,
+			TransactionType:   TxTypeRefund,
+			Status:            TxStatusSucceeded,
+			Direction:         TxDirectionOutflow,
+			Amount:            req.Amount,
+			CurrencyCode:      pay.CurrencyCode,
+			Provider:          pay.Provider,
+			ProviderReference: res.ProviderRefundRef,
+			IdempotencyKey:    txIdempKey,
+			ActorUserID:       &sc.UserID,
+			Reason:            req.Reason,
+			OccurredAt:        now,
+			MetadataJSON:      metaBytes,
+		}); err != nil {
+			return mapPaymentPGError(err)
+		}
+
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO public.payment_events (tenant_id, store_id, payment_id, event_type, actor_user_id, metadata)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::jsonb)`,
@@ -534,7 +684,7 @@ func (r *PostgresRepository) CreatePaymentInTx(
 		          payment_method_id::text, provider, payment_method,
 		          amount::text, refunded_amount::text, currency_code, status,
 		          provider_transaction_ref, collected_by::text, collected_at, collection_note,
-		          created_at, updated_at`,
+		          refund_required, created_at, updated_at`,
 		tenantID, storeID, orderID, paymentMethodID, initRes.Provider, initRes.MethodType,
 		amount, currencyCode, string(initRes.Status), initRes.ProviderTransactionRef, now,
 	))
@@ -713,9 +863,194 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 			txRef = pay.ProviderTransactionRef
 		}
 
+		txOccurredAt := time.Now().UTC()
+		if evt.OccurredAt != nil {
+			txOccurredAt = evt.OccurredAt.UTC()
+		}
+
 		nextRefunded := pay.RefundedAmount
-		if evt.Status == PaymentStatusRefunded {
-			nextRefunded = pay.Amount
+		switch evt.Status {
+		case PaymentStatusPaid:
+			// If returning from refund_pending to paid, fail the pending refund reservation(s) to release balance.
+			if pay.Status == PaymentStatusRefundPending {
+				if _, err := tx.Exec(ctx, `
+					UPDATE public.payment_transactions
+					SET status = 'failed', occurred_at = $2, metadata = $3::jsonb
+					WHERE payment_id = $1::uuid AND transaction_type = 'refund' AND status = 'pending'`,
+					pay.ID, txOccurredAt, metadataJSON,
+				); err != nil {
+					return err
+				}
+			} else if pay.Status != PaymentStatusPaid && pay.Status != PaymentStatusPartiallyRefunded && pay.Status != PaymentStatusRefunded {
+				if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
+					TenantID:          tc.TenantID,
+					StoreID:           tc.StoreID,
+					PaymentID:         pay.ID,
+					OrderID:           pay.OrderID,
+					TransactionType:   TxTypeCollection,
+					Status:            TxStatusSucceeded,
+					Direction:         TxDirectionInflow,
+					Amount:            pay.Amount,
+					CurrencyCode:      pay.CurrencyCode,
+					Provider:          pay.Provider,
+					ProviderReference: txRef,
+					IdempotencyKey:    "webhook:" + evt.EventReference + ":collection",
+					OccurredAt:        txOccurredAt,
+					MetadataJSON:      metadataJSON,
+				}); err != nil {
+					return mapPaymentPGError(err)
+				}
+			}
+		case PaymentStatusFailed:
+			if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
+				TenantID:          tc.TenantID,
+				StoreID:           tc.StoreID,
+				PaymentID:         pay.ID,
+				OrderID:           pay.OrderID,
+				TransactionType:   TxTypeCollection,
+				Status:            TxStatusFailed,
+				Direction:         TxDirectionInflow,
+				Amount:            pay.Amount,
+				CurrencyCode:      pay.CurrencyCode,
+				Provider:          pay.Provider,
+				ProviderReference: txRef,
+				IdempotencyKey:    "webhook:" + evt.EventReference + ":failed",
+				OccurredAt:        txOccurredAt,
+				MetadataJSON:      metadataJSON,
+			}); err != nil {
+				return mapPaymentPGError(err)
+			}
+		case PaymentStatusRefundPending:
+			totals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
+			if err != nil {
+				return err
+			}
+			elig := ComputePaymentEligibility(parseMinorOrZero(pay.Amount), parseMinorOrZero(pay.RefundedAmount), pay.Status, totals)
+			var refMinor int64
+			if strings.TrimSpace(evt.RefundAmount) != "" {
+				refMinor = parseMinorOrZero(evt.RefundAmount)
+			} else {
+				refMinor = elig.RemainingOutflowMinor
+			}
+			if err := ValidateOutflowEligibility(elig, OutflowRefund, refMinor); err != nil {
+				return err
+			}
+			refAmt, _ := cart.FormatMinorUnits(refMinor)
+			if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
+				TenantID:        tc.TenantID,
+				StoreID:         tc.StoreID,
+				PaymentID:       pay.ID,
+				OrderID:         pay.OrderID,
+				TransactionType: TxTypeRefund,
+				Status:          TxStatusPending,
+				Direction:       TxDirectionOutflow,
+				Amount:          refAmt,
+				CurrencyCode:    pay.CurrencyCode,
+				Provider:        pay.Provider,
+				IdempotencyKey:  "webhook:" + evt.EventReference + ":refund",
+				OccurredAt:      txOccurredAt,
+				MetadataJSON:    metadataJSON,
+			}); err != nil {
+				return mapPaymentPGError(err)
+			}
+		case PaymentStatusRefunded, PaymentStatusPartiallyRefunded:
+			payMinor := parseMinorOrZero(pay.Amount)
+			prevRefMinor := parseMinorOrZero(pay.RefundedAmount)
+			totals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
+			if err != nil {
+				return err
+			}
+			elig := ComputePaymentEligibility(payMinor, prevRefMinor, pay.Status, totals)
+			var deltaMinor int64
+			if strings.TrimSpace(evt.RefundAmount) != "" {
+				deltaMinor = parseMinorOrZero(evt.RefundAmount)
+			} else if evt.Status == PaymentStatusRefunded {
+				deltaMinor = elig.CollectedMinor - elig.ReversalsSucceededMinor - elig.RefundsSucceededMinor
+				if deltaMinor < 0 {
+					deltaMinor = 0
+				}
+			}
+			if deltaMinor > 0 {
+				// Finalize matching pending refund row if one exists; otherwise validate canonical eligibility and insert.
+				var pendingTxID string
+				pErr := tx.QueryRow(ctx, `
+					SELECT id::text
+					FROM public.payment_transactions
+					WHERE payment_id = $1::uuid
+					  AND transaction_type = 'refund'
+					  AND status = 'pending'
+					  AND amount = $2::numeric(12,2)
+					ORDER BY created_at ASC
+					LIMIT 1
+					FOR UPDATE`,
+					pay.ID, formatSignedMinor(deltaMinor),
+				).Scan(&pendingTxID)
+				if pErr == nil {
+					if _, err := tx.Exec(ctx, `
+						UPDATE public.payment_transactions
+						SET status = 'succeeded', occurred_at = $2, metadata = $3::jsonb
+						WHERE id = $1::uuid`,
+						pendingTxID, txOccurredAt, metadataJSON,
+					); err != nil {
+						return err
+					}
+				} else if errors.Is(pErr, pgx.ErrNoRows) {
+					if err := ValidateOutflowEligibility(elig, OutflowRefund, deltaMinor); err != nil {
+						return err
+					}
+					if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
+						TenantID:        tc.TenantID,
+						StoreID:         tc.StoreID,
+						PaymentID:       pay.ID,
+						OrderID:         pay.OrderID,
+						TransactionType: TxTypeRefund,
+						Status:          TxStatusSucceeded,
+						Direction:       TxDirectionOutflow,
+						Amount:          formatSignedMinor(deltaMinor),
+						CurrencyCode:    pay.CurrencyCode,
+						Provider:        pay.Provider,
+						IdempotencyKey:  "webhook:" + evt.EventReference + ":refund",
+						OccurredAt:      txOccurredAt,
+						MetadataJSON:    metadataJSON,
+					}); err != nil {
+						return mapPaymentPGError(err)
+					}
+				} else {
+					return pErr
+				}
+				nextRefMinor := prevRefMinor + deltaMinor
+				if nextRefMinor > payMinor {
+					return ErrConflict
+				}
+				nextRefunded, _ = cart.FormatMinorUnits(nextRefMinor)
+			}
+		}
+
+		// Record actual provider fee only when authoritative fee data is supplied.
+		if feeRaw := strings.TrimSpace(evt.FeeAmount); feeRaw != "" {
+			feeStr, feeMinor, feeErr := catalog.ParseDecimalPrice(feeRaw, "fee_amount")
+			if feeErr != nil || feeMinor < 0 {
+				return fmt.Errorf("%w: invalid webhook fee_amount", ErrInvalidInput)
+			}
+			if feeMinor > 0 {
+				if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
+					TenantID:        tc.TenantID,
+					StoreID:         tc.StoreID,
+					PaymentID:       pay.ID,
+					OrderID:         pay.OrderID,
+					TransactionType: TxTypeFee,
+					Status:          TxStatusSucceeded,
+					Direction:       TxDirectionOutflow,
+					Amount:          feeStr,
+					CurrencyCode:    pay.CurrencyCode,
+					Provider:        pay.Provider,
+					IdempotencyKey:  "webhook:" + evt.EventReference + ":fee",
+					OccurredAt:      txOccurredAt,
+					MetadataJSON:    metadataJSON,
+				}); err != nil {
+					return mapPaymentPGError(err)
+				}
+			}
 		}
 
 		if _, err := tx.Exec(ctx, `
@@ -724,9 +1059,10 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 			    provider_transaction_ref = COALESCE($3, provider_transaction_ref),
 			    refunded_amount = $4::numeric(12,2),
 			    refund_required = CASE WHEN $5 THEN TRUE ELSE refund_required END,
+			    collected_at = CASE WHEN $2 = 'paid' AND collected_at IS NULL THEN $6 ELSE collected_at END,
 			    updated_at = NOW()
 			WHERE id = $1::uuid`,
-			pay.ID, string(evt.Status), txRef, nextRefunded, lateCaptureOnCancelled,
+			pay.ID, string(evt.Status), txRef, nextRefunded, lateCaptureOnCancelled, txOccurredAt,
 		); err != nil {
 			return mapPaymentPGError(err)
 		}
@@ -805,7 +1141,7 @@ func lockPayment(ctx context.Context, tx pgx.Tx, paymentID string) (Payment, err
 		       p.payment_method_id::text, p.provider, p.payment_method,
 		       p.amount::text, p.refunded_amount::text, p.currency_code, p.status,
 		       p.provider_transaction_ref, p.collected_by::text, p.collected_at, p.collection_note,
-		       p.created_at, p.updated_at
+		       p.refund_required, p.created_at, p.updated_at
 		FROM public.payments p
 		INNER JOIN public.orders o ON o.id = p.order_id
 		WHERE p.id = $1::uuid
@@ -827,7 +1163,7 @@ func loadPaymentFull(ctx context.Context, tx pgx.Tx, paymentID string) (Payment,
 		       p.payment_method_id::text, p.provider, p.payment_method,
 		       p.amount::text, p.refunded_amount::text, p.currency_code, p.status,
 		       p.provider_transaction_ref, p.collected_by::text, p.collected_at, p.collection_note,
-		       p.created_at, p.updated_at
+		       p.refund_required, p.created_at, p.updated_at
 		FROM public.payments p
 		INNER JOIN public.orders o ON o.id = p.order_id
 		WHERE p.id = $1::uuid`,
@@ -839,6 +1175,12 @@ func loadPaymentFull(ctx context.Context, tx pgx.Tx, paymentID string) (Payment,
 		}
 		return Payment{}, err
 	}
+
+	totals, err := loadPaymentLedgerTotals(ctx, tx, p.ID)
+	if err != nil {
+		return Payment{}, err
+	}
+	applyEligibilityToPayment(&p, totals)
 
 	events, err := fetchPaymentEvents(ctx, tx, p.ID)
 	if err != nil {
@@ -905,7 +1247,7 @@ func scanPayment(row pgx.Row) (Payment, error) {
 		&p.PaymentMethodID, &p.Provider, &p.PaymentMethod,
 		&p.Amount, &p.RefundedAmount, &p.CurrencyCode, &status,
 		&p.ProviderTransactionRef, &p.CollectedBy, &p.CollectedAt, &p.CollectionNote,
-		&p.CreatedAt, &p.UpdatedAt,
+		&p.RefundRequired, &p.CreatedAt, &p.UpdatedAt,
 	); err != nil {
 		return Payment{}, err
 	}
@@ -937,8 +1279,24 @@ func mapPaymentPGError(err error) error {
 			return fmt.Errorf("%w: active COD payment already exists for order", ErrConflict)
 		case "payment_events_store_ref_unique":
 			return fmt.Errorf("%w: duplicate payment event reference", ErrConflict)
+		case "payment_transactions_store_idempotency_unique":
+			return fmt.Errorf("%w: duplicate transaction idempotency key", ErrConflict)
+		case "payment_transactions_store_provider_ref_unique":
+			return fmt.Errorf("%w: duplicate transaction provider reference", ErrConflict)
+		case "payment_transactions_payment_collection_unique":
+			return fmt.Errorf("%w: payment already has a succeeded collection transaction", ErrInvalidTransition)
+		case "payment_transactions_related_reversal_unique":
+			return fmt.Errorf("%w: collection transaction has already been reversed", ErrConflict)
 		}
 		return fmt.Errorf("%w: duplicate payment conflict", ErrConflict)
 	}
 	return err
+}
+
+func randomHexID() string {
+	var b [12]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b[:])
 }

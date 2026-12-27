@@ -175,6 +175,37 @@ describe('OverviewPage analytics dashboard', () => {
       pagination: { page: 1, limit: 8, total: 0 },
     });
     vi.spyOn(adminApi, 'getAnalyticsRecentActivity').mockResolvedValue({ time_zone: 'Africa/Tunis', items: [] });
+    vi.spyOn(adminApi, 'getAnalyticsCashFlow').mockResolvedValue({
+      currency_code: 'TND',
+      time_zone: 'Africa/Tunis',
+      granularity: 'day',
+      range: { from: '', to: '', time_zone: 'Africa/Tunis', from_date: '2026-11-28', to_date: '2026-12-27' },
+      summary: {
+        collections_total: '500.00',
+        refunds_total: '50.00',
+        reversals_total: '0.00',
+        fees_total: '10.00',
+        adjustments_inflow: '0.00',
+        adjustments_outflow: '0.00',
+        adjustments_net: '0.00',
+        net_cash_retained: '440.00',
+        pending_collections_total: '354.00',
+        pending_cod_total: '354.00',
+        pending_refunds_total: '0.00',
+        pending_reversals_total: '0.00',
+        outstanding_refund_obligations: '0.00',
+        collection_count: 2,
+        refund_count: 1,
+        reversal_count: 0,
+        fee_count: 1,
+        adjustment_count: 0,
+        failed_collection_count: 0,
+        legacy_paid_payments_without_ledger: 0,
+        has_pre_ledger_payments: false,
+      },
+      points: [],
+      historical_data_note: 'Ledger note.',
+    });
     vi.spyOn(adminApi, 'listOrders').mockResolvedValue({ orders: [], pagination: { page: 1, limit: 8, total: 0 } });
 
     renderWithQC();
@@ -182,7 +213,9 @@ describe('OverviewPage analytics dashboard', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/620\.00/).length).toBeGreaterThanOrEqual(1);
     });
-    expect(screen.getByText(/354\.00/)).toBeInTheDocument();
+    expect(screen.getAllByText(/354\.00/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Money collected/i)).toBeInTheDocument();
+    expect(screen.getByText(/440\.00/)).toBeInTheDocument();
     expect(screen.getByText(/Paid: TND\s*620\.00/i)).toBeInTheDocument();
     expect(screen.getByText(/Not counted as collected revenue/i)).toBeInTheDocument();
     expect(screen.getAllByText(/\+100\.00% vs prev/i).length).toBeGreaterThanOrEqual(1);
@@ -196,6 +229,7 @@ describe('OverviewPage analytics dashboard', () => {
     vi.spyOn(adminApi, 'getAnalyticsProducts').mockRejectedValue(new Error('fail'));
     vi.spyOn(adminApi, 'getAnalyticsInventory').mockRejectedValue(new Error('fail'));
     vi.spyOn(adminApi, 'getAnalyticsRecentActivity').mockRejectedValue(new Error('fail'));
+    vi.spyOn(adminApi, 'getAnalyticsCashFlow').mockRejectedValue(new Error('fail'));
     vi.spyOn(adminApi, 'listOrders').mockResolvedValue({ orders: [], pagination: { page: 1, limit: 8, total: 0 } });
 
     renderWithQC();
@@ -258,6 +292,37 @@ describe('OverviewPage analytics dashboard', () => {
       filter: 'all', items: [], pagination: { page: 1, limit: 8, total: 0 },
     });
     vi.spyOn(adminApi, 'getAnalyticsRecentActivity').mockResolvedValue({ time_zone: 'Africa/Tunis', items: [] });
+    vi.spyOn(adminApi, 'getAnalyticsCashFlow').mockResolvedValue({
+      currency_code: 'TND',
+      time_zone: 'Africa/Tunis',
+      granularity: 'day',
+      range: { from: '', to: '', time_zone: 'Africa/Tunis', from_date: '', to_date: '' },
+      summary: {
+        collections_total: '0.00',
+        refunds_total: '0.00',
+        reversals_total: '0.00',
+        fees_total: '0.00',
+        adjustments_inflow: '0.00',
+        adjustments_outflow: '0.00',
+        adjustments_net: '0.00',
+        net_cash_retained: '0.00',
+        pending_collections_total: '0.00',
+        pending_cod_total: '0.00',
+        pending_refunds_total: '0.00',
+        pending_reversals_total: '0.00',
+        outstanding_refund_obligations: '0.00',
+        collection_count: 0,
+        refund_count: 0,
+        reversal_count: 0,
+        fee_count: 0,
+        adjustment_count: 0,
+        failed_collection_count: 0,
+        legacy_paid_payments_without_ledger: 0,
+        has_pre_ledger_payments: false,
+      },
+      points: [],
+      historical_data_note: 'Note.',
+    });
     vi.spyOn(adminApi, 'listOrders').mockResolvedValue({ orders: [], pagination: { page: 1, limit: 8, total: 0 } });
 
     const { qc, rerender } = renderWithQC();

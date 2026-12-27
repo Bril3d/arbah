@@ -96,25 +96,32 @@ type PaymentEvent struct {
 
 // Payment represents an order-linked store payment transaction without sensitive cardholder data.
 type Payment struct {
-	ID                     string         `json:"id"`
-	TenantID               string         `json:"tenant_id"`
-	StoreID                string         `json:"store_id"`
-	OrderID                string         `json:"order_id"`
-	OrderNumber            string         `json:"order_number,omitempty"`
-	PaymentMethodID        *string        `json:"payment_method_id,omitempty"`
-	Provider               string         `json:"provider"`
-	PaymentMethod          string         `json:"payment_method"`
-	Amount                 string         `json:"amount"`
-	RefundedAmount         string         `json:"refunded_amount"`
-	CurrencyCode           string         `json:"currency_code"`
-	Status                 PaymentStatus  `json:"status"`
-	ProviderTransactionRef *string        `json:"provider_transaction_ref,omitempty"`
-	CollectedBy            *string        `json:"collected_by,omitempty"`
-	CollectedAt            *time.Time     `json:"collected_at,omitempty"`
-	CollectionNote         string         `json:"collection_note,omitempty"`
-	Events                 []PaymentEvent `json:"events,omitempty"`
-	CreatedAt              time.Time      `json:"created_at"`
-	UpdatedAt              time.Time      `json:"updated_at"`
+	ID                        string         `json:"id"`
+	TenantID                  string         `json:"tenant_id"`
+	StoreID                   string         `json:"store_id"`
+	OrderID                   string         `json:"order_id"`
+	OrderNumber               string         `json:"order_number,omitempty"`
+	PaymentMethodID           *string        `json:"payment_method_id,omitempty"`
+	Provider                  string         `json:"provider"`
+	PaymentMethod             string         `json:"payment_method"`
+	Amount                    string         `json:"amount"`
+	RefundedAmount            string         `json:"refunded_amount"`
+	CurrencyCode              string         `json:"currency_code"`
+	Status                    PaymentStatus  `json:"status"`
+	ProviderTransactionRef    *string        `json:"provider_transaction_ref,omitempty"`
+	CollectedBy               *string        `json:"collected_by,omitempty"`
+	CollectedAt               *time.Time     `json:"collected_at,omitempty"`
+	CollectionNote            string         `json:"collection_note,omitempty"`
+	RefundRequired            bool           `json:"refund_required"`
+	RemainingRefundableAmount string         `json:"remaining_refundable_amount,omitempty"`
+	PendingRefundAmount       string         `json:"pending_refund_amount,omitempty"`
+	PendingReversalAmount     string         `json:"pending_reversal_amount,omitempty"`
+	ReversedAmount            string         `json:"reversed_amount,omitempty"`
+	EffectivePaymentState     string         `json:"effective_payment_state,omitempty"`
+	LegacyPreLedger           bool           `json:"legacy_pre_ledger,omitempty"`
+	Events                    []PaymentEvent `json:"events,omitempty"`
+	CreatedAt                 time.Time      `json:"created_at"`
+	UpdatedAt                 time.Time      `json:"updated_at"`
 }
 
 // CreatePaymentMethodInput defines parameters to create a store payment method.
@@ -137,13 +144,15 @@ type UpdatePaymentMethodInput struct {
 
 // ConfirmCODInput holds optional cash collection confirmation details recorded by authorized staff.
 type ConfirmCODInput struct {
-	Note string
+	Note           string
+	IdempotencyKey string
 }
 
 // RefundPaymentInput holds explicit authorized refund parameters (e.g. manual COD refund).
 type RefundPaymentInput struct {
-	Amount string
-	Reason string
+	Amount         string
+	Reason         string
+	IdempotencyKey string
 }
 
 // PaymentFilter holds paginated store payment listing filters.

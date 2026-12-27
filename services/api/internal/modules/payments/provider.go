@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/modules/orders"
 )
@@ -81,9 +82,44 @@ type NormalizedWebhookEvent struct {
 	PaymentID              string
 	ProviderTransactionRef string
 	Amount                 string
+	RefundAmount           string
 	CurrencyCode           string
 	Status                 PaymentStatus
+	FeeAmount              string
+	OccurredAt             *time.Time
 	Metadata               map[string]any
+}
+
+// ProviderCapabilities declares what features a future online gateway (e.g. Flouci, Konnect)
+// genuinely supports so core workflows never assume uniform webhook or refund semantics.
+type ProviderCapabilities struct {
+	SupportsPartialRefunds bool
+	SupportsWebhooks       bool
+	SupportsStatusPolling  bool
+	SupportsReversals      bool
+	ReportsProviderFees    bool
+	RequiresRedirect       bool
+}
+
+// CapabilityProvider is optionally implemented by Provider adapters to declare capabilities.
+type CapabilityProvider interface {
+	Capabilities() ProviderCapabilities
+}
+
+// StatusVerifier is optionally implemented by providers supporting server-side status lookup
+// after customer redirect (never trust browser redirects as proof of payment).
+type StatusVerifier interface {
+	FetchPaymentStatus(ctx context.Context, providerRef string) (VerificationResult, error)
+}
+
+// RefundStatusChecker is optionally implemented by providers with asynchronous refund settlement.
+type RefundStatusChecker interface {
+	FetchRefundStatus(ctx context.Context, providerRefundRef string) (RefundResult, error)
+}
+
+// FeeReporter is optionally implemented by providers supplying authoritative transaction fee data.
+type FeeReporter interface {
+	ExtractFeeAmount(ctx context.Context, payload []byte) (amount string, currencyCode string, hasFee bool, err error)
 }
 
 // Provider defines the provider-independent payment integration boundary.

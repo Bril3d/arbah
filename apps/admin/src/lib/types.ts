@@ -400,9 +400,83 @@ export interface Payment {
   collected_by?: string | null;
   collected_at?: string | null;
   collection_note?: string;
+  refund_required?: boolean;
+  remaining_refundable_amount?: string;
+  pending_refund_amount?: string;
+  pending_reversal_amount?: string;
+  reversed_amount?: string;
+  effective_payment_state?: string;
+  legacy_pre_ledger?: boolean;
   events?: PaymentEvent[];
   created_at: string;
   updated_at: string;
+}
+
+export type PaymentTransactionType = 'collection' | 'refund' | 'reversal' | 'fee' | 'adjustment';
+export type PaymentTransactionStatus = 'pending' | 'succeeded' | 'failed' | 'reversed';
+export type PaymentTransactionDirection = 'inflow' | 'outflow';
+
+export interface PaymentTransaction {
+  id: string;
+  tenant_id: string;
+  store_id: string;
+  payment_id: string;
+  order_id: string;
+  order_number?: string;
+  transaction_type: PaymentTransactionType;
+  status: PaymentTransactionStatus;
+  direction: PaymentTransactionDirection;
+  amount: string;
+  currency_code: string;
+  provider: string;
+  provider_reference?: string | null;
+  idempotency_key: string;
+  related_transaction_id?: string | null;
+  actor_user_id?: string | null;
+  reason?: string;
+  occurred_at: string;
+  created_at: string;
+  metadata: Record<string, unknown>;
+}
+
+export interface ReconciliationFinding {
+  anomaly_type: string;
+  severity: 'high' | 'medium' | 'info' | string;
+  payment_id?: string | null;
+  order_id?: string | null;
+  order_number?: string;
+  legacy_pre_ledger: boolean;
+  message: string;
+  expected?: string;
+  actual?: string;
+}
+
+export interface ReconciliationSummary {
+  currency_code: string;
+  total_collections: string;
+  total_refunds: string;
+  total_reversals: string;
+  total_fees: string;
+  total_adjustments_inflow: string;
+  total_adjustments_outflow: string;
+  net_cash_retained: string;
+  pending_collections: string;
+  pending_cod_collections: string;
+  pending_refunds: string;
+  pending_reversals?: string;
+  outstanding_refund_amount: string;
+  unreconciled_payments_count: number;
+  legacy_paid_without_ledger: number;
+  stuck_pending_count?: number;
+  stuck_pending_threshold_days?: number;
+  ledger_coverage_started_at?: string | null;
+  historical_data_note?: string;
+}
+
+export interface ReconciliationReport {
+  generated_at: string;
+  summary: ReconciliationSummary;
+  findings: ReconciliationFinding[];
 }
 
 export interface StorePricingSettings {
