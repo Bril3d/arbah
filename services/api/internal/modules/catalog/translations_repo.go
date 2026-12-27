@@ -36,21 +36,39 @@ func (r *PostgresRepository) GetCategoryTranslations(ctx context.Context, sc mid
 	return out, nil
 }
 
-// UpdateCategoryTranslations replaces only the translations column of a store-scoped category,
-// never modifying slug, parent, image, sort order, or active status.
+// UpdateCategoryTranslations safely merges a partial locale patch into a store-scoped category's
+// translations JSONB under a row-level FOR UPDATE lock, preventing concurrent updates to different
+// locales from overwriting each other and never modifying slug, parent, image, sort order, or status.
 func (r *PostgresRepository) UpdateCategoryTranslations(
 	ctx context.Context,
 	sc middleware.StoreContext,
 	categoryID string,
-	translations map[string]CategoryTranslation,
+	patch map[string]CategoryTranslation,
 ) (map[string]CategoryTranslation, error) {
-	payload, err := MarshalCategoryTranslations(translations)
-	if err != nil {
-		return nil, err
-	}
 	var out map[string]CategoryTranslation
-	err = r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		var raw []byte
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		var existingRaw []byte
+		if err := tx.QueryRow(ctx, `
+			SELECT translations
+			FROM public.categories
+			WHERE id = $1::uuid AND store_id = $2::uuid
+			FOR UPDATE`,
+			categoryID, sc.StoreID,
+		).Scan(&existingRaw); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		merged, err := MergeCategoryTranslations(DecodeCategoryTranslations(existingRaw), patch)
+		if err != nil {
+			return err
+		}
+		payload, err := MarshalCategoryTranslations(merged)
+		if err != nil {
+			return err
+		}
+		var savedRaw []byte
 		if err := tx.QueryRow(ctx, `
 			UPDATE public.categories
 			SET translations = $3::jsonb,
@@ -58,13 +76,10 @@ func (r *PostgresRepository) UpdateCategoryTranslations(
 			WHERE id = $1::uuid AND store_id = $2::uuid
 			RETURNING translations`,
 			categoryID, sc.StoreID, string(payload),
-		).Scan(&raw); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrNotFound
-			}
+		).Scan(&savedRaw); err != nil {
 			return err
 		}
-		out = DecodeCategoryTranslations(raw)
+		out = DecodeCategoryTranslations(savedRaw)
 		return nil
 	})
 	if err != nil {
@@ -104,21 +119,39 @@ func (r *PostgresRepository) GetProductTranslations(ctx context.Context, sc midd
 	return out, nil
 }
 
-// UpdateProductTranslations replaces only the translations column of a store-scoped product,
-// never modifying SKU, price, stock, status, media, variants, or category links.
+// UpdateProductTranslations safely merges a partial locale patch into a store-scoped product's
+// translations JSONB under a row-level FOR UPDATE lock, preventing concurrent updates to different
+// locales from overwriting each other and never modifying SKU, price, stock, status, media, or variants.
 func (r *PostgresRepository) UpdateProductTranslations(
 	ctx context.Context,
 	sc middleware.StoreContext,
 	productID string,
-	translations map[string]ProductTranslation,
+	patch map[string]ProductTranslation,
 ) (map[string]ProductTranslation, error) {
-	payload, err := MarshalProductTranslations(translations)
-	if err != nil {
-		return nil, err
-	}
 	var out map[string]ProductTranslation
-	err = r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
-		var raw []byte
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		var existingRaw []byte
+		if err := tx.QueryRow(ctx, `
+			SELECT translations
+			FROM public.products
+			WHERE id = $1::uuid AND store_id = $2::uuid
+			FOR UPDATE`,
+			productID, sc.StoreID,
+		).Scan(&existingRaw); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		merged, err := MergeProductTranslations(DecodeProductTranslations(existingRaw), patch)
+		if err != nil {
+			return err
+		}
+		payload, err := MarshalProductTranslations(merged)
+		if err != nil {
+			return err
+		}
+		var savedRaw []byte
 		if err := tx.QueryRow(ctx, `
 			UPDATE public.products
 			SET translations = $3::jsonb,
@@ -126,13 +159,10 @@ func (r *PostgresRepository) UpdateProductTranslations(
 			WHERE id = $1::uuid AND store_id = $2::uuid
 			RETURNING translations`,
 			productID, sc.StoreID, string(payload),
-		).Scan(&raw); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrNotFound
-			}
+		).Scan(&savedRaw); err != nil {
 			return err
 		}
-		out = DecodeProductTranslations(raw)
+		out = DecodeProductTranslations(savedRaw)
 		return nil
 	})
 	if err != nil {

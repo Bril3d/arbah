@@ -18,24 +18,23 @@ func (s *Service) GetCategoryTranslations(ctx context.Context, sc middleware.Sto
 	return s.repo.GetCategoryTranslations(ctx, sc, id)
 }
 
-// UpdateCategoryTranslations validates and saves localized copy for a category without mutating other fields.
+// UpdateCategoryTranslations validates and merges localized copy for a category under a row lock
+// without modifying other fields or erasing omitted locales.
 func (s *Service) UpdateCategoryTranslations(ctx context.Context, sc middleware.StoreContext, categoryID string, raw map[string]CategoryTranslation) (map[string]CategoryTranslation, error) {
 	id, ok := stores.NormalizeUUID(categoryID)
 	if !ok {
 		return nil, ErrInvalidInput
 	}
-	normalized, err := NormalizeCategoryTranslations(raw)
-	if err != nil {
+	// Validate upfront before taking a DB lock; MergeCategoryTranslations inside the FOR UPDATE tx
+	// preserves omitted locales and deletes locales explicitly sent as all-blank.
+	if _, err := NormalizeCategoryTranslations(raw); err != nil {
 		return nil, err
 	}
-	updated, err := s.repo.UpdateCategoryTranslations(ctx, sc, id, normalized)
+	updated, err := s.repo.UpdateCategoryTranslations(ctx, sc, id, raw)
 	if err != nil {
 		return nil, err
 	}
 	s.invalidateCatalogCache(ctx, sc.StoreID)
-	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
-		_ = s.cacheHelper.BumpVersion(ctx, categoriesCacheName, sc.StoreID, catalogCacheScope)
-	}
 	return updated, nil
 }
 
@@ -48,24 +47,21 @@ func (s *Service) GetProductTranslations(ctx context.Context, sc middleware.Stor
 	return s.repo.GetProductTranslations(ctx, sc, id)
 }
 
-// UpdateProductTranslations validates and saves localized copy for a product without mutating SKU, price, stock, or media.
+// UpdateProductTranslations validates and merges localized copy for a product under a row lock
+// without modifying SKU, price, stock, media, or erasing omitted locales.
 func (s *Service) UpdateProductTranslations(ctx context.Context, sc middleware.StoreContext, productID string, raw map[string]ProductTranslation) (map[string]ProductTranslation, error) {
 	id, ok := stores.NormalizeUUID(productID)
 	if !ok {
 		return nil, ErrInvalidInput
 	}
-	normalized, err := NormalizeProductTranslations(raw)
-	if err != nil {
+	if _, err := NormalizeProductTranslations(raw); err != nil {
 		return nil, err
 	}
-	updated, err := s.repo.UpdateProductTranslations(ctx, sc, id, normalized)
+	updated, err := s.repo.UpdateProductTranslations(ctx, sc, id, raw)
 	if err != nil {
 		return nil, err
 	}
 	s.invalidateCatalogCache(ctx, sc.StoreID)
-	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
-		_ = s.cacheHelper.BumpVersion(ctx, productDetailCacheName, sc.StoreID, catalogCacheScope)
-	}
 	return updated, nil
 }
 

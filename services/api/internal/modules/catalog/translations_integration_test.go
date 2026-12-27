@@ -142,6 +142,47 @@ func TestCatalogTranslationsPersistenceAndIsolationIntegration(t *testing.T) {
 		t.Fatalf("public product missing translations: err=%v prod=%+v", err, pubProd)
 	}
 
+	// Verify concurrent partial PATCH updates to different locales do NOT overwrite each other (FOR UPDATE merge)!
+	errCh := make(chan error, 2)
+	go func() {
+		_, e := catSvc.UpdateProductTranslations(ctx, scA, prodA.ID, map[string]catalog.ProductTranslation{
+			"en": {Name: "Carbon Helmet EN", Description: "English desc"},
+		})
+		errCh <- e
+	}()
+	go func() {
+		_, e := catSvc.UpdateProductTranslations(ctx, scA, prodA.ID, map[string]catalog.ProductTranslation{
+			"ar": {Name: "خوذة كربون محدثة", Description: "وصف عربي"},
+		})
+		errCh <- e
+	}()
+	for i := 0; i < 2; i++ {
+		if e := <-errCh; e != nil {
+			t.Fatalf("concurrent translation update failed: %v", e)
+		}
+	}
+	afterConcurrent, err := catSvc.GetProductTranslations(ctx, scA, prodA.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterConcurrent["en"].Name != "Carbon Helmet EN" || afterConcurrent["ar"].Name != "خوذة كربون محدثة" || afterConcurrent["fr"].Name != "Casque carbone" {
+		t.Fatalf("concurrent merge lost a locale update: %+v", afterConcurrent)
+	}
+
+	// Verify explicitly passing an empty locale removes ONLY that locale while preserving others.
+	afterClear, err := catSvc.UpdateProductTranslations(ctx, scA, prodA.ID, map[string]catalog.ProductTranslation{
+		"en": {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := afterClear["en"]; exists {
+		t.Fatalf("expected en cleared, got %+v", afterClear)
+	}
+	if afterClear["ar"].Name != "خوذة كربون محدثة" || afterClear["fr"].Name != "Casque carbone" {
+		t.Fatalf("clearing en erased other locales: %+v", afterClear)
+	}
+
 	// Cross-tenant isolation (FORCE RLS): Store B cannot read or mutate Store A's translations!
 	if _, err := catSvc.GetProductTranslations(ctx, scB, prodA.ID); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for cross-tenant product translations read, got %v", err)
