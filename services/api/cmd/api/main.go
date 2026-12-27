@@ -17,6 +17,7 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/config"
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
+	"github.com/Bril3d/arbah/services/api/internal/modules/analytics"
 	"github.com/Bril3d/arbah/services/api/internal/modules/cart"
 	"github.com/Bril3d/arbah/services/api/internal/modules/catalog"
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
@@ -501,6 +502,27 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
+		analyticsRepo, err := analytics.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize analytics repository", slog.Any("error", err))
+			return err
+		}
+		analyticsSvc, err := analytics.NewService(analyticsRepo, analytics.WithLogger(logger))
+		if err != nil {
+			logger.Error("failed to initialize analytics service", slog.Any("error", err))
+			return err
+		}
+		analyticsHandler, err := analytics.NewHandler(
+			analyticsSvc,
+			identitySvc,
+			identitySvc,
+			cfg.Auth.SessionCookieName,
+		)
+		if err != nil {
+			logger.Error("failed to initialize analytics handler", slog.Any("error", err))
+			return err
+		}
+
 		serverOpts = append(serverOpts,
 			server.WithV1Routes(authHandler),
 			server.WithV1Routes(tenantsHandler),
@@ -512,6 +534,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			server.WithV1Routes(cartHandler),
 			server.WithV1Routes(ordersHandler),
 			server.WithV1Routes(paymentsHandler),
+			server.WithV1Routes(analyticsHandler),
 		)
 
 		if cfg.Storage.IsConfigured() {
