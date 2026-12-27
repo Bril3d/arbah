@@ -68,6 +68,8 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
             initialCart={initialCart}
             paymentMethods={paymentMethods}
             storeCurrency={ctx.store.currency_code}
+            locale={ctx.locale}
+            defaultLocale={ctx.localeConfig.default_locale}
           />
         </>
       ) : (
@@ -86,6 +88,8 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
             initialCart={initialCart}
             paymentMethods={paymentMethods}
             storeCurrency={ctx.store.currency_code}
+            locale={ctx.locale}
+            defaultLocale={ctx.localeConfig.default_locale}
           />
         </>
       )}

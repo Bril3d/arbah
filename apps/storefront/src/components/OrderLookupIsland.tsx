@@ -1,16 +1,20 @@
 import { useState } from 'react';
 import { createTranslator } from '@/i18n';
-import type { SupportedLocale } from '@/i18n/config';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
 import type { ApiErrorPayload, PublicOrder } from '@/lib/types';
 
 interface Props {
   initialOrderNumber?: string;
   locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
 }
 
-export default function OrderLookupIsland({ initialOrderNumber = '', locale = 'en' }: Props) {
+export default function OrderLookupIsland({
+  initialOrderNumber = '',
+  locale = 'en',
+  defaultLocale = 'en',
+}: Props) {
   const t = createTranslator(locale);
-  void t;
   const [orderNumber, setOrderNumber] = useState(initialOrderNumber);
   const [accessToken, setAccessToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -39,16 +43,21 @@ export default function OrderLookupIsland({ initialOrderNumber = '', locale = 'e
       if (!resp.ok || !data.order) {
         setErrorMsg(
           resp.status === 429
-            ? 'Too many lookup attempts. Wait a moment and try again.'
-            : 'No matching order was found for that reference and access token.',
+            ? t('order.tooManyAttempts')
+            : t('order.notFound'),
         );
         setSubmitting(false);
         return;
       }
 
-      window.location.assign(`/orders/${encodeURIComponent(data.order.order_number)}`);
+      const target = buildLocalizedPathname(
+        `/orders/${encodeURIComponent(data.order.order_number)}`,
+        locale,
+        defaultLocale,
+      );
+      window.location.assign(target);
     } catch {
-      setErrorMsg('Unable to reach order lookup service right now.');
+      setErrorMsg(t('order.lookupNetworkError'));
       setSubmitting(false);
     }
   }
@@ -63,12 +72,13 @@ export default function OrderLookupIsland({ initialOrderNumber = '', locale = 'e
 
       <div className="space-y-1">
         <label htmlFor="lookup-num" className="block text-xs font-medium text-ink-muted">
-          Order number *
+          {t('order.orderNumber')} *
         </label>
         <input
           id="lookup-num"
           required
           type="text"
+          dir="ltr"
           value={orderNumber}
           onChange={(e) => setOrderNumber(e.target.value)}
           placeholder="ORD-000001"
@@ -78,16 +88,17 @@ export default function OrderLookupIsland({ initialOrderNumber = '', locale = 'e
 
       <div className="space-y-1">
         <label htmlFor="lookup-token" className="block text-xs font-medium text-ink-muted">
-          Guest access token *
+          {t('order.accessToken')} *
         </label>
         <input
           id="lookup-token"
           required
           type="password"
+          dir="ltr"
           autoComplete="off"
           value={accessToken}
           onChange={(e) => setAccessToken(e.target.value)}
-          placeholder="Paste the access token issued at checkout"
+          placeholder={t('order.accessTokenPlaceholder')}
           className="w-full h-10 px-3 bg-canvas border border-hairline text-sm text-ink control-radius"
         />
       </div>
@@ -97,7 +108,7 @@ export default function OrderLookupIsland({ initialOrderNumber = '', locale = 'e
         disabled={submitting}
         className="w-full bg-accent text-accent-ink py-3 px-5 text-sm font-semibold control-radius hover:opacity-90 disabled:opacity-50 cursor-pointer"
       >
-        {submitting ? 'Checking order...' : 'View order status'}
+        {submitting ? t('order.checkingOrder') : t('order.findOrder')}
       </button>
     </form>
   );

@@ -21,7 +21,17 @@ export function emitCartCount(cart: Cart | null) {
   );
 }
 
-export function useCartFlow(initialCart: Cart | null, storeCurrency: string, defaultCountry = 'US') {
+export interface CartFlowMessages {
+  updateError?: string;
+  connectionError?: string;
+}
+
+export function useCartFlow(
+  initialCart: Cart | null,
+  storeCurrency: string,
+  defaultCountry = 'US',
+  messages?: CartFlowMessages,
+) {
   const [cart, setCart] = useState<Cart | null>(initialCart);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -63,7 +73,7 @@ export function useCartFlow(initialCart: Cart | null, storeCurrency: string, def
       } & ApiErrorPayload;
 
       if (!resp.ok || !data.cart) {
-        setErrorMsg(data.error?.message ?? 'Unable to update your shopping cart.');
+        setErrorMsg(data.error?.message ?? messages?.updateError ?? 'Unable to update your shopping cart.');
         return;
       }
       setCart(data.cart);
@@ -75,7 +85,7 @@ export function useCartFlow(initialCart: Cart | null, storeCurrency: string, def
         setShippingMethods(data.shipping_methods);
       }
     } catch {
-      setErrorMsg('Connection issue while updating your cart. Please try again.');
+      setErrorMsg(messages?.connectionError ?? 'Connection issue while updating your cart. Please try again.');
     } finally {
       setBusyKey(null);
     }

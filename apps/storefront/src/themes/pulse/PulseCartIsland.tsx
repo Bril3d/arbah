@@ -1,6 +1,6 @@
 import { COMMON_COUNTRIES, useCartFlow } from '@/components/commerce/useCartFlow';
 import { createTranslator } from '@/i18n';
-import type { SupportedLocale } from '@/i18n/config';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
 import { formatMoneyLocalized } from '@/i18n/format';
 import type { Cart } from '@/lib/types';
 import { resolvePulseProductImage } from './demo-media';
@@ -9,13 +9,19 @@ interface Props {
   initialCart: Cart | null;
   storeCurrency: string;
   locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
 }
 
-export default function PulseCartIsland({ initialCart, storeCurrency, locale = 'en' }: Props) {
+export default function PulseCartIsland({
+  initialCart,
+  storeCurrency,
+  locale = 'en',
+  defaultLocale = 'en',
+}: Props) {
   const t = createTranslator(locale);
   const formatMoney = (amount: string | null | undefined, currency: string) =>
     formatMoneyLocalized(amount, currency, locale);
-  void t;
+  const href = (path: string) => buildLocalizedPathname(path, locale, defaultLocale);
   const defaultCountry = storeCurrency === 'TND' ? 'TN' : 'US';
   const {
     cart,
@@ -35,27 +41,30 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
     mutateCart,
     handleEstimateShipping,
     handleApplyDiscount,
-  } = useCartFlow(initialCart, storeCurrency, defaultCountry);
+  } = useCartFlow(initialCart, storeCurrency, defaultCountry, {
+    updateError: t('cart.updateError'),
+    connectionError: t('cart.connectionError'),
+  });
 
   if (!cart || cart.items.length === 0) {
     return (
       <div className="bg-header text-header-ink border border-ink p-10 sm:p-16 text-center space-y-6">
         <span className="inline-block bg-accent text-accent-ink px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.16em]">
-          Bag Empty
+          {t('cart.emptyBadge')}
         </span>
         <h1 className="font-display text-5xl sm:text-6xl font-black uppercase leading-[0.9] tracking-tight">
-          Nothing in your bag yet
+          {t('cart.pulseEmptyTitle')}
         </h1>
         <p className="text-sm text-header-ink/75 max-w-md mx-auto leading-relaxed">
-          Explore the latest drop to add pieces and preview live server-calculated shipping, discounts, and tax.
+          {t('cart.pulseEmptyDescription')}
         </p>
         <div className="pt-2">
           <a
-            href="/products"
+            href={href('/products')}
             className="inline-flex items-center gap-3 bg-accent text-accent-ink px-7 py-3.5 text-xs font-black uppercase tracking-[0.16em] hover:opacity-90 transition-opacity"
           >
-            <span>Shop the drop</span>
-            <span aria-hidden="true">→</span>
+            <span>{t('cart.shopTheDrop')}</span>
+            <span className="rtl-flip" aria-hidden="true">→</span>
           </a>
         </div>
       </div>
@@ -71,23 +80,23 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
         <div className="space-y-1">
           <div className="flex items-center gap-3">
             <h1 className="font-display text-4xl sm:text-6xl font-black uppercase leading-[0.9] tracking-tight text-ink">
-              Your bag
+              {t('cart.pulseTitle')}
             </h1>
             <span className="bg-header text-accent px-2.5 py-1 text-xs font-black uppercase tracking-wider tabular-nums">
-              {cart.item_count} {cart.item_count === 1 ? 'item' : 'items'}
+              {cart.item_count} {cart.item_count === 1 ? t('cart.itemSingular') : t('cart.itemPlural')}
             </span>
           </div>
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-ink-muted">
-            Prices verified server-side · {cur}
+            {t('cart.pricesVerifiedNote')} · {cur}
           </p>
         </div>
 
         <div className="flex items-center gap-4">
           <a
-            href="/products"
+            href={href('/products')}
             className="text-xs font-bold uppercase tracking-[0.12em] text-ink underline underline-offset-4 hover:opacity-70"
           >
-            Continue shopping
+            {t('cart.continueShopping')}
           </a>
           <button
             type="button"
@@ -95,7 +104,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
             onClick={() => mutateCart('clear', '/api/storefront/public/cart', 'DELETE')}
             className="text-xs font-bold uppercase tracking-[0.12em] text-ink-muted hover:text-danger underline underline-offset-4 cursor-pointer disabled:opacity-40"
           >
-            Clear bag
+            {t('cart.clearBag')}
           </button>
         </div>
       </div>
@@ -108,7 +117,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
 
       {cart.discount_feedback && (
         <div role="status" className="border border-ink bg-accent/25 p-4 text-xs font-semibold text-ink">
-          Discount notice: {cart.discount_feedback}
+          {t('cart.discountNotice')}: {cart.discount_feedback}
         </div>
       )}
 
@@ -129,7 +138,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
             return (
               <article key={item.id} className="py-5 sm:py-6 flex gap-4 sm:gap-6 items-start">
                 <a
-                  href={`/products/${encodeURIComponent(item.product_slug)}`}
+                  href={href(`/products/${encodeURIComponent(item.product_slug)}`)}
                   className="w-20 sm:w-28 aspect-[3/4] shrink-0 bg-muted border border-hairline overflow-hidden block"
                 >
                   {(() => {
@@ -159,7 +168,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                     <div className="space-y-1 min-w-0">
                       <a
-                        href={`/products/${encodeURIComponent(item.product_slug)}`}
+                        href={href(`/products/${encodeURIComponent(item.product_slug)}`)}
                         className="font-display text-xl sm:text-2xl font-black uppercase leading-tight text-ink hover:underline block"
                       >
                         {item.name}
@@ -173,19 +182,21 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                         <span className="font-mono-code text-ink-muted">{item.sku}</span>
                         <span className="text-ink-muted">·</span>
                         <span className="font-semibold text-ink tabular-nums">
-                          {formatMoney(item.unit_price, item.currency_code)} ea
+                          {formatMoney(item.unit_price, item.currency_code)} {t('cart.eachShort')}
                         </span>
                       </div>
                       {item.price_changed && (
                         <span className="inline-block bg-accent/40 border border-ink/20 px-2 py-0.5 text-[10px] font-bold text-ink">
-                          Price updated (was {formatMoney(item.added_unit_price, item.currency_code)})
+                          {t('cart.priceUpdated', {
+                            price: formatMoney(item.added_unit_price, item.currency_code),
+                          })}
                         </span>
                       )}
                       {!item.available && (
                         <span className="inline-block bg-danger text-white px-2 py-0.5 text-[10px] font-black uppercase">
                           {item.unavailable_reason === 'insufficient_stock'
-                            ? 'Insufficient stock'
-                            : 'Currently unavailable'}
+                            ? t('cart.insufficientStock')
+                            : t('cart.currentlyUnavailable')}
                         </span>
                       )}
                     </div>
@@ -205,7 +216,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                             quantity: item.quantity - 1,
                           })
                         }
-                        aria-label={`Decrease quantity of ${item.name}`}
+                        aria-label={t('cart.decreaseQty', { name: item.name })}
                         className="w-9 h-9 flex items-center justify-center text-ink font-bold hover:bg-muted disabled:opacity-35 cursor-pointer"
                       >
                         −
@@ -221,7 +232,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                             quantity: item.quantity + 1,
                           })
                         }
-                        aria-label={`Increase quantity of ${item.name}`}
+                        aria-label={t('cart.increaseQty', { name: item.name })}
                         className="w-9 h-9 flex items-center justify-center text-ink font-bold hover:bg-muted disabled:opacity-35 cursor-pointer"
                       >
                         +
@@ -236,7 +247,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                       }
                       className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted hover:text-danger underline underline-offset-4 cursor-pointer disabled:opacity-40"
                     >
-                      Remove
+                      {t('cart.remove')}
                     </button>
                   </div>
                 </div>
@@ -248,21 +259,22 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
         {/* Sticky Void Black Order Summary */}
         <aside className="lg:col-span-4 lg:sticky lg:top-28 bg-header text-header-ink p-6 sm:p-7 space-y-6 border border-ink">
           <h2 className="font-display text-2xl font-black uppercase tracking-tight border-b border-white/15 pb-3 text-header-ink">
-            Order summary
+            {t('cart.orderSummary')}
           </h2>
 
           {/* Promo code */}
           <form onSubmit={handleApplyDiscount} className="space-y-2">
             <label htmlFor="pulse-cart-coupon" className="block text-[10px] font-bold uppercase tracking-[0.14em] text-header-ink/70">
-              Promo code
+              {t('cart.promoCode')}
             </label>
             <div className="flex">
               <input
                 id="pulse-cart-coupon"
                 type="text"
+                dir="ltr"
                 value={couponCode}
                 onChange={(e) => setCouponCode(e.target.value)}
-                placeholder="ENTER CODE"
+                placeholder={t('cart.enterCode')}
                 className="flex-1 min-w-0 h-10 px-3 bg-white/10 border border-white/25 text-xs uppercase text-header-ink placeholder:text-header-ink/40 focus:outline-none focus:border-accent"
               />
               <button
@@ -270,13 +282,13 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                 disabled={busyKey !== null || !couponCode.trim()}
                 className="px-4 h-10 bg-accent text-accent-ink text-[11px] font-black uppercase tracking-[0.12em] disabled:opacity-40 cursor-pointer hover:opacity-90"
               >
-                Apply
+                {t('cart.apply')}
               </button>
             </div>
             {cart.applied_discount_code && (
               <div className="flex items-center justify-between text-xs pt-1">
                 <span className="font-bold text-accent uppercase">
-                  Active: {cart.applied_discount_code}
+                  {t('cart.codeActive', { code: cart.applied_discount_code })}
                 </span>
                 <button
                   type="button"
@@ -284,7 +296,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                   onClick={() => mutateCart('rm-disc', '/api/storefront/public/cart/discounts', 'DELETE')}
                   className="text-header-ink/70 hover:text-header-ink underline cursor-pointer text-[11px]"
                 >
-                  Remove
+                  {t('cart.remove')}
                 </button>
               </div>
             )}
@@ -293,14 +305,14 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
           {/* Collapsible shipping estimator */}
           <details className="border-t border-white/15 pt-4 group">
             <summary className="flex items-center justify-between cursor-pointer list-none text-[10px] font-bold uppercase tracking-[0.14em] text-header-ink/80">
-              <span>Estimate shipping & tax</span>
+              <span>{t('cart.estimateShippingTax')}</span>
               <span className="text-accent font-black group-open:hidden">+</span>
               <span className="text-accent font-black hidden group-open:inline">−</span>
             </summary>
 
             <form onSubmit={(e) => handleEstimateShipping(e)} className="space-y-2.5 pt-3">
               <select
-                aria-label="Country"
+                aria-label={t('cart.country')}
                 value={COMMON_COUNTRIES.some((c) => c.code === countryCode) ? countryCode : 'CUSTOM'}
                 onChange={(e) => {
                   if (e.target.value !== 'CUSTOM') setCountryCode(e.target.value);
@@ -310,15 +322,16 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                 {COMMON_COUNTRIES.map((c) => (
                   <option key={c.code} value={c.code}>{c.label}</option>
                 ))}
-                <option value="CUSTOM">Other 2-letter ISO code</option>
+                <option value="CUSTOM">{t('cart.otherCountryCode')}</option>
               </select>
               <div className="grid grid-cols-3 gap-2">
                 <input
                   type="text"
                   maxLength={2}
+                  dir="ltr"
                   value={countryCode}
                   onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
-                  aria-label="2-letter country code"
+                  aria-label={t('cart.countryCodeLabel')}
                   placeholder="ISO"
                   className="h-9 px-2 bg-white/10 border border-white/25 text-xs uppercase text-header-ink focus:outline-none focus:border-accent"
                 />
@@ -326,16 +339,17 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                   type="text"
                   value={regionCode}
                   onChange={(e) => setRegionCode(e.target.value)}
-                  aria-label="State or region"
-                  placeholder="Region"
+                  aria-label={t('cart.regionLabel')}
+                  placeholder={t('cart.regionPlaceholder')}
                   className="h-9 px-2 bg-white/10 border border-white/25 text-xs text-header-ink placeholder:text-header-ink/40 focus:outline-none focus:border-accent"
                 />
                 <input
                   type="text"
+                  dir="ltr"
                   value={postalCode}
                   onChange={(e) => setPostalCode(e.target.value)}
-                  aria-label="Postal code"
-                  placeholder="Postal"
+                  aria-label={t('cart.postalLabel')}
+                  placeholder={t('cart.postalPlaceholder')}
                   className="h-9 px-2 bg-white/10 border border-white/25 text-xs text-header-ink placeholder:text-header-ink/40 focus:outline-none focus:border-accent"
                 />
               </div>
@@ -344,13 +358,15 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                 disabled={busyKey !== null || countryCode.trim().length !== 2}
                 className="w-full h-9 border border-white/30 text-[11px] font-bold uppercase tracking-[0.12em] text-header-ink hover:border-accent hover:text-accent cursor-pointer disabled:opacity-40"
               >
-                {busyKey === 'shipping' ? 'Calculating...' : 'Calculate'}
+                {busyKey === 'shipping' ? t('cart.calculating') : t('cart.calculate')}
               </button>
 
               {shippingMethods.length > 0 && (
                 <div className="space-y-1.5 pt-1">
                   {shippingZoneName && (
-                    <div className="text-[11px] text-header-ink/60">Zone: {shippingZoneName}</div>
+                    <div className="text-[11px] text-header-ink/60">
+                      {t('cart.zoneLabel', { zone: shippingZoneName })}
+                    </div>
                   )}
                   {shippingMethods.map((m) => (
                     <button
@@ -378,33 +394,35 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
           {/* Totals */}
           <dl className="space-y-2.5 pt-4 border-t border-white/15 text-sm tabular-nums">
             <div className="flex justify-between">
-              <dt className="text-header-ink/70">Subtotal</dt>
+              <dt className="text-header-ink/70">{t('cart.subtotal')}</dt>
               <dd className="font-semibold text-header-ink">{formatMoney(cart.subtotal, cur)}</dd>
             </div>
             {Number(cart.discount_total) > 0 && (
               <div className="flex justify-between text-accent">
-                <dt>Discount</dt>
+                <dt>{t('cart.discount')}</dt>
                 <dd>−{formatMoney(cart.discount_total, cur)}</dd>
               </div>
             )}
             <div className="flex justify-between">
               <dt className="text-header-ink/70">
-                Shipping{cart.pricing?.shipping_method_name ? ` (${cart.pricing.shipping_method_name})` : ''}
+                {t('cart.shipping')}{cart.pricing?.shipping_method_name ? ` (${cart.pricing.shipping_method_name})` : ''}
               </dt>
               <dd className="text-header-ink">
                 {cart.estimated_shipping_method_id || Number(cart.shipping_total) > 0
                   ? formatMoney(cart.shipping_total, cur)
-                  : 'At checkout'}
+                  : t('cart.atCheckout')}
               </dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-header-ink/70">
-                {cart.tax_inclusive ? 'Included tax' : 'Tax'}
+                {cart.tax_inclusive ? t('cart.includedTax') : t('cart.tax')}
               </dt>
               <dd className="text-header-ink">{formatMoney(cart.tax_total, cur)}</dd>
             </div>
             <div className="flex justify-between items-baseline pt-4 border-t border-white/20">
-              <dt className="text-xs font-black uppercase tracking-[0.14em] text-header-ink">Estimated total</dt>
+              <dt className="text-xs font-black uppercase tracking-[0.14em] text-header-ink">
+                {t('cart.estimatedTotal')}
+              </dt>
               <dd className="font-display text-3xl font-black text-accent leading-none">
                 {formatMoney(cart.grand_total, cur)}
               </dd>
@@ -412,7 +430,7 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
           </dl>
 
           <a
-            href="/checkout"
+            href={href('/checkout')}
             aria-disabled={hasUnavailableItems}
             className={`w-full inline-flex items-center justify-center gap-2.5 py-3.5 px-6 text-xs font-black uppercase tracking-[0.16em] transition-opacity ${
               hasUnavailableItems
@@ -420,8 +438,8 @@ export default function PulseCartIsland({ initialCart, storeCurrency, locale = '
                 : 'bg-accent text-accent-ink hover:opacity-90'
             }`}
           >
-            <span>{hasUnavailableItems ? 'Resolve unavailable items' : 'Proceed to checkout'}</span>
-            {!hasUnavailableItems && <span aria-hidden="true">→</span>}
+            <span>{hasUnavailableItems ? t('cart.resolveUnavailableShort') : t('cart.proceedToCheckout')}</span>
+            {!hasUnavailableItems && <span className="rtl-flip" aria-hidden="true">→</span>}
           </a>
         </aside>
       </div>

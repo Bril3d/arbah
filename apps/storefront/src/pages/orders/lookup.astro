@@ -29,7 +29,12 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
         </p>
       </div>
 
-      <OrderLookupIsland client:load initialOrderNumber={initialOrder} locale={ctx.locale} />
+      <OrderLookupIsland
+        client:load
+        initialOrderNumber={initialOrder}
+        locale={ctx.locale}
+        defaultLocale={ctx.localeConfig.default_locale}
+      />
     </section>
   </StoreLayout>
 )}
