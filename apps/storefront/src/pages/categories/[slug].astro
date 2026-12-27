@@ -7,6 +7,7 @@ import { buildCanonicalUrl } from '@/lib/format';
 import { DEFAULT_CATALOG_PAGE_SIZE, parseCatalogPageParam } from '@/lib/pagination';
 import { loadStorefrontContext } from '@/lib/store-context';
 import type { PageMeta, PublicProduct } from '@/lib/types';
+import PulseCatalogView from '@/themes/pulse/PulseCatalogView.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 const slug = Astro.params['slug'] ?? '';
@@ -74,6 +75,24 @@ const canonical = ctx.ok
           </a>
         </div>
       </section>
+    ) : ctx.theme.themeKey === 'pulse' ? (
+      <PulseCatalogView
+        ctx={ctx}
+        heading={heading}
+        description={matchedCategory?.description}
+        products={products}
+        pagination={pagination}
+        categories={ctx.categories}
+        basePath={`/categories/${encodeURIComponent(slug)}`}
+        activeCategorySlug={slug}
+        q={q}
+        sort={sort}
+        minPrice={minPrice}
+        maxPrice={maxPrice}
+        errorMsg={errorMsg}
+        catalogSettings={ctx.theme.pages.catalog.settings}
+        catalogSections={ctx.theme.pages.catalog.sections}
+      />
     ) : (
       <CatalogBrowser
         ctx={ctx}

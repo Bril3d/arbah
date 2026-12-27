@@ -7,6 +7,7 @@ import { buildCanonicalUrl } from '@/lib/format';
 import { DEFAULT_CATALOG_PAGE_SIZE, parseCatalogPageParam } from '@/lib/pagination';
 import { loadStorefrontContext } from '@/lib/store-context';
 import type { PageMeta, PublicProduct } from '@/lib/types';
+import PulseCatalogView from '@/themes/pulse/PulseCatalogView.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 
@@ -54,22 +55,42 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/products') : un
     canonicalUrl={canonical}
     searchQuery={q}
   >
-    <CatalogBrowser
-      ctx={ctx}
-      heading="All products"
-      description={`Active assortment priced in ${ctx.store.currency_code}.`}
-      products={products}
-      pagination={pagination}
-      categories={ctx.categories}
-      basePath="/products"
-      activeCategorySlug={category || undefined}
-      q={q}
-      sort={sort}
-      minPrice={minPrice}
-      maxPrice={maxPrice}
-      errorMsg={errorMsg}
-      catalogSettings={ctx.theme.pages.catalog.settings}
-      catalogSections={ctx.theme.pages.catalog.sections}
-    />
+    {ctx.theme.themeKey === 'pulse' ? (
+      <PulseCatalogView
+        ctx={ctx}
+        heading="All drops"
+        description={`Current seasonal assortment priced in ${ctx.store.currency_code}.`}
+        products={products}
+        pagination={pagination}
+        categories={ctx.categories}
+        basePath="/products"
+        activeCategorySlug={category || undefined}
+        q={q}
+        sort={sort}
+        minPrice={minPrice}
+        maxPrice={maxPrice}
+        errorMsg={errorMsg}
+        catalogSettings={ctx.theme.pages.catalog.settings}
+        catalogSections={ctx.theme.pages.catalog.sections}
+      />
+    ) : (
+      <CatalogBrowser
+        ctx={ctx}
+        heading="All products"
+        description={`Active assortment priced in ${ctx.store.currency_code}.`}
+        products={products}
+        pagination={pagination}
+        categories={ctx.categories}
+        basePath="/products"
+        activeCategorySlug={category || undefined}
+        q={q}
+        sort={sort}
+        minPrice={minPrice}
+        maxPrice={maxPrice}
+        errorMsg={errorMsg}
+        catalogSettings={ctx.theme.pages.catalog.settings}
+        catalogSections={ctx.theme.pages.catalog.sections}
+      />
+    )}
   </StoreLayout>
 )}

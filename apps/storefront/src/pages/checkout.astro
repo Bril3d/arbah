@@ -6,6 +6,7 @@ import { fetchPublicCart, fetchPublicPaymentMethods } from '@/lib/api-server';
 import { buildCanonicalUrl } from '@/lib/format';
 import { loadStorefrontContext } from '@/lib/store-context';
 import type { Cart, PublicPaymentMethod } from '@/lib/types';
+import PulseCheckoutIsland from '@/themes/pulse/PulseCheckoutIsland';
 
 const ctx = await loadStorefrontContext(Astro);
 
@@ -42,22 +43,51 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/checkout') : un
     canonicalUrl={canonical}
     minimalNav={true}
   >
-    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8">
-      <div class="border-b border-hairline pb-5 flex items-baseline justify-between">
-        <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink">
-          Guest checkout
-        </h1>
-        <a href="/cart" class="text-xs font-semibold text-ink-muted hover:text-ink underline underline-offset-4">
-          Return to cart
-        </a>
-      </div>
+    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+      {ctx.theme.themeKey === 'pulse' ? (
+        <>
+          <div class="border-b-2 border-ink pb-5 flex flex-wrap items-end justify-between gap-4">
+            <div class="space-y-1">
+              <span class="inline-block bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em]">
+                Guest Checkout
+              </span>
+              <h1 class="font-display text-4xl sm:text-6xl font-black uppercase leading-[0.9] tracking-tight text-ink">
+                Complete order
+              </h1>
+            </div>
+            <a
+              href="/cart"
+              class="text-xs font-bold uppercase tracking-[0.12em] text-ink-muted hover:text-ink underline underline-offset-4"
+            >
+              ← Return to bag
+            </a>
+          </div>
+          <PulseCheckoutIsland
+            client:load
+            initialCart={initialCart}
+            paymentMethods={paymentMethods}
+            storeCurrency={ctx.store.currency_code}
+          />
+        </>
+      ) : (
+        <>
+          <div class="border-b border-hairline pb-5 flex items-baseline justify-between">
+            <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink">
+              Guest checkout
+            </h1>
+            <a href="/cart" class="text-xs font-semibold text-ink-muted hover:text-ink underline underline-offset-4">
+              Return to cart
+            </a>
+          </div>
 
-      <CheckoutIsland
-        client:load
-        initialCart={initialCart}
-        paymentMethods={paymentMethods}
-        storeCurrency={ctx.store.currency_code}
-      />
+          <CheckoutIsland
+            client:load
+            initialCart={initialCart}
+            paymentMethods={paymentMethods}
+            storeCurrency={ctx.store.currency_code}
+          />
+        </>
+      )}
     </section>
   </StoreLayout>
 )}

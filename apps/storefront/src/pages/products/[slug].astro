@@ -3,7 +3,7 @@ import ProductPurchaseIsland from '@/components/ProductPurchaseIsland';
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import UnavailableView from '@/components/UnavailableView.astro';
 import StoreLayout from '@/layouts/StoreLayout.astro';
-import { fetchPublicProduct } from '@/lib/api-server';
+import { fetchPublicProduct, fetchPublicProducts } from '@/lib/api-server';
 import {
   buildCanonicalUrl,
   buildProductImageFallback,
@@ -14,19 +14,43 @@ import { loadStorefrontContext } from '@/lib/store-context';
 import type { PublicProduct } from '@/lib/types';
 import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
 import { resolveMotoProductGallery } from '@/themes/moto/demo-media';
-import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
-import { resolvePulseProductGallery } from '@/themes/pulse/demo-media';
+import PulseProductDetailView from '@/themes/pulse/PulseProductDetailView.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 const slug = Astro.params['slug'] ?? '';
 
 let product: PublicProduct | null = null;
+let relatedProducts: PublicProduct[] = [];
 let notFound = false;
 
 if (ctx.ok) {
   const res = await fetchPublicProduct(ctx.host, slug);
   if (res.ok && res.data?.product) {
     product = res.data.product;
+    if (ctx.theme.themeKey === 'pulse') {
+      const primaryCatSlug = product.categories?.[0]?.slug;
+      const relRes = await fetchPublicProducts(ctx.host, {
+        limit: 5,
+        category: primaryCatSlug,
+        sort: 'newest',
+      });
+      if (relRes.ok && relRes.data?.products) {
+        relatedProducts = relRes.data.products.filter((p) => p.id !== product?.id).slice(0, 4);
+      }
+      if (relatedProducts.length < 4 && primaryCatSlug) {
+        const moreRes = await fetchPublicProducts(ctx.host, { limit: 8, sort: 'newest' });
+        if (moreRes.ok && moreRes.data?.products) {
+          const seen = new Set([product.id, ...relatedProducts.map((p) => p.id)]);
+          for (const cand of moreRes.data.products) {
+            if (relatedProducts.length >= 4) break;
+            if (!seen.has(cand.id)) {
+              relatedProducts.push(cand);
+              seen.add(cand.id);
+            }
+          }
+        }
+      }
+    }
   } else {
     notFound = true;
     Astro.response.status = res.status === 503 ? 503 : 404;
@@ -46,11 +70,7 @@ const hasMerchantPrimary = Boolean(
   product && (merchantPrimaryImage || (product.image_variants && product.image_variants.length > 0)),
 );
 const isPulseTheme = ctx.ok && ctx.theme.themeKey === 'pulse';
-const demoGallery = product
-  ? isPulseTheme
-    ? resolvePulseProductGallery(product)
-    : resolveMotoProductGallery(product)
-  : [];
+const demoGallery = product && !isPulseTheme ? resolveMotoProductGallery(product) : [];
 const primaryDemo = !hasMerchantPrimary ? demoGallery[0] ?? null : null;
 const primaryImage = hasMerchantPrimary ? merchantPrimaryImage : primaryDemo?.src ?? null;
 const primaryVariants = hasMerchantPrimary ? product?.image_variants : primaryDemo?.variants;
@@ -182,6 +202,16 @@ const verifiedCompatibility =
     ogType="product"
     jsonLd={jsonLd}
   >
+    {isPulseTheme ? (
+      <PulseProductDetailView
+        ctx={ctx}
+        product={product}
+        relatedProducts={relatedProducts}
+        productSettings={productSettings}
+        productSections={productSections}
+      />
+    ) : (
+    <>
     <article class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       <nav aria-label="Breadcrumb" class="mb-6 text-xs text-ink-muted flex flex-wrap items-center gap-2">
         <a href="/" class="hover:text-ink">Home</a>
@@ -373,11 +403,7 @@ const verifiedCompatibility =
     </article>
 
     {productSections.length > 0 && (
-      isPulseTheme ? (
-        <PulseSectionRenderer ctx={ctx} sections={productSections} />
-      ) : (
-        <MotoSectionRenderer ctx={ctx} sections={productSections} />
-      )
+      <MotoSectionRenderer ctx={ctx} sections={productSections} />
     )}
 
     {galleryThumbs.length > 1 && (
@@ -410,6 +436,8 @@ const verifiedCompatibility =
           });
         });
       </script>
+    )}
+    </>
     )}
   </StoreLayout>
 )}
