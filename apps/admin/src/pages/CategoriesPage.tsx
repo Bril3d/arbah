@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Archive, Image as ImageIcon, X } from 'lucide-react';
+import { Plus, Archive, Globe, Image as ImageIcon, X } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { slugify } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import type { Category } from '@/lib/types';
+import { CategoryTranslationsDialog } from '@/components/catalog/CategoryTranslationsDialog';
 import { MediaPickerDialog } from '@/components/themes/MediaPickerDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,10 +35,12 @@ import {
 
 export function CategoriesPage() {
   const { store, canManage } = useStoreSession();
+  const { t } = useI18n();
   const qc = useQueryClient();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
+  const [translateTarget, setTranslateTarget] = useState<Category | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Category | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
 
@@ -228,14 +232,14 @@ export function CategoriesPage() {
                 <TableHead>Slug</TableHead>
                 <TableHead>Sort</TableHead>
                 <TableHead>Status</TableHead>
-                {canManage && <TableHead className="text-end">Actions</TableHead>}
+                <TableHead className="text-end">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {ordered.map(({ category, depth }) => (
                 <TableRow key={category.id}>
                   <TableCell>
-                    <div className="font-medium flex items-center gap-2.5" style={{ paddingLeft: `${depth * 18}px` }}>
+                    <div className="font-medium flex items-center gap-2.5" style={{ paddingInlineStart: `${depth * 18}px` }}>
                       {depth > 0 && <span className="text-muted-foreground">└</span>}
                       <div className="h-8 w-8 rounded border border-border bg-muted overflow-hidden shrink-0 flex items-center justify-center">
                         {category.image_url ? (
@@ -262,25 +266,35 @@ export function CategoriesPage() {
                       {category.is_active ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
-                  {canManage && (
-                    <TableCell className="text-end">
-                      <div className="inline-flex items-center gap-1">
-                        <Button size="sm" variant="ghost" onClick={() => openEdit(category)}>
-                          Edit
-                        </Button>
-                        {category.is_active && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Archive ${category.name}`}
-                            onClick={() => setArchiveTarget(category)}
-                          >
-                            <Archive className="h-3.5 w-3.5 text-muted-foreground" />
+                  <TableCell className="text-end">
+                    <div className="inline-flex items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`${t('settings.store.localeTitle')} — ${category.name}`}
+                        onClick={() => setTranslateTarget(category)}
+                      >
+                        <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                      </Button>
+                      {canManage && (
+                        <>
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(category)}>
+                            {t('common.actions.edit')}
                           </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  )}
+                          {category.is_active && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Archive ${category.name}`}
+                              onClick={() => setArchiveTarget(category)}
+                            >
+                              <Archive className="h-3.5 w-3.5 text-muted-foreground" />
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -448,6 +462,12 @@ export function CategoriesPage() {
         onSelect={(asset) => {
           if (asset.url) setImageUrl(asset.url);
         }}
+      />
+
+      <CategoryTranslationsDialog
+        category={translateTarget}
+        open={Boolean(translateTarget)}
+        onOpenChange={(open) => !open && setTranslateTarget(null)}
       />
     </div>
   );

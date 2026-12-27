@@ -36,11 +36,13 @@ export function ProductTranslationsCard({ productId }: { productId: string }) {
 
   const [activeLocale, setActiveLocale] = useState<SupportedLocale>(defaultLocale);
   const [drafts, setDrafts] = useState<Record<string, ProductTranslation>>({});
+  const [dirtyLocales, setDirtyLocales] = useState<Set<SupportedLocale>>(new Set());
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
 
   useEffect(() => {
     if (trQuery.data?.translations) {
       setDrafts(trQuery.data.translations);
+      setDirtyLocales(new Set());
     }
   }, [trQuery.data]);
 
@@ -51,10 +53,18 @@ export function ProductTranslationsCard({ productId }: { productId: string }) {
   }, [enabledLocales, activeLocale]);
 
   const saveMutation = useMutation({
-    mutationFn: () => adminApi.updateProductTranslations(store.id, productId, drafts),
+    mutationFn: () => {
+      const patch: Record<string, ProductTranslation> = {};
+      for (const loc of dirtyLocales) {
+        patch[loc] = drafts[loc] ?? {};
+      }
+      const payload = Object.keys(patch).length > 0 ? patch : drafts;
+      return adminApi.updateProductTranslations(store.id, productId, payload);
+    },
     onSuccess: (res) => {
       qc.setQueryData(['store', store.id, 'products', productId, 'translations'], res);
       setDrafts(res.translations ?? {});
+      setDirtyLocales(new Set());
       setFeedback({ tone: 'success', msg: t('common.states.success') });
     },
     onError: (err) =>
@@ -63,6 +73,11 @@ export function ProductTranslationsCard({ productId }: { productId: string }) {
 
   function updateField(loc: SupportedLocale, field: keyof ProductTranslation, value: string) {
     setFeedback(null);
+    setDirtyLocales((prev) => {
+      const next = new Set(prev);
+      next.add(loc);
+      return next;
+    });
     setDrafts((prev) => ({
       ...prev,
       [loc]: { ...(prev[loc] ?? {}), [field]: value },
