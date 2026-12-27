@@ -68,6 +68,9 @@ func (r *PostgresRepository) GetOverviewMetrics(
 	var m OverviewMetrics
 	err := r.withTx(ctx, tenantID, userID, storeID, func(ctx context.Context, tx pgx.Tx) error {
 		// Pre-aggregate payments and order_items per order_id to avoid fan-out multiplication.
+		// ANL-002 fix: cash captured on cancelled orders is NOT erased; it remains in
+		// amount_paid / net_cash_retained / collected_revenue and surfaces in outstanding_refund_amount
+		// until refunded. Failed/cancelled payment attempts never count toward cash or pending totals.
 		return tx.QueryRow(ctx, `
 			WITH scoped_orders AS (
 				SELECT
@@ -78,7 +81,8 @@ func (r *PostgresRepository) GetOverviewMetrics(
 					o.tax_total,
 					o.grand_total,
 					o.order_status,
-					o.payment_status
+					o.payment_status,
+					o.refund_required
 				FROM public.orders o
 				WHERE o.store_id = $1::uuid
 				  AND o.created_at >= $2::timestamptz
@@ -87,10 +91,12 @@ func (r *PostgresRepository) GetOverviewMetrics(
 			order_payments AS (
 				SELECT
 					p.order_id,
-					COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded') THEN p.amount - p.refunded_amount ELSE 0 END), 0) AS collected_amount,
+					COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded', 'refunded') THEN p.amount ELSE 0 END), 0) AS amount_paid,
+					COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded', 'refunded', 'refund_pending') THEN p.refunded_amount ELSE 0 END), 0) AS amount_refunded,
+					COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded', 'refunded') THEN (p.amount - p.refunded_amount) ELSE 0 END), 0) AS net_cash_retained,
+					COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded') AND (so.order_status = 'cancelled' OR so.refund_required = TRUE OR p.refund_required = TRUE) THEN (p.amount - p.refunded_amount) ELSE 0 END), 0) AS outstanding_refund_amount,
 					COALESCE(SUM(CASE WHEN p.status IN ('pending', 'authorized') THEN p.amount ELSE 0 END), 0) AS pending_payment_amount,
-					COALESCE(SUM(CASE WHEN p.payment_method = 'cod' AND p.status = 'pending' THEN p.amount ELSE 0 END), 0) AS pending_cod_amount,
-					COALESCE(SUM(p.refunded_amount), 0) AS refunded_amount
+					COALESCE(SUM(CASE WHEN p.payment_method = 'cod' AND p.status = 'pending' THEN p.amount ELSE 0 END), 0) AS pending_cod_amount
 				FROM public.payments p
 				INNER JOIN scoped_orders so ON so.id = p.order_id
 				WHERE p.store_id = $1::uuid
@@ -113,10 +119,14 @@ func (r *PostgresRepository) GetOverviewMetrics(
 				CAST(ROUND(COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN so.tax_total ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN so.grand_total ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN so.order_status IN ('confirmed', 'processing', 'shipped', 'delivered') THEN so.grand_total ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
-				CAST(ROUND(COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN COALESCE(op.collected_amount, 0) ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(COALESCE(op.amount_paid, 0)), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(COALESCE(op.amount_refunded, 0)), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(COALESCE(op.net_cash_retained, 0)), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(COALESCE(op.net_cash_retained, 0)), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(COALESCE(op.outstanding_refund_amount, 0)), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN COALESCE(op.pending_payment_amount, 0) ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN COALESCE(op.pending_cod_amount, 0) ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
-				CAST(ROUND(COALESCE(SUM(COALESCE(op.refunded_amount, 0)), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(COALESCE(op.amount_refunded, 0)), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN so.order_status = 'cancelled' THEN so.grand_total ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(
 					SUM(CASE WHEN so.order_status <> 'cancelled' THEN so.grand_total ELSE 0 END)
@@ -126,7 +136,7 @@ func (r *PostgresRepository) GetOverviewMetrics(
 				COUNT(*)::bigint,
 				COUNT(*) FILTER (WHERE so.order_status <> 'cancelled')::bigint,
 				COUNT(*) FILTER (WHERE so.order_status IN ('confirmed', 'processing', 'shipped', 'delivered'))::bigint,
-				COUNT(*) FILTER (WHERE so.order_status <> 'cancelled' AND so.payment_status IN ('paid', 'partially_refunded'))::bigint,
+				COUNT(*) FILTER (WHERE so.payment_status IN ('paid', 'partially_refunded'))::bigint,
 				COUNT(*) FILTER (WHERE so.order_status = 'pending')::bigint,
 				COUNT(*) FILTER (WHERE so.order_status = 'cancelled')::bigint,
 				COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN COALESCE(ou.units, 0) ELSE 0 END), 0)::bigint
@@ -141,7 +151,11 @@ func (r *PostgresRepository) GetOverviewMetrics(
 			&m.TaxTotal,
 			&m.GrossSales,
 			&m.ConfirmedSales,
+			&m.AmountPaid,
+			&m.AmountRefunded,
+			&m.NetCashRetained,
 			&m.CollectedRevenue,
+			&m.OutstandingRefundAmount,
 			&m.PendingPaymentValue,
 			&m.PendingCODAmount,
 			&m.RefundedAmount,
@@ -262,7 +276,9 @@ func (r *PostgresRepository) GetRevenueSeries(
 		order_payments AS (
 			SELECT
 				p.order_id,
-				COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded') THEN p.amount - p.refunded_amount ELSE 0 END), 0) AS collected_amount,
+				COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded', 'refunded') THEN p.amount ELSE 0 END), 0) AS amount_paid,
+				COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded', 'refunded', 'refund_pending') THEN p.refunded_amount ELSE 0 END), 0) AS amount_refunded,
+				COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded', 'refunded') THEN (p.amount - p.refunded_amount) ELSE 0 END), 0) AS net_cash_retained,
 				COALESCE(SUM(CASE WHEN p.payment_method = 'cod' AND p.status = 'pending' THEN p.amount ELSE 0 END), 0) AS pending_cod_amount
 			FROM public.payments p
 			INNER JOIN scoped_orders so ON so.id = p.order_id
@@ -273,7 +289,9 @@ func (r *PostgresRepository) GetRevenueSeries(
 			SELECT
 				so.bucket_start,
 				COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN so.grand_total ELSE 0 END), 0) AS gross_sales,
-				COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN COALESCE(op.collected_amount, 0) ELSE 0 END), 0) AS collected_revenue,
+				COALESCE(SUM(COALESCE(op.amount_paid, 0)), 0) AS amount_paid,
+				COALESCE(SUM(COALESCE(op.amount_refunded, 0)), 0) AS amount_refunded,
+				COALESCE(SUM(COALESCE(op.net_cash_retained, 0)), 0) AS net_cash_retained,
 				COALESCE(SUM(CASE WHEN so.order_status <> 'cancelled' THEN COALESCE(op.pending_cod_amount, 0) ELSE 0 END), 0) AS pending_cod_amount,
 				COALESCE(SUM(CASE WHEN so.order_status = 'cancelled' THEN so.grand_total ELSE 0 END), 0) AS cancelled_value,
 				COUNT(*) FILTER (WHERE so.order_status <> 'cancelled')::bigint AS order_count
@@ -284,7 +302,10 @@ func (r *PostgresRepository) GetRevenueSeries(
 		SELECT
 			b.bucket_start,
 			CAST(ROUND(COALESCE(a.gross_sales, 0), 2) AS NUMERIC(18,2))::text,
-			CAST(ROUND(COALESCE(a.collected_revenue, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(COALESCE(a.amount_paid, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(COALESCE(a.amount_refunded, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(COALESCE(a.net_cash_retained, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(COALESCE(a.net_cash_retained, 0), 2) AS NUMERIC(18,2))::text,
 			CAST(ROUND(COALESCE(a.pending_cod_amount, 0), 2) AS NUMERIC(18,2))::text,
 			CAST(ROUND(COALESCE(a.cancelled_value, 0), 2) AS NUMERIC(18,2))::text,
 			COALESCE(a.order_count, 0)::bigint
@@ -309,6 +330,9 @@ func (r *PostgresRepository) GetRevenueSeries(
 			if err := rows.Scan(
 				&pt.BucketStart,
 				&pt.GrossSales,
+				&pt.AmountPaid,
+				&pt.AmountRefunded,
+				&pt.NetCashRetained,
 				&pt.CollectedRevenue,
 				&pt.PendingCODAmount,
 				&pt.CancelledValue,
@@ -447,7 +471,7 @@ func (r *PostgresRepository) GetOrderAnalytics(
 			out.ByPaymentStatus = append(out.ByPaymentStatus, payMap[s])
 		}
 
-		// 3. Payment method breakdown (COD vs prepaid)
+		// 3. Payment method breakdown (exclude failed/cancelled attempts so retries never double-count)
 		mRows, err := tx.Query(ctx, `
 			SELECT
 				p.payment_method,
@@ -459,6 +483,7 @@ func (r *PostgresRepository) GetOrderAnalytics(
 			  AND o.created_at >= $2::timestamptz
 			  AND o.created_at < $3::timestamptz
 			  AND o.order_status <> 'cancelled'
+			  AND p.status NOT IN ('failed', 'cancelled')
 			GROUP BY p.payment_method
 			ORDER BY SUM(p.amount) DESC, p.payment_method ASC
 		`, storeID, dr.From, dr.To)

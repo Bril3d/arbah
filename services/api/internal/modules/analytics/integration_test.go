@@ -453,4 +453,85 @@ func TestAnalyticsStoreWideIsolationAccuracyAndRLS(t *testing.T) {
 	if rec := doGet("/api/v1/admin/analytics/revenue?from=2026-12-27&to=2026-12-20", tokA, storeA); rec.Code != http.StatusBadRequest {
 		t.Fatalf("reversed range returned %d, want 400", rec.Code)
 	}
+
+	// 9. ANL-002 & ANL-004 regression tests:
+	//    - Paid order CANCELLED without refund: must retain cash in amount_paid/net_cash_retained/collected_revenue AND report outstanding_refund_amount!
+	//    - Failed payment followed by successful retry: payment-method breakdown must NOT double-count!
+	//    - Fully refunded order: amount_paid=60, amount_refunded=60, net_cash_retained=0.
+	oidPaidCancel := insertOrder(tenantA, storeA, "ORD-A5-PC", "cancelled", "paid", "cod", "120.00", "0.00", "0.00", "120.00", "0.00",
+		time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC),
+		[]struct {
+			pid, name, sku, unit, line, disc string
+			qty                              int
+		}{
+			{prodKeep, "Pulse Jacket", "PJ-1", "120.00", "120.00", "0.00", 1},
+		})
+	mustExec(`UPDATE public.orders SET refund_required = TRUE WHERE id = $1::uuid`, oidPaidCancel)
+
+	oidFullRef := insertOrder(tenantA, storeA, "ORD-A6-FR", "cancelled", "refunded", "cod", "60.00", "0.00", "0.00", "60.00", "60.00",
+		time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC),
+		[]struct {
+			pid, name, sku, unit, line, disc string
+			qty                              int
+		}{
+			{prodKeep, "Pulse Jacket", "PJ-1", "60.00", "60.00", "0.00", 1},
+		})
+	_ = oidFullRef
+
+	oidRetry := insertOrder(tenantA, storeA, "ORD-A7-RT", "confirmed", "paid", "card", "70.00", "0.00", "0.00", "70.00", "0.00",
+		time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC),
+		[]struct {
+			pid, name, sku, unit, line, disc string
+			qty                              int
+		}{
+			{prodKeep, "Pulse Jacket", "PJ-1", "70.00", "70.00", "0.00", 1},
+		})
+	// Add a prior FAILED payment attempt of 70.00 on the same order -> must NOT double-count!
+	mustExec(`INSERT INTO public.payments (tenant_id, store_id, order_id, provider, payment_method, amount, refunded_amount, currency_code, status, created_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'card', 'card', 70.00, 0.00, 'TND', 'failed', '2026-12-27T09:55:00Z')`, tenantA, storeA, oidRetry)
+
+	ov2Rec := doGet("/api/v1/admin/analytics/overview?from=2026-12-27&to=2026-12-27&compare=false", tokA, storeA)
+	if ov2Rec.Code != http.StatusOK {
+		t.Fatalf("dec27 overview failed: %d %s", ov2Rec.Code, ov2Rec.Body.String())
+	}
+	var ov2 analytics.OverviewResponse
+	_ = json.Unmarshal(ov2Rec.Body.Bytes(), &ov2)
+	// GrossSales excludes cancelled ORD-A5 & ORD-A6 -> only ORD-A7 (70.00)
+	// AmountPaid includes ORD-A5 (120) + ORD-A6 (60) + ORD-A7 (70) = 250.00 (excludes failed 70!)
+	// AmountRefunded = 60.00 (ORD-A6)
+	// NetCashRetained = CollectedRevenue = 190.00 (120 + 0 + 70)
+	// OutstandingRefundAmount = 120.00 (ORD-A5 cancelled paid without refund)
+	// CancelledValue = 180.00 (120 + 60)
+	if ov2.Metrics.GrossSales != "70.00" ||
+		ov2.Metrics.AmountPaid != "250.00" ||
+		ov2.Metrics.AmountRefunded != "60.00" ||
+		ov2.Metrics.NetCashRetained != "190.00" ||
+		ov2.Metrics.CollectedRevenue != "190.00" ||
+		ov2.Metrics.OutstandingRefundAmount != "120.00" ||
+		ov2.Metrics.CancelledValue != "180.00" {
+		t.Fatalf("ANL-002 financial truth-table mismatch on Dec 27: %+v", ov2.Metrics)
+	}
+
+	// Verify payment-method breakdown does NOT double-count the failed card retry!
+	ord2Rec := doGet("/api/v1/admin/analytics/orders?from=2026-12-27&to=2026-12-27&granularity=hour", tokA, storeA)
+	if ord2Rec.Code != http.StatusOK {
+		t.Fatalf("dec27 orders analytics failed: %d %s", ord2Rec.Code, ord2Rec.Body.String())
+	}
+	var ord2 analytics.OrderAnalyticsResponse
+	_ = json.Unmarshal(ord2Rec.Body.Bytes(), &ord2)
+	if len(ord2.Trends) != 24 {
+		t.Fatalf("expected 24 hourly buckets on ordinary day, got %d", len(ord2.Trends))
+	}
+	foundCard := false
+	for _, pm := range ord2.ByPaymentMethod {
+		if pm.PaymentMethod == "card" {
+			foundCard = true
+			if pm.Count != 1 || pm.Amount != "70.00" {
+				t.Fatalf("ANL-004 payment retry double-counted: %+v", pm)
+			}
+		}
+	}
+	if !foundCard {
+		t.Fatalf("expected card payment method bucket, got %+v", ord2.ByPaymentMethod)
+	}
 }

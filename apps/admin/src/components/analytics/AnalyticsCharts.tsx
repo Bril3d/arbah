@@ -114,6 +114,7 @@ export function RevenueTrendChart({
                   minTickGap={24}
                 />
                 <YAxis
+                  domain={[0, 'auto']}
                   tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
                   tickLine={false}
                   axisLine={false}
@@ -137,7 +138,7 @@ export function RevenueTrendChart({
                   }}
                 />
                 <Area
-                  type="monotone"
+                  type="linear"
                   dataKey="grossSales"
                   stroke="#0f172a"
                   strokeWidth={2}
@@ -145,7 +146,7 @@ export function RevenueTrendChart({
                   fillOpacity={0.08}
                 />
                 <Area
-                  type="monotone"
+                  type="linear"
                   dataKey="collectedRevenue"
                   stroke="#059669"
                   strokeWidth={2}
@@ -153,7 +154,7 @@ export function RevenueTrendChart({
                   fillOpacity={0.14}
                 />
                 <Area
-                  type="monotone"
+                  type="linear"
                   dataKey="pendingCOD"
                   stroke="#d97706"
                   strokeWidth={1.75}

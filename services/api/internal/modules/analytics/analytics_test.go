@@ -66,6 +66,28 @@ func TestParseDateRangeAndTimezoneSemantics(t *testing.T) {
 	if drDST.To.Sub(drDST.From) != 23*time.Hour {
 		t.Fatalf("expected 23h DST spring-forward day, got %v", drDST.To.Sub(drDST.From))
 	}
+
+	// DST fall-back boundary in Europe/Berlin (2026-10-25 is a 25-hour day).
+	drFall, err := ParseDateRange("2026-10-25", "2026-10-25", "Europe/Berlin", now, GranularityHour)
+	if err != nil {
+		t.Fatalf("DST fall-back day failed: %v", err)
+	}
+	if drFall.To.Sub(drFall.From) != 25*time.Hour {
+		t.Fatalf("expected 25h DST fall-back day, got %v", drFall.To.Sub(drFall.From))
+	}
+
+	// Leap-year date (2024-02-29) and year-boundary range.
+	drLeap, err := ParseDateRange("2024-02-28", "2024-03-01", "UTC", now, GranularityDay)
+	if err != nil {
+		t.Fatalf("leap-year range failed: %v", err)
+	}
+	if drLeap.To.Sub(drLeap.From) != 72*time.Hour {
+		t.Fatalf("expected 72h across leap day, got %v", drLeap.To.Sub(drLeap.From))
+	}
+	drYear, err := ParseDateRange("2025-12-30", "2026-01-02", "Africa/Tunis", now, GranularityDay)
+	if err != nil || drYear.To.Sub(drYear.From) != 96*time.Hour {
+		t.Fatalf("year-boundary range failed: %+v %v", drYear, err)
+	}
 }
 
 func TestParseGranularityPaginationAndThresholds(t *testing.T) {

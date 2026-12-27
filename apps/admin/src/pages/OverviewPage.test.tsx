@@ -89,7 +89,11 @@ describe('OverviewPage analytics dashboard', () => {
         tax_total: '0.00',
         gross_sales: '974.00',
         confirmed_sales: '974.00',
+        amount_paid: '620.00',
+        amount_refunded: '0.00',
+        net_cash_retained: '620.00',
         collected_revenue: '620.00',
+        outstanding_refund_amount: '0.00',
         pending_payment_value: '354.00',
         pending_cod_amount: '354.00',
         refunded_amount: '0.00',
@@ -133,6 +137,9 @@ describe('OverviewPage analytics dashboard', () => {
         {
           bucket_start: '2026-12-25T00:00:00Z',
           gross_sales: '974.00',
+          amount_paid: '620.00',
+          amount_refunded: '0.00',
+          net_cash_retained: '620.00',
           collected_revenue: '620.00',
           pending_cod_amount: '354.00',
           cancelled_value: '0.00',
@@ -176,7 +183,7 @@ describe('OverviewPage analytics dashboard', () => {
       expect(screen.getAllByText(/620\.00/).length).toBeGreaterThanOrEqual(1);
     });
     expect(screen.getByText(/354\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/Paid cash only \(excludes unpaid COD\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Paid: TND\s*620\.00/i)).toBeInTheDocument();
     expect(screen.getByText(/Not counted as collected revenue/i)).toBeInTheDocument();
     expect(screen.getAllByText(/\+100\.00% vs prev/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/conversion rate:\s*\d/i)).not.toBeInTheDocument();
@@ -220,7 +227,9 @@ describe('OverviewPage analytics dashboard', () => {
       range: { from: '', to: '', time_zone: 'Africa/Tunis', from_date: '2026-12-21', to_date: '2026-12-27' },
       metrics: {
         gross_merchandise_value: '0.00', discounts: '0.00', net_sales: '0.00', shipping_charges: '0.00',
-        tax_total: '0.00', gross_sales: '0.00', confirmed_sales: '0.00', collected_revenue: '0.00',
+        tax_total: '0.00', gross_sales: '0.00', confirmed_sales: '0.00', amount_paid: '0.00',
+        amount_refunded: '0.00', net_cash_retained: '0.00', collected_revenue: '0.00',
+        outstanding_refund_amount: '0.00',
         pending_payment_value: '0.00', pending_cod_amount: '0.00', refunded_amount: '0.00', cancelled_value: '0.00',
         average_order_value: '0.00', total_orders: 0, qualifying_orders: 0, confirmed_orders: 0,
         paid_orders: 0, pending_orders: 0, cancelled_orders: 0, units_sold: 0,

@@ -28,7 +28,11 @@ export interface OverviewMetrics {
   tax_total: string;
   gross_sales: string;
   confirmed_sales: string;
+  amount_paid: string;
+  amount_refunded: string;
+  net_cash_retained: string;
   collected_revenue: string;
+  outstanding_refund_amount: string;
   pending_payment_value: string;
   pending_cod_amount: string;
   refunded_amount: string;
@@ -78,6 +82,9 @@ export interface AnalyticsOverviewResponse {
 export interface RevenuePoint {
   bucket_start: string;
   gross_sales: string;
+  amount_paid: string;
+  amount_refunded: string;
+  net_cash_retained: string;
   collected_revenue: string;
   pending_cod_amount: string;
   cancelled_value: string;

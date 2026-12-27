@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -14,11 +14,13 @@ import {
   useAnalyticsRecentActivity,
   useAnalyticsRevenue,
 } from '@/components/analytics/useAnalyticsQueries';
-import {
-  OrderTrendChart,
-  RevenueTrendChart,
-  StatusBreakdownCard,
-} from '@/components/analytics/AnalyticsCharts';
+import { StatusBreakdownCard } from '@/components/analytics/StatusBreakdownCard';
+const LazyRevenueTrendChart = lazy(() =>
+  import('@/components/analytics/AnalyticsCharts').then((m) => ({ default: m.RevenueTrendChart })),
+);
+const LazyOrderTrendChart = lazy(() =>
+  import('@/components/analytics/AnalyticsCharts').then((m) => ({ default: m.OrderTrendChart })),
+);
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -318,17 +320,21 @@ export function OverviewPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Collected revenue</CardDescription>
+                <CardDescription>Net cash retained (cohort)</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading
                     ? '—'
                     : overviewQuery.isError || !metrics
                       ? 'Unavailable'
-                      : formatMoney(metrics.collected_revenue, currency)}
+                      : formatMoney(metrics.net_cash_retained ?? metrics.collected_revenue, currency)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1">
-                <p className="text-xs text-muted-foreground">Paid cash only (excludes unpaid COD)</p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {metrics
+                    ? `Paid: ${formatMoney(metrics.amount_paid ?? metrics.collected_revenue, currency)} · Refunded: ${formatMoney(metrics.amount_refunded ?? metrics.refunded_amount, currency)}`
+                    : 'Paid cash less refunds (excludes unpaid COD)'}
+                </p>
                 {compare && cmp && (
                   <DeltaLabel
                     percent={cmp.collected_revenue.change_percent}
@@ -475,7 +481,7 @@ export function OverviewPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Cancelled / refunded</CardDescription>
+                <CardDescription>Cancelled / refund owed</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading
                     ? '—'
@@ -487,7 +493,7 @@ export function OverviewPage() {
               <CardContent>
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {metrics
-                    ? `Refunded: ${formatMoney(metrics.refunded_amount, currency)}`
+                    ? `Refund owed: ${formatMoney(metrics.outstanding_refund_amount ?? '0.00', currency)}`
                     : 'Excluded from gross sales'}
                 </p>
               </CardContent>
@@ -496,22 +502,26 @@ export function OverviewPage() {
 
           {/* Main Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <RevenueTrendChart
-              points={revenueQuery.data?.points ?? []}
-              currency={currency}
-              timeZone={tz}
-              granularity={granularity}
-              isLoading={revenueQuery.isLoading}
-              isError={revenueQuery.isError}
-              onRetry={() => void revenueQuery.refetch()}
-            />
-            <OrderTrendChart
-              trends={ordersAnalyticsQuery.data?.trends ?? []}
-              timeZone={tz}
-              granularity={granularity}
-              isLoading={ordersAnalyticsQuery.isLoading}
-              isError={ordersAnalyticsQuery.isError}
-            />
+            <Suspense fallback={<Card className="lg:col-span-2 p-6"><LoadingRows rows={6} /></Card>}>
+              <LazyRevenueTrendChart
+                points={revenueQuery.data?.points ?? []}
+                currency={currency}
+                timeZone={tz}
+                granularity={granularity}
+                isLoading={revenueQuery.isLoading}
+                isError={revenueQuery.isError}
+                onRetry={() => void revenueQuery.refetch()}
+              />
+            </Suspense>
+            <Suspense fallback={<Card className="p-6"><LoadingRows rows={6} /></Card>}>
+              <LazyOrderTrendChart
+                trends={ordersAnalyticsQuery.data?.trends ?? []}
+                timeZone={tz}
+                granularity={granularity}
+                isLoading={ordersAnalyticsQuery.isLoading}
+                isError={ordersAnalyticsQuery.isError}
+              />
+            </Suspense>
           </div>
 
           {/* Status & Payment Breakdowns */}

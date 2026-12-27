@@ -16,7 +16,7 @@ var unsupportedMetrics = []string{
 	"conversion_rate",
 }
 
-const cohortNote = "Revenue, payment collection, pending COD, and refund figures are cohort-aligned to orders placed within [from, to) in the store timezone."
+const cohortNote = "Financial metrics (amount paid, refunds, net cash retained, pending COD, and outstanding refunds) are cohort-aligned to orders placed within [from, to) in the store timezone. True cash-flow-date ledger accounting requires a future payment_transactions table."
 
 // Service coordinates store-scoped analytics validation, querying, and comparisons.
 type Service struct {

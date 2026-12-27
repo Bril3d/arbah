@@ -52,26 +52,30 @@ type CountComparison struct {
 
 // OverviewMetrics holds exact store-wide monetary strings and counts for a period.
 type OverviewMetrics struct {
-	GrossMerchandiseValue string `json:"gross_merchandise_value"`
-	Discounts             string `json:"discounts"`
-	NetSales              string `json:"net_sales"`
-	ShippingCharges       string `json:"shipping_charges"`
-	TaxTotal              string `json:"tax_total"`
-	GrossSales            string `json:"gross_sales"`
-	ConfirmedSales        string `json:"confirmed_sales"`
-	CollectedRevenue      string `json:"collected_revenue"`
-	PendingPaymentValue   string `json:"pending_payment_value"`
-	PendingCODAmount      string `json:"pending_cod_amount"`
-	RefundedAmount        string `json:"refunded_amount"`
-	CancelledValue        string `json:"cancelled_value"`
-	AverageOrderValue     string `json:"average_order_value"`
-	TotalOrders           int64  `json:"total_orders"`
-	QualifyingOrders      int64  `json:"qualifying_orders"`
-	ConfirmedOrders       int64  `json:"confirmed_orders"`
-	PaidOrders            int64  `json:"paid_orders"`
-	PendingOrders         int64  `json:"pending_orders"`
-	CancelledOrders       int64  `json:"cancelled_orders"`
-	UnitsSold             int64  `json:"units_sold"`
+	GrossMerchandiseValue   string `json:"gross_merchandise_value"`
+	Discounts               string `json:"discounts"`
+	NetSales                string `json:"net_sales"`
+	ShippingCharges         string `json:"shipping_charges"`
+	TaxTotal                string `json:"tax_total"`
+	GrossSales              string `json:"gross_sales"`
+	ConfirmedSales          string `json:"confirmed_sales"`
+	AmountPaid              string `json:"amount_paid"`
+	AmountRefunded          string `json:"amount_refunded"`
+	NetCashRetained         string `json:"net_cash_retained"`
+	CollectedRevenue        string `json:"collected_revenue"`
+	OutstandingRefundAmount string `json:"outstanding_refund_amount"`
+	PendingPaymentValue     string `json:"pending_payment_value"`
+	PendingCODAmount        string `json:"pending_cod_amount"`
+	RefundedAmount          string `json:"refunded_amount"`
+	CancelledValue          string `json:"cancelled_value"`
+	AverageOrderValue       string `json:"average_order_value"`
+	TotalOrders             int64  `json:"total_orders"`
+	QualifyingOrders        int64  `json:"qualifying_orders"`
+	ConfirmedOrders         int64  `json:"confirmed_orders"`
+	PaidOrders              int64  `json:"paid_orders"`
+	PendingOrders           int64  `json:"pending_orders"`
+	CancelledOrders         int64  `json:"cancelled_orders"`
+	UnitsSold               int64  `json:"units_sold"`
 }
 
 // OverviewComparisons holds optional comparisons against the immediately preceding period.
@@ -113,6 +117,9 @@ type OverviewResponse struct {
 type RevenuePoint struct {
 	BucketStart      time.Time `json:"bucket_start"`
 	GrossSales       string    `json:"gross_sales"`
+	AmountPaid       string    `json:"amount_paid"`
+	AmountRefunded   string    `json:"amount_refunded"`
+	NetCashRetained  string    `json:"net_cash_retained"`
 	CollectedRevenue string    `json:"collected_revenue"`
 	PendingCODAmount string    `json:"pending_cod_amount"`
 	CancelledValue   string    `json:"cancelled_value"`
