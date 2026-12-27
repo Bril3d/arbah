@@ -207,6 +207,7 @@ export interface CashFlowSummary {
   pending_collections_total: string;
   pending_cod_total: string;
   pending_refunds_total: string;
+  pending_reversals_total?: string;
   outstanding_refund_obligations: string;
   collection_count: number;
   refund_count: number;

@@ -196,6 +196,17 @@ func (r *PostgresRepository) RecordReversal(
 			return fmt.Errorf("%w: reversal amount cannot exceed original collection amount", ErrConflict)
 		}
 
+		// Canonical combined outflow bound (LEDGER-001):
+		// refunds_succeeded + refunds_pending + reversals_succeeded + reversals_pending + revMinor <= collected.
+		totals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
+		if err != nil {
+			return err
+		}
+		elig := ComputePaymentEligibility(parseMinorOrZero(pay.Amount), parseMinorOrZero(pay.RefundedAmount), pay.Status, totals)
+		if err := ValidateOutflowEligibility(elig, OutflowReversal, revMinor); err != nil {
+			return err
+		}
+
 		occurredAt := time.Now().UTC()
 		if input.OccurredAt != nil {
 			occurredAt = input.OccurredAt.UTC()
@@ -236,11 +247,11 @@ func (r *PostgresRepository) RecordReversal(
 		}
 
 		// Clear refund_required only when succeeded refunds + reversals cover collected cash.
-		totals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
+		postTotals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
 		if err != nil {
 			return err
 		}
-		if totals.CollectedMinor > 0 && (totals.RefundsSucceededMinor+totals.ReversalsSucceededMinor) >= totals.CollectedMinor {
+		if postTotals.CollectedMinor > 0 && (postTotals.RefundsSucceededMinor+postTotals.ReversalsSucceededMinor) >= postTotals.CollectedMinor {
 			if _, err := tx.Exec(ctx, `
 				UPDATE public.payments SET refund_required = FALSE, updated_at = NOW() WHERE id = $1::uuid`, pay.ID); err != nil {
 				return err
@@ -447,14 +458,18 @@ func (r *PostgresRepository) RecordAdjustment(
 
 // ReconcileStore compares current payment records against immutable payment_transactions
 // without silently modifying any financial data, returning auditable findings.
+// Store-wide totals strictly filter to stores.currency_code (never summing mixed currencies).
 func (r *PostgresRepository) ReconcileStore(
 	ctx context.Context,
 	sc middleware.StoreContext,
 ) (ReconciliationReport, error) {
+	stuckThreshold := DefaultStuckPendingThreshold
+	stuckCutoff := time.Now().UTC().Add(-stuckThreshold)
 	report := ReconciliationReport{
 		GeneratedAt: time.Now().UTC(),
 		Findings:    []ReconciliationFinding{},
 	}
+	report.Summary.StuckPendingThresholdDays = int(stuckThreshold / (24 * time.Hour))
 
 	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
 		var currency string
@@ -464,9 +479,11 @@ func (r *PostgresRepository) ReconcileStore(
 		).Scan(&currency); err != nil {
 			return err
 		}
-		report.Summary.CurrencyCode = strings.TrimSpace(currency)
+		currency = strings.TrimSpace(currency)
+		report.Summary.CurrencyCode = currency
 
-		// 1. Ledger totals (strictly succeeded movements for cash-flow totals; pending refunds separate).
+		// 1. Store-currency ledger totals (strictly succeeded movements for cash-flow; pending separate).
+		var earliestCollectionAt *time.Time
 		if err := tx.QueryRow(ctx, `
 			SELECT
 				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'collection' AND status = 'succeeded' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
@@ -476,10 +493,13 @@ func (r *PostgresRepository) ReconcileStore(
 				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'adjustment' AND status = 'succeeded' AND direction = 'inflow' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'adjustment' AND status = 'succeeded' AND direction = 'outflow' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'pending' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
-				MIN(occurred_at)
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'pending' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				MIN(occurred_at),
+				MIN(occurred_at) FILTER (WHERE transaction_type = 'collection' AND status = 'succeeded')
 			FROM public.payment_transactions
-			WHERE store_id = $1::uuid`,
-			sc.StoreID,
+			WHERE store_id = $1::uuid
+			  AND currency_code = $2`,
+			sc.StoreID, currency,
 		).Scan(
 			&report.Summary.TotalCollections,
 			&report.Summary.TotalRefunds,
@@ -488,7 +508,9 @@ func (r *PostgresRepository) ReconcileStore(
 			&report.Summary.TotalAdjustmentsInflow,
 			&report.Summary.TotalAdjustmentsOutflow,
 			&report.Summary.PendingRefunds,
+			&report.Summary.PendingReversals,
 			&report.Summary.LedgerCoverageStartedAt,
+			&earliestCollectionAt,
 		); err != nil {
 			return err
 		}
@@ -509,16 +531,32 @@ func (r *PostgresRepository) ReconcileStore(
 			return err
 		}
 
-		// 2. Point-in-time pending collections & outstanding refund obligations.
+		// 2. Point-in-time pending collections & outstanding refund obligations (LEDGER-002: subtracts succeeded reversals!).
 		if err := tx.QueryRow(ctx, `
+			WITH rev_agg AS (
+				SELECT
+					t.payment_id,
+					COALESCE(SUM(CASE WHEN t.transaction_type = 'reversal' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS reversed_total
+				FROM public.payment_transactions t
+				WHERE t.store_id = $1::uuid
+				  AND t.currency_code = $2
+				GROUP BY t.payment_id
+			)
 			SELECT
 				CAST(ROUND(COALESCE(SUM(CASE WHEN p.status IN ('pending', 'authorized') AND o.order_status <> 'cancelled' THEN p.amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN p.payment_method = 'cod' AND p.status = 'pending' AND o.order_status <> 'cancelled' THEN p.amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
-				CAST(ROUND(COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded') AND (o.order_status = 'cancelled' OR o.refund_required = TRUE OR p.refund_required = TRUE) THEN GREATEST(p.amount - p.refunded_amount, 0) ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text
+				CAST(ROUND(COALESCE(SUM(CASE
+					WHEN p.status IN ('paid', 'partially_refunded')
+					 AND (o.order_status = 'cancelled' OR o.refund_required = TRUE OR p.refund_required = TRUE)
+					THEN GREATEST(p.amount - p.refunded_amount - COALESCE(ra.reversed_total, 0), 0)
+					ELSE 0
+				END), 0), 2) AS NUMERIC(18,2))::text
 			FROM public.payments p
 			INNER JOIN public.orders o ON o.id = p.order_id AND o.store_id = p.store_id
-			WHERE p.store_id = $1::uuid`,
-			sc.StoreID,
+			LEFT JOIN rev_agg ra ON ra.payment_id = p.id
+			WHERE p.store_id = $1::uuid
+			  AND p.currency_code = $2`,
+			sc.StoreID, currency,
 		).Scan(
 			&report.Summary.PendingCollections,
 			&report.Summary.PendingCODCollections,
@@ -527,18 +565,21 @@ func (r *PostgresRepository) ReconcileStore(
 			return err
 		}
 
-		// 3. Per-payment anomaly detection.
+		// 3. Per-payment anomaly detection (LEDGER-001/002/003/006).
 		rows, err := tx.Query(ctx, `
 			WITH tx_agg AS (
 				SELECT
 					t.payment_id,
 					COUNT(*)::bigint AS tx_count,
-					COUNT(*) FILTER (WHERE t.transaction_type = 'collection' AND t.status IN ('succeeded', 'reversed'))::bigint AS collection_count,
+					COUNT(*) FILTER (WHERE t.transaction_type = 'collection' AND t.status = 'succeeded')::bigint AS collection_count,
+					COUNT(*) FILTER (WHERE t.transaction_type = 'refund' AND t.status = 'succeeded' AND COALESCE(t.metadata->>'legacy_pre_ledger_payment', 'false') = 'true')::bigint AS legacy_refund_count,
 					COALESCE(SUM(CASE WHEN t.transaction_type = 'collection' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS tx_collected,
 					COALESCE(SUM(CASE WHEN t.transaction_type = 'refund' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS tx_refunded,
+					COALESCE(SUM(CASE WHEN t.transaction_type = 'refund' AND t.status = 'succeeded' AND COALESCE(t.metadata->>'legacy_pre_ledger_payment', 'false') = 'true' THEN t.amount ELSE 0 END), 0) AS tx_legacy_refunded,
 					COALESCE(SUM(CASE WHEN t.transaction_type = 'refund' AND t.status = 'pending' THEN t.amount ELSE 0 END), 0) AS tx_refund_pending,
 					COALESCE(SUM(CASE WHEN t.transaction_type = 'reversal' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS tx_reversed,
-					BOOL_OR(t.currency_code <> p_cur.currency_code) AS has_currency_mismatch
+					COALESCE(SUM(CASE WHEN t.transaction_type = 'reversal' AND t.status = 'pending' THEN t.amount ELSE 0 END), 0) AS tx_rev_pending,
+					BOOL_OR(t.currency_code <> p_cur.currency_code OR t.currency_code <> $2) AS has_currency_mismatch
 				FROM public.payment_transactions t
 				INNER JOIN public.payments p_cur ON p_cur.id = t.payment_id
 				WHERE t.store_id = $1::uuid
@@ -547,19 +588,23 @@ func (r *PostgresRepository) ReconcileStore(
 			SELECT
 				p.id::text, p.order_id::text, o.order_number, p.payment_method, p.status,
 				p.amount::text, p.refunded_amount::text, p.currency_code, o.currency_code,
+				p.created_at,
 				COALESCE(a.tx_count, 0)::bigint,
 				COALESCE(a.collection_count, 0)::bigint,
+				COALESCE(a.legacy_refund_count, 0)::bigint,
 				COALESCE(a.tx_collected, 0)::text,
 				COALESCE(a.tx_refunded, 0)::text,
+				COALESCE(a.tx_legacy_refunded, 0)::text,
 				COALESCE(a.tx_refund_pending, 0)::text,
 				COALESCE(a.tx_reversed, 0)::text,
+				COALESCE(a.tx_rev_pending, 0)::text,
 				COALESCE(a.has_currency_mismatch, FALSE)
 			FROM public.payments p
 			INNER JOIN public.orders o ON o.id = p.order_id AND o.store_id = p.store_id
 			LEFT JOIN tx_agg a ON a.payment_id = p.id
 			WHERE p.store_id = $1::uuid
 			ORDER BY p.created_at DESC, p.id DESC`,
-			sc.StoreID,
+			sc.StoreID, currency,
 		)
 		if err != nil {
 			return err
@@ -570,14 +615,17 @@ func (r *PostgresRepository) ReconcileStore(
 		for rows.Next() {
 			var (
 				pid, oid, ordNum, method, status, amountStr, refundedStr, pCur, oCur string
-				txCount, collCount                                                   int64
-				txColl, txRef, txRefPend, txRev                                      string
+				payCreatedAt                                                         time.Time
+				txCount, collCount, legacyRefCount                                   int64
+				txColl, txRef, txLegacyRef, txRefPend, txRev, txRevPend              string
 				curMismatch                                                          bool
 			)
 			if err := rows.Scan(
 				&pid, &oid, &ordNum, &method, &status,
 				&amountStr, &refundedStr, &pCur, &oCur,
-				&txCount, &collCount, &txColl, &txRef, &txRefPend, &txRev, &curMismatch,
+				&payCreatedAt,
+				&txCount, &collCount, &legacyRefCount,
+				&txColl, &txRef, &txLegacyRef, &txRefPend, &txRev, &txRevPend, &curMismatch,
 			); err != nil {
 				return err
 			}
@@ -593,12 +641,12 @@ func (r *PostgresRepository) ReconcileStore(
 				unreconciledSet[pid] = struct{}{}
 			}
 
-			if pCur != oCur || curMismatch {
+			if pCur != oCur || pCur != currency || curMismatch {
 				addFinding(ReconciliationFinding{
 					AnomalyType: AnomalyCurrencyMismatch,
 					Severity:    "high",
-					Message:     "Currency mismatch detected across order, payment, or ledger transactions.",
-					Expected:    oCur,
+					Message:     "Currency mismatch detected across store, order, payment, or ledger transactions.",
+					Expected:    currency,
 					Actual:      pCur,
 				})
 			}
@@ -615,9 +663,13 @@ func (r *PostgresRepository) ReconcileStore(
 
 			st := PaymentStatus(status)
 			isPaidState := st == PaymentStatusPaid || st == PaymentStatusPartiallyRefunded || st == PaymentStatusRefunded
+			isLegacy := false
 			if isPaidState && collCount == 0 {
-				isLegacy := report.Summary.LedgerCoverageStartedAt == nil || txCount == 0
-				if isLegacy {
+				// LEDGER-003: Do NOT rely on txCount == 0 (breaks after a legacy payment is refunded!).
+				// A payment is legacy pre-ledger only if explicitly tagged with legacy_pre_ledger_payment
+				// OR created strictly before the earliest succeeded collection transaction in this store.
+				if legacyRefCount > 0 || earliestCollectionAt == nil || payCreatedAt.Before(*earliestCollectionAt) {
+					isLegacy = true
 					report.Summary.LegacyPaidWithoutLedger++
 				}
 				addFinding(ReconciliationFinding{
@@ -627,6 +679,17 @@ func (r *PostgresRepository) ReconcileStore(
 					Message:     "Payment is marked paid/refunded without a succeeded collection ledger transaction.",
 					Expected:    amountStr,
 					Actual:      "0.00",
+				})
+			}
+
+			// LEDGER-006: Succeeded collection attached to a non-paid payment state.
+			if collCount > 0 && (st == PaymentStatusPending || st == PaymentStatusAuthorized || st == PaymentStatusFailed || st == PaymentStatusCancelled) {
+				addFinding(ReconciliationFinding{
+					AnomalyType: AnomalyCollectionWithoutPaidState,
+					Severity:    "high",
+					Message:     fmt.Sprintf("Payment has a succeeded collection ledger row but payment.status is %q.", status),
+					Expected:    "paid",
+					Actual:      status,
 				})
 			}
 
@@ -640,9 +703,11 @@ func (r *PostgresRepository) ReconcileStore(
 
 			refMinor := parseMinorOrZero(refundedStr)
 			txRefMinor := parseMinorOrZero(txRef)
+			txLegacyRefMinor := parseMinorOrZero(txLegacyRef)
 			txRefPendMinor := parseMinorOrZero(txRefPend)
-			txCollMinor := parseMinorOrZero(txColl)
 			txRevMinor := parseMinorOrZero(txRev)
+			txRevPendMinor := parseMinorOrZero(txRevPend)
+			txCollMinor := parseMinorOrZero(txColl)
 			amtMinor := parseMinorOrZero(amountStr)
 
 			if collCount > 0 && refMinor != txRefMinor {
@@ -650,6 +715,25 @@ func (r *PostgresRepository) ReconcileStore(
 					AnomalyType: AnomalyRefundAmountMismatch,
 					Severity:    "high",
 					Message:     "payments.refunded_amount does not match the sum of succeeded refund ledger transactions.",
+					Expected:    txRef,
+					Actual:      refundedStr,
+				})
+			} else if isLegacy && (legacyRefCount > 0 || txRefMinor > 0) && refMinor < txRefMinor {
+				// LEDGER-003: Legacy payments must never have fewer cumulative refunds than ledger refund rows.
+				addFinding(ReconciliationFinding{
+					AnomalyType: AnomalyRefundAmountMismatch,
+					Severity:    "high",
+					Legacy:      true,
+					Message:     "Legacy payment refunded_amount is less than recorded post-ledger refund transactions.",
+					Expected:    txRef,
+					Actual:      refundedStr,
+				})
+			} else if isLegacy && txRefMinor > 0 && txLegacyRefMinor == 0 && refMinor != txRefMinor {
+				addFinding(ReconciliationFinding{
+					AnomalyType: AnomalyRefundAmountMismatch,
+					Severity:    "high",
+					Legacy:      true,
+					Message:     "Legacy payment has untagged refund ledger rows inconsistent with payments.refunded_amount.",
 					Expected:    txRef,
 					Actual:      refundedStr,
 				})
@@ -662,6 +746,22 @@ func (r *PostgresRepository) ReconcileStore(
 					Message:     "Refunded amount (including pending refunds) exceeds collected cash.",
 					Expected:    txColl,
 					Actual:      formatSignedMinor(txRefMinor + txRefPendMinor),
+				})
+			}
+
+			// LEDGER-001 / LEDGER-006: Check combined committed outflows (succeeded + pending refunds & reversals).
+			combinedCommitted := txRefMinor + txRefPendMinor + txRevMinor + txRevPendMinor
+			if collCount > 0 && combinedCommitted > txCollMinor {
+				anomType := AnomalyCombinedOutflowExceeded
+				if (txRefMinor + txRevMinor) <= txCollMinor {
+					anomType = AnomalyPendingOutflowExceeded
+				}
+				addFinding(ReconciliationFinding{
+					AnomalyType: anomType,
+					Severity:    "high",
+					Message:     "Combined succeeded and pending refunds/reversals exceed collected cash.",
+					Expected:    txColl,
+					Actual:      formatSignedMinor(combinedCommitted),
 				})
 			}
 
@@ -679,7 +779,83 @@ func (r *PostgresRepository) ReconcileStore(
 			return err
 		}
 
-		// 4. Defensive duplicate provider_reference check (even though DB unique index enforces it).
+		// 4. LEDGER-006: Stuck pending transactions older than stuckPendingThreshold.
+		stuckRows, err := tx.Query(ctx, `
+			SELECT t.id::text, t.payment_id::text, t.order_id::text, o.order_number,
+			       t.transaction_type, t.amount::text, t.currency_code, t.created_at
+			FROM public.payment_transactions t
+			INNER JOIN public.orders o ON o.id = t.order_id
+			WHERE t.store_id = $1::uuid
+			  AND t.status = 'pending'
+			  AND t.created_at < $2
+			ORDER BY t.created_at ASC
+			LIMIT 100`, sc.StoreID, stuckCutoff)
+		if err != nil {
+			return err
+		}
+		defer stuckRows.Close()
+		for stuckRows.Next() {
+			var txID, pid, oid, ordNum, txType, amt, cur string
+			var createdAt time.Time
+			if err := stuckRows.Scan(&txID, &pid, &oid, &ordNum, &txType, &amt, &cur, &createdAt); err != nil {
+				return err
+			}
+			pidCopy, oidCopy := pid, oid
+			report.Summary.StuckPendingCount++
+			report.Findings = append(report.Findings, ReconciliationFinding{
+				AnomalyType: AnomalyStuckPendingTransaction,
+				Severity:    "medium",
+				PaymentID:   &pidCopy,
+				OrderID:     &oidCopy,
+				OrderNumber: ordNum,
+				Message:     fmt.Sprintf("Pending %s transaction (%s %s) has remained unresolved since %s.", txType, amt, strings.TrimSpace(cur), createdAt.UTC().Format(time.RFC3339)),
+				Actual:      "pending",
+			})
+			unreconciledSet[pid] = struct{}{}
+		}
+		if err := stuckRows.Err(); err != nil {
+			return err
+		}
+
+		// 5. Defensive invalid related_transaction_id scan.
+		invRelRows, err := tx.Query(ctx, `
+			SELECT t.id::text, t.payment_id::text, t.order_id::text
+			FROM public.payment_transactions t
+			LEFT JOIN public.payment_transactions r ON r.id = t.related_transaction_id
+			WHERE t.store_id = $1::uuid
+			  AND t.transaction_type = 'reversal'
+			  AND (
+				r.id IS NULL
+				OR r.payment_id <> t.payment_id
+				OR r.order_id <> t.order_id
+				OR r.currency_code <> t.currency_code
+				OR r.transaction_type <> 'collection'
+				OR r.status <> 'succeeded'
+			  )`, sc.StoreID)
+		if err != nil {
+			return err
+		}
+		defer invRelRows.Close()
+		for invRelRows.Next() {
+			var txID, pid, oid string
+			if err := invRelRows.Scan(&txID, &pid, &oid); err != nil {
+				return err
+			}
+			pidCopy, oidCopy := pid, oid
+			report.Findings = append(report.Findings, ReconciliationFinding{
+				AnomalyType: AnomalyInvalidRelatedTransaction,
+				Severity:    "high",
+				PaymentID:   &pidCopy,
+				OrderID:     &oidCopy,
+				Message:     fmt.Sprintf("Reversal transaction %s references an invalid related transaction.", txID),
+			})
+			unreconciledSet[pid] = struct{}{}
+		}
+		if err := invRelRows.Err(); err != nil {
+			return err
+		}
+
+		// 6. Defensive duplicate provider_reference check (even though DB unique index enforces it).
 		dupRows, err := tx.Query(ctx, `
 			SELECT provider, provider_reference, COUNT(*)::bigint
 			FROM public.payment_transactions
@@ -723,36 +899,81 @@ func (r *PostgresRepository) ReconcileStore(
 	return report, nil
 }
 
-type paymentLedgerTotals struct {
-	CollectionRows          int64
-	CollectedMinor          int64
-	RefundsSucceededMinor   int64
-	RefundsPendingMinor     int64
-	ReversalsSucceededMinor int64
-}
-
-func loadPaymentLedgerTotals(ctx context.Context, tx pgx.Tx, paymentID string) (paymentLedgerTotals, error) {
-	var t paymentLedgerTotals
-	var collStr, refSuccStr, refPendStr, revSuccStr string
+func loadPaymentLedgerTotals(ctx context.Context, tx pgx.Tx, paymentID string) (PaymentLedgerTotals, error) {
+	var t PaymentLedgerTotals
+	var collStr, refSuccStr, refPendStr, revSuccStr, revPendStr string
 	err := tx.QueryRow(ctx, `
 		SELECT
-			COUNT(*) FILTER (WHERE transaction_type = 'collection' AND status IN ('succeeded', 'reversed'))::bigint,
+			COUNT(*) FILTER (WHERE transaction_type = 'collection' AND status = 'succeeded')::bigint,
 			COALESCE(SUM(CASE WHEN transaction_type = 'collection' AND status = 'succeeded' THEN amount ELSE 0 END), 0)::text,
 			COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'succeeded' THEN amount ELSE 0 END), 0)::text,
 			COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'pending' THEN amount ELSE 0 END), 0)::text,
-			COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'succeeded' THEN amount ELSE 0 END), 0)::text
+			COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'succeeded' THEN amount ELSE 0 END), 0)::text,
+			COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'pending' THEN amount ELSE 0 END), 0)::text,
+			COUNT(*) FILTER (WHERE transaction_type = 'refund' AND status = 'succeeded' AND COALESCE(metadata->>'legacy_pre_ledger_payment', 'false') = 'true')::bigint
 		FROM public.payment_transactions
 		WHERE payment_id = $1::uuid`,
 		paymentID,
-	).Scan(&t.CollectionRows, &collStr, &refSuccStr, &refPendStr, &revSuccStr)
+	).Scan(&t.CollectionRows, &collStr, &refSuccStr, &refPendStr, &revSuccStr, &revPendStr, &t.LegacyRefundsTagged)
 	if err != nil {
-		return paymentLedgerTotals{}, err
+		return PaymentLedgerTotals{}, err
 	}
 	t.CollectedMinor = parseMinorOrZero(collStr)
 	t.RefundsSucceededMinor = parseMinorOrZero(refSuccStr)
 	t.RefundsPendingMinor = parseMinorOrZero(refPendStr)
 	t.ReversalsSucceededMinor = parseMinorOrZero(revSuccStr)
+	t.ReversalsPendingMinor = parseMinorOrZero(revPendStr)
 	return t, nil
+}
+
+func loadPaymentLedgerTotalsBatch(ctx context.Context, tx pgx.Tx, paymentIDs []string) (map[string]PaymentLedgerTotals, error) {
+	out := make(map[string]PaymentLedgerTotals, len(paymentIDs))
+	if len(paymentIDs) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT
+			payment_id::text,
+			COUNT(*) FILTER (WHERE transaction_type = 'collection' AND status = 'succeeded')::bigint,
+			COALESCE(SUM(CASE WHEN transaction_type = 'collection' AND status = 'succeeded' THEN amount ELSE 0 END), 0)::text,
+			COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'succeeded' THEN amount ELSE 0 END), 0)::text,
+			COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'pending' THEN amount ELSE 0 END), 0)::text,
+			COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'succeeded' THEN amount ELSE 0 END), 0)::text,
+			COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'pending' THEN amount ELSE 0 END), 0)::text,
+			COUNT(*) FILTER (WHERE transaction_type = 'refund' AND status = 'succeeded' AND COALESCE(metadata->>'legacy_pre_ledger_payment', 'false') = 'true')::bigint
+		FROM public.payment_transactions
+		WHERE payment_id = ANY($1::uuid[])
+		GROUP BY payment_id`,
+		paymentIDs,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pid, collStr, refSuccStr, refPendStr, revSuccStr, revPendStr string
+		var t PaymentLedgerTotals
+		if err := rows.Scan(&pid, &t.CollectionRows, &collStr, &refSuccStr, &refPendStr, &revSuccStr, &revPendStr, &t.LegacyRefundsTagged); err != nil {
+			return nil, err
+		}
+		t.CollectedMinor = parseMinorOrZero(collStr)
+		t.RefundsSucceededMinor = parseMinorOrZero(refSuccStr)
+		t.RefundsPendingMinor = parseMinorOrZero(refPendStr)
+		t.ReversalsSucceededMinor = parseMinorOrZero(revSuccStr)
+		t.ReversalsPendingMinor = parseMinorOrZero(revPendStr)
+		out[pid] = t
+	}
+	return out, rows.Err()
+}
+
+func applyEligibilityToPayment(p *Payment, totals PaymentLedgerTotals) {
+	elig := ComputePaymentEligibility(parseMinorOrZero(p.Amount), parseMinorOrZero(p.RefundedAmount), p.Status, totals)
+	p.RemainingRefundableAmount = formatSignedMinor(elig.RemainingOutflowMinor)
+	p.PendingRefundAmount = formatSignedMinor(elig.RefundsPendingMinor)
+	p.PendingReversalAmount = formatSignedMinor(elig.ReversalsPendingMinor)
+	p.ReversedAmount = formatSignedMinor(elig.ReversalsSucceededMinor)
+	p.EffectivePaymentState = elig.EffectiveState
+	p.LegacyPreLedger = elig.LegacyFallback
 }
 
 type ledgerInsertParams struct {

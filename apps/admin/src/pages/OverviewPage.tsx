@@ -544,6 +544,11 @@ export function OverviewPage() {
                 <p className="text-xs text-muted-foreground">
                   Actual money movements from the immutable financial ledger, independent of order creation dates above.
                 </p>
+                {granularity === 'hour' && (
+                  <p className="mt-1 text-xs font-medium text-amber-700" role="status">
+                    Showing daily buckets (hourly granularity is not supported for cash-flow ledger series).
+                  </p>
+                )}
               </div>
               {canManage && (
                 <Link
@@ -627,7 +632,7 @@ export function OverviewPage() {
                 <CardContent>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {cashFlowQuery.data
-                      ? `${cashFlowQuery.data.summary.fee_count} fee record(s) · Reversals: ${formatMoney(cashFlowQuery.data.summary.reversals_total, currency)}`
+                      ? `${cashFlowQuery.data.summary.fee_count} fee record(s) · Reversals: ${formatMoney(cashFlowQuery.data.summary.reversals_total, currency)} (pending: ${formatMoney(cashFlowQuery.data.summary.pending_reversals_total ?? '0.00', currency)})`
                       : 'Recorded only when real fee data exists'}
                   </p>
                 </CardContent>

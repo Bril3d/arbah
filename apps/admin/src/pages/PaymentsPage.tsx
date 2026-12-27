@@ -16,9 +16,29 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, InlineBanner, LoadingRows, PageHeader } from '@/components/shared/ui-states';
 
+const TX_PAGE_LIMIT = 25;
+
+function isZeroAmountString(val?: string): boolean {
+  if (!val) return false;
+  return /^0+(?:\.0+)?$/.test(val.trim());
+}
+
+function formatStateLabel(state: string): string {
+  return state.replace(/_/g, ' ');
+}
+
+function stateBadgeVariant(state: string): 'success' | 'destructive' | 'outline' | 'secondary' {
+  if (state === 'paid') return 'success';
+  if (state === 'refunded' || state === 'reversed' || state === 'refunded_and_reversed' || state === 'failed') {
+    return 'destructive';
+  }
+  return 'outline';
+}
+
 export function PaymentsPage() {
   const { store, canManage } = useStoreSession();
   const qc = useQueryClient();
+  const [txPage, setTxPage] = useState(1);
 
   const methodsQuery = useQuery({
     queryKey: ['store', store.id, 'payment-methods'],
@@ -31,8 +51,8 @@ export function PaymentsPage() {
   });
 
   const transactionsQuery = useQuery({
-    queryKey: ['store', store.id, 'payment-transactions'],
-    queryFn: () => adminApi.listPaymentTransactions(store.id, { page: 1, limit: 25 }),
+    queryKey: ['store', store.id, 'payment-transactions', { page: txPage, limit: TX_PAGE_LIMIT }],
+    queryFn: () => adminApi.listPaymentTransactions(store.id, { page: txPage, limit: TX_PAGE_LIMIT }),
     enabled: canManage,
   });
 
@@ -49,6 +69,7 @@ export function PaymentsPage() {
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [refundIdempKey, setRefundIdempKey] = useState('');
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
 
   const enableCodMutation = useMutation({
@@ -84,6 +105,7 @@ export function PaymentsPage() {
       setCodTarget(null);
       setCodNote('');
       setCodIdempKey('');
+      setDialogError(null);
       setFeedback({ tone: 'success', msg: 'COD payment marked as collected/paid.' });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] }),
@@ -92,7 +114,11 @@ export function PaymentsPage() {
         qc.invalidateQueries({ queryKey: ['store', store.id, 'analytics'] }),
       ]);
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'Failed.' }),
+    onError: (err) => {
+      const msg = err instanceof ApiError ? err.message : 'Failed to confirm COD collection.';
+      setDialogError(msg);
+      setFeedback({ tone: 'error', msg });
+    },
   });
 
   const refundMutation = useMutation({
@@ -109,6 +135,7 @@ export function PaymentsPage() {
       setRefundAmount('');
       setRefundReason('');
       setRefundIdempKey('');
+      setDialogError(null);
       setFeedback({ tone: 'success', msg: 'Manual refund recorded in financial ledger.' });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] }),
@@ -117,14 +144,23 @@ export function PaymentsPage() {
         qc.invalidateQueries({ queryKey: ['store', store.id, 'analytics'] }),
       ]);
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'Failed.' }),
+    onError: (err) => {
+      const msg = err instanceof ApiError ? err.message : 'Failed to record refund.';
+      setDialogError(msg);
+      setFeedback({ tone: 'error', msg });
+    },
   });
 
   const methods = methodsQuery.data?.payment_methods ?? [];
   const payments = paymentsQuery.data?.payments ?? [];
   const transactions = transactionsQuery.data?.transactions ?? [];
+  const txPagination = transactionsQuery.data?.pagination;
+  const txTotalPages = Math.max(1, Math.ceil((txPagination?.total ?? 0) / (txPagination?.limit ?? TX_PAGE_LIMIT)));
   const recon = reconciliationQuery.data?.reconciliation;
   const hasCOD = methods.some((m) => m.method_type === 'cod');
+
+  const refundRemainingStr = refundTarget?.remaining_refundable_amount;
+  const refundDisabledNoBalance = Boolean(refundRemainingStr !== undefined && isZeroAmountString(refundRemainingStr));
 
   return (
     <div className="space-y-6">
@@ -207,69 +243,107 @@ export function PaymentsPage() {
                   <TableHead>Method</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="text-right">Refunded</TableHead>
+                  <TableHead className="text-right">Returned / Remaining</TableHead>
                   <TableHead>Created</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {payments.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="font-mono text-xs">
-                      <Link
-                        to="/stores/$storeId/orders/$orderId"
-                        params={{ storeId: store.id, orderId: p.order_id }}
-                        className="text-primary hover:underline"
-                      >
-                        {p.order_number || p.order_id.slice(0, 8)}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="text-xs uppercase font-medium">
-                      {p.payment_method} ({p.provider})
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={p.status === 'paid' ? 'success' : p.status === 'refunded' ? 'destructive' : 'outline'}>
-                        {p.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
-                      {formatMoney(p.amount, p.currency_code)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
-                      {formatMoney(p.refunded_amount, p.currency_code)}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground tabular-nums">
-                      {formatDateTime(p.created_at, store.time_zone)}
-                    </TableCell>
-                    <TableCell className="text-right space-x-2">
-                      {p.payment_method === 'cod' && p.status === 'pending' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setCodTarget(p);
-                            setCodIdempKey(`cod-ui-${p.id}-${Date.now()}`);
-                          }}
+                {payments.map((p) => {
+                  const effectiveState = p.effective_payment_state || p.status;
+                  const canRefundStatus = p.status === 'paid' || p.status === 'partially_refunded';
+                  const hasNoRemaining =
+                    p.remaining_refundable_amount !== undefined && isZeroAmountString(p.remaining_refundable_amount);
+                  const hasPendingOutflow =
+                    (p.pending_refund_amount !== undefined && !isZeroAmountString(p.pending_refund_amount)) ||
+                    (p.pending_reversal_amount !== undefined && !isZeroAmountString(p.pending_reversal_amount));
+
+                  return (
+                    <TableRow key={p.id}>
+                      <TableCell className="font-mono text-xs">
+                        <Link
+                          to="/stores/$storeId/orders/$orderId"
+                          params={{ storeId: store.id, orderId: p.order_id }}
+                          className="text-primary hover:underline"
                         >
-                          Confirm COD
-                        </Button>
-                      )}
-                      {canManage && (p.status === 'paid' || p.status === 'partially_refunded') && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setRefundTarget(p);
-                            setRefundAmount(p.amount);
-                            setRefundIdempKey(`refund-ui-${p.id}-${Date.now()}`);
-                          }}
-                        >
-                          Record refund
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                          {p.order_number || p.order_id.slice(0, 8)}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-xs uppercase font-medium">
+                        {p.payment_method} ({p.provider})
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant={stateBadgeVariant(effectiveState)}>
+                            {formatStateLabel(effectiveState)}
+                          </Badge>
+                          {p.refund_required && (
+                            <Badge variant="destructive">refund required</Badge>
+                          )}
+                          {p.legacy_pre_ledger && (
+                            <Badge variant="secondary">legacy</Badge>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">
+                        {formatMoney(p.amount, p.currency_code)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
+                        <div>
+                          Ref: {formatMoney(p.refunded_amount, p.currency_code)}
+                          {p.reversed_amount && !isZeroAmountString(p.reversed_amount)
+                            ? ` · Rev: ${formatMoney(p.reversed_amount, p.currency_code)}`
+                            : ''}
+                        </div>
+                        {p.remaining_refundable_amount !== undefined && (
+                          <div className="text-[11px]">
+                            Remaining: {formatMoney(p.remaining_refundable_amount, p.currency_code)}
+                          </div>
+                        )}
+                        {hasPendingOutflow && (
+                          <div className="text-[11px] text-amber-700">
+                            Pending: {formatMoney(p.pending_refund_amount ?? '0.00', p.currency_code)} ref /{' '}
+                            {formatMoney(p.pending_reversal_amount ?? '0.00', p.currency_code)} rev
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground tabular-nums">
+                        {formatDateTime(p.created_at, store.time_zone)}
+                      </TableCell>
+                      <TableCell className="text-right space-x-2">
+                        {p.payment_method === 'cod' && p.status === 'pending' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setDialogError(null);
+                              setCodTarget(p);
+                              setCodIdempKey(`cod-ui-${p.id}-${Date.now()}`);
+                            }}
+                          >
+                            Confirm COD
+                          </Button>
+                        )}
+                        {canManage && canRefundStatus && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={hasNoRemaining}
+                            title={hasNoRemaining ? 'No remaining refundable balance' : undefined}
+                            onClick={() => {
+                              setDialogError(null);
+                              setRefundTarget(p);
+                              setRefundAmount(p.remaining_refundable_amount ?? p.amount);
+                              setRefundIdempKey(`refund-ui-${p.id}-${Date.now()}`);
+                            }}
+                          >
+                            Record refund
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
@@ -308,6 +382,10 @@ export function PaymentsPage() {
                         {formatMoney(recon.summary.total_refunds, recon.summary.currency_code)} /{' '}
                         {formatMoney(recon.summary.total_reversals, recon.summary.currency_code)}
                       </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                        Pending: {formatMoney(recon.summary.pending_refunds, recon.summary.currency_code)} /{' '}
+                        {formatMoney(recon.summary.pending_reversals ?? '0.00', recon.summary.currency_code)}
+                      </div>
                     </div>
                     <div className="rounded-md border border-border p-3">
                       <div className="text-muted-foreground">Net cash retained</div>
@@ -316,9 +394,10 @@ export function PaymentsPage() {
                       </div>
                     </div>
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-muted-foreground">Unreconciled payments</div>
+                      <div className="text-muted-foreground">Unreconciled / Refund owed</div>
                       <div className="mt-1 text-sm font-semibold tabular-nums">
-                        {recon.summary.unreconciled_payments_count}
+                        {recon.summary.unreconciled_payments_count} ·{' '}
+                        {formatMoney(recon.summary.outstanding_refund_amount, recon.summary.currency_code)}
                       </div>
                     </div>
                   </div>
@@ -355,7 +434,7 @@ export function PaymentsPage() {
               <CardTitle>Financial transactions</CardTitle>
               <CardDescription>Append-only ledger of actual money movements ordered by occurred_at.</CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
               {transactionsQuery.isLoading ? (
                 <LoadingRows rows={4} />
               ) : transactions.length === 0 ? (
@@ -364,48 +443,83 @@ export function PaymentsPage() {
                   description="Collections, refunds, reversals, fees, and adjustments appear here as immutable entries."
                 />
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Occurred</TableHead>
-                      <TableHead>Order</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Amount</TableHead>
-                      <TableHead>Reason</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {transactions.map((tx) => (
-                      <TableRow key={tx.id}>
-                        <TableCell className="text-xs text-muted-foreground tabular-nums">
-                          {formatDateTime(tx.occurred_at, store.time_zone)}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">{tx.order_number || tx.order_id.slice(0, 8)}</TableCell>
-                        <TableCell className="text-xs capitalize">{tx.transaction_type}</TableCell>
-                        <TableCell>
-                          <Badge variant={tx.status === 'succeeded' ? 'success' : tx.status === 'failed' ? 'destructive' : 'outline'}>
-                            {tx.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right text-xs font-medium tabular-nums">
-                          {tx.direction === 'outflow' ? '-' : '+'}
-                          {formatMoney(tx.amount, tx.currency_code)}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
-                          {tx.reason || '—'}
-                        </TableCell>
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Occurred</TableHead>
+                        <TableHead>Order</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead>Reason</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {transactions.map((tx) => (
+                        <TableRow key={tx.id}>
+                          <TableCell className="text-xs text-muted-foreground tabular-nums">
+                            {formatDateTime(tx.occurred_at, store.time_zone)}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs">{tx.order_number || tx.order_id.slice(0, 8)}</TableCell>
+                          <TableCell className="text-xs capitalize">{tx.transaction_type}</TableCell>
+                          <TableCell>
+                            <Badge variant={tx.status === 'succeeded' ? 'success' : tx.status === 'failed' ? 'destructive' : 'outline'}>
+                              {tx.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right text-xs font-medium tabular-nums">
+                            {tx.direction === 'outflow' ? '-' : '+'}
+                            {formatMoney(tx.amount, tx.currency_code)}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
+                            {tx.reason || '—'}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {txPagination && txPagination.total > 0 && (
+                    <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
+                      <span>
+                        Page {txPage} of {txTotalPages} · {txPagination.total} total transaction(s)
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={txPage <= 1 || transactionsQuery.isFetching}
+                          onClick={() => setTxPage((p) => Math.max(1, p - 1))}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={txPage >= txTotalPages || transactionsQuery.isFetching}
+                          onClick={() => setTxPage((p) => Math.min(txTotalPages, p + 1))}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
         </>
       )}
 
-      <Dialog open={Boolean(codTarget)} onOpenChange={(o) => !o && setCodTarget(null)}>
+      <Dialog
+        open={Boolean(codTarget)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setCodTarget(null);
+            setDialogError(null);
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Confirm Cash on Delivery collection</DialogTitle>
@@ -413,6 +527,7 @@ export function PaymentsPage() {
               Records collector identity and timestamp for {codTarget?.order_number} ({formatMoney(codTarget?.amount, codTarget?.currency_code ?? store.currency_code)}).
             </DialogDescription>
           </DialogHeader>
+          {dialogError && <InlineBanner tone="error" message={dialogError} />}
           <div className="space-y-1.5">
             <Label htmlFor="cod-note">Collection note</Label>
             <Input id="cod-note" value={codNote} onChange={(e) => setCodNote(e.target.value)} placeholder="Collected by courier" />
@@ -426,7 +541,15 @@ export function PaymentsPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(refundTarget)} onOpenChange={(o) => !o && setRefundTarget(null)}>
+      <Dialog
+        open={Boolean(refundTarget)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setRefundTarget(null);
+            setDialogError(null);
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Record manual COD refund</DialogTitle>
@@ -434,21 +557,58 @@ export function PaymentsPage() {
               Records an explicit refund ledger event without simulating external gateway payouts.
             </DialogDescription>
           </DialogHeader>
+          {dialogError && <InlineBanner tone="error" message={dialogError} />}
+          {refundTarget && (
+            <div className="rounded-md border border-border bg-muted/40 p-3 text-xs space-y-1 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Remaining refundable (authoritative)</span>
+                <span className="font-semibold">
+                  {formatMoney(refundTarget.remaining_refundable_amount ?? refundTarget.amount, refundTarget.currency_code)}
+                </span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Already refunded / reversed</span>
+                <span>
+                  {formatMoney(refundTarget.refunded_amount, refundTarget.currency_code)} /{' '}
+                  {formatMoney(refundTarget.reversed_amount ?? '0.00', refundTarget.currency_code)}
+                </span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Pending reservations (refund / reversal)</span>
+                <span>
+                  {formatMoney(refundTarget.pending_refund_amount ?? '0.00', refundTarget.currency_code)} /{' '}
+                  {formatMoney(refundTarget.pending_reversal_amount ?? '0.00', refundTarget.currency_code)}
+                </span>
+              </div>
+            </div>
+          )}
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="ref-amt">Amount ({refundTarget?.currency_code})</Label>
-              <Input id="ref-amt" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} className="tabular-nums" />
+              <Input
+                id="ref-amt"
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+                className="tabular-nums"
+                disabled={refundDisabledNoBalance}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ref-reason">Reason</Label>
-              <Input id="ref-reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Customer return" />
+              <Input
+                id="ref-reason"
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                placeholder="Customer return"
+                disabled={refundDisabledNoBalance}
+              />
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRefundTarget(null)}>Cancel</Button>
             <Button
               variant="destructive"
-              disabled={refundMutation.isPending || !refundAmount.trim() || !refundReason.trim()}
+              disabled={refundMutation.isPending || refundDisabledNoBalance || !refundAmount.trim() || !refundReason.trim()}
               onClick={() => refundMutation.mutate()}
             >
               {refundMutation.isPending ? 'Recording…' : 'Record refund'}

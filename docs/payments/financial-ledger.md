@@ -27,22 +27,24 @@ All monetary values use exact PostgreSQL `NUMERIC(12,2)` (never `FLOAT` or `DOUB
 
 | `transaction_type` | `direction` | Allowed `status` values |
 | --- | --- | --- |
-| `collection` | `inflow` | `pending`, `succeeded`, `failed`, `reversed` |
+| `collection` | `inflow` | `pending`, `succeeded`, `failed` *(reversals are separate rows — direct `collection+reversed` is disallowed by Migration `00023`)* |
 | `refund` | `outflow` | `pending`, `succeeded`, `failed` |
 | `reversal` | `outflow` | `pending`, `succeeded`, `failed` |
 | `fee` | `outflow` | `succeeded`, `failed` |
 | `adjustment` | `inflow` or `outflow` | `succeeded` (requires non-blank `reason`) |
 
-### Database Safeguards
-- **Cross-order FK integrity:** `payments` carries `UNIQUE (tenant_id, store_id, order_id, id)` and `payment_transactions` references `(tenant_id, store_id, order_id, payment_id)` with `ON DELETE RESTRICT`. A transaction can never attach Payment A to Order B or cross tenant/store boundaries.
+### Database Safeguards (Migrations `00022` + `00023`)
+- **Cross-order & currency FK integrity:** `payments` carries `UNIQUE (tenant_id, store_id, order_id, id, currency_code)` and `payment_transactions` references `(tenant_id, store_id, order_id, payment_id, currency_code)` with `ON DELETE RESTRICT`. A transaction can never attach Payment A to Order B, cross tenant/store boundaries, or mismatch the payment's currency.
+- **Related transaction trigger (`trg_payment_transactions_validate_related`):** Enforces at the database layer that `reversal` rows may **only** reference a `succeeded` `collection` belonging to the exact same `(tenant_id, store_id, order_id, payment_id, currency_code)`.
 - **Idempotency:** `UNIQUE (store_id, idempotency_key)`.
 - **Provider reference uniqueness:** `UNIQUE (store_id, provider, provider_reference) WHERE provider_reference IS NOT NULL`.
-- **Single succeeded collection per payment:** `UNIQUE (payment_id) WHERE transaction_type = 'collection' AND status IN ('succeeded', 'reversed')`.
+- **Single succeeded collection per payment:** `UNIQUE (payment_id) WHERE transaction_type = 'collection' AND status = 'succeeded'`.
+  - **Payment retry contract (`LEDGER-009`):** Because a `payments` row permits at most one succeeded `collection`, retrying payment after a completed full reversal **must create a new `payments` record** (matching standard payment-intent semantics). Provider payment intents/attempts must never reuse a finalized financial identity.
 - **Single reversal per original collection:** `UNIQUE (related_transaction_id) WHERE transaction_type = 'reversal' AND status IN ('pending', 'succeeded') AND related_transaction_id IS NOT NULL`.
 - **Immutability trigger (`trg_payment_transactions_immutability`):**
   - Blocks all `DELETE` statements unconditionally.
   - Blocks all `UPDATE` statements once `status <> 'pending'`.
-  - On `pending` rows, locks core accounting fields (`id`, `tenant_id`, `store_id`, `payment_id`, `order_id`, `transaction_type`, `direction`, `amount`, `currency_code`, `provider`, `idempotency_key`, `related_transaction_id`, `created_at`) and only permits finalizing to `succeeded` or `failed`.
+  - On `pending` rows, locks core accounting fields (`id`, `tenant_id`, `store_id`, `payment_id`, `order_id`, `transaction_type`, `direction`, `amount`, `currency_code`, `provider`, `idempotency_key`, `related_transaction_id`, `actor_user_id`, `reason`, `created_at`), prohibits overwriting an already-assigned `provider_reference`, and **prohibits in-place edits that leave `status = 'pending'`** (updates may only finalize to `succeeded` or `failed`).
 - **Runtime role:** `arbah_app` (`NOSUPERUSER`, `NOBYPASSRLS`) has `SELECT, INSERT, UPDATE` only — **no `DELETE` or `TRUNCATE`**.
 - **Tenant isolation:** `ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY` matching all other tenant-owned tables (`app.current_tenant_id`, `app.current_store_id`).
 
@@ -55,16 +57,37 @@ All monetary values use exact PostgreSQL `NUMERIC(12,2)` (never `FLOAT` or `DOUB
 - **Failed attempts:** Record `collection` (`inflow`, `failed`). Never count as collected cash.
 - **COD payments:** Placing a COD order does **not** record a `collection` transaction. Delivering an order does **not** automatically record cash collection. Only authorized staff/admin/owner confirmation (`POST /api/v1/payments/:id/confirm-cod` or `POST /api/v1/admin/payments/:id/confirm-cod-collection`) appends a `collection` (`inflow`, `succeeded`) atomically with updating `payments` and `orders`. Cancelling an uncollected COD order cancels the pending payment with zero collection transaction.
 
+### Canonical Combined Outflow Invariant & Truth Table
+All refund, reversal, webhook (`refund_pending`, `refunded`, `partially_refunded`), and payment response eligibility fields use one shared minor-unit calculation (`ComputePaymentEligibility` / `ValidateOutflowEligibility`):
+
+```text
+successful_refunds + pending_refunds + successful_reversals + pending_reversals <= successful_collections
+```
+
+| Collection | Succeeded Refunds | Succeeded Reversals | Pending Refunds | Pending Reversals | Remaining Eligible | Derived `effective_payment_state` |
+|---:|---:|---:|---:|---:|---:|---|
+| `100.00` | `0.00` | `0.00` | `0.00` | `0.00` | `100.00` | `paid` |
+| `100.00` | `60.00` | `0.00` | `0.00` | `0.00` | `40.00` | `partially_refunded` |
+| `100.00` | `60.00` | `40.00` | `0.00` | `0.00` | `0.00` | `refunded_and_reversed` |
+| `100.00` | `20.00` | `30.00` | `10.00` | `10.00` | `30.00` | `partially_refunded_and_reversed` |
+| `100.00` | `0.00` | `100.00` | `0.00` | `0.00` | `0.00` | `reversed` |
+| `100.00` | `100.00` | `0.00` | `0.00` | `0.00` | `0.00` | `refunded` |
+| `100.00` | `0.00` | `0.00` | `60.00` | `0.00` | `40.00` | `paid` |
+| `100.00` | `0.00` | `0.00` | `0.00` | `60.00` | `40.00` | `paid` |
+| `100.00` | `60.00` | `60.00` | `0.00` | `0.00` | *Invalid (`409`)* | — |
+
 ### Refunds
 - Supports full refunds, partial refunds, and multiple partial refunds.
-- Enforces in exact integer minor units inside `orders FOR UPDATE` → `payments FOR UPDATE`:
-  `succeeded_refunds + pending_refunds + requested <= eligible_collected`
-  where `eligible_collected = succeeded_collections - succeeded_reversals` (with an explicitly flagged fallback to `payments.amount` for legacy pre-ledger paid payments).
+- Enforces `ValidateOutflowEligibility` in exact integer minor units inside `orders FOR UPDATE` → `payments FOR UPDATE`.
+- Webhook `refund_pending` validates eligibility **before** reserving balance; returning to `paid` marks matching pending refunds `failed` to release the reservation; finalizing consumes the pending row rather than creating a duplicate.
 - Pending refunds never count as executed cash outflows.
+- API responses expose backend-authoritative `remaining_refundable_amount`, `pending_refund_amount`, `pending_reversal_amount`, `reversed_amount`, `effective_payment_state`, `refund_required`, and `legacy_pre_ledger` on every payment (batched in `ListPayments`, zero N+1).
 
-### Reversals
+### Reversals & Dispute Limitation
 - Recorded as separate `reversal` (`outflow`, `succeeded`) rows linked via `related_transaction_id` to the original `collection`.
 - The original `collection` row stays permanently `status = 'succeeded'` (never mutated or deleted).
+- Normal merchant-initiated reversals are **capped** by `remaining_eligible_balance` (`collected - refunds_succeeded - refunds_pending - reversals_succeeded - reversals_pending`). There is **no** unrestricted `allow_negative_dispute` override.
+- **Future dispute/chargeback limitation:** Involuntary external bank chargebacks that arrive *after* a merchant has already refunded the customer require a dedicated `disputes` / external-loss workflow in a future gateway milestone so losses are explicitly accounted for without weakening normal reversal bounds.
 - Database unique index prevents reversing the same collection twice.
 
 ### Provider Fees
@@ -91,15 +114,24 @@ Unique indexes act as the final concurrency backstop against duplicate webhooks,
 
 ## 5. Reconciliation Service
 
-`GET /api/v1/admin/payments/reconciliation` (`store:manage`) compares `public.payments` against `public.payment_transactions` **read-only** (never silently mutating financial records) and reports:
-- `paid_without_collection_tx` (tagged `legacy_pre_ledger: true`, severity `info` for pre-ledger payments; `high` otherwise)
-- `refund_amount_mismatch`
+`GET /api/v1/admin/payments/reconciliation` (`store:manage`) compares `public.payments` against `public.payment_transactions` **read-only** (never silently mutating financial records), filters store-wide sums strictly by `stores.currency_code`, subtracts succeeded reversals from `outstanding_refund_amount`, and reports:
+- `paid_without_collection_tx` (classified `legacy_pre_ledger: true`, severity `info` when tagged `legacy_pre_ledger_payment` or created strictly before the store's earliest succeeded collection; `high` otherwise)
+- `collection_without_paid_state` (succeeded collection attached to a `pending`/`authorized`/`failed`/`cancelled` payment)
+- `refund_amount_mismatch` (including legacy post-ledger delta check: `payments.refunded_amount < SUM(ledger refunds)`)
 - `over_refunded`
+- `combined_outflow_exceeds_collected` / `pending_outflow_exceeds_collected`
+- `stuck_pending_transaction` (default threshold: `7 days`)
+- `invalid_related_transaction`
 - `duplicate_provider_reference`
 - `duplicate_cod_collection`
 - `negative_retained_amount`
-- `currency_mismatch`
+- `currency_mismatch` (store vs order vs payment vs transaction)
 - `missing_transaction_records`
+
+### Deployment & Migration Note
+- Migration `00022_create_payment_transactions.sql` creates the ledger table and initial trigger.
+- Migration `00023_harden_payment_transactions.sql` adds forward hardening (currency FK, removal of `collection+reversed`, related-transaction validation trigger, stricter pending-row immutability).
+- Both migrations are reversible via Goose `-- +goose Down`. No historical data is backfilled with fabricated timestamps.
 
 ---
 

@@ -400,6 +400,7 @@ func (r *PostgresRepository) GetCashFlow(
 				COUNT(*) FILTER (WHERE t.status = 'succeeded')::bigint AS tx_count
 			FROM public.payment_transactions t
 			WHERE t.store_id = $1::uuid
+			  AND t.currency_code = $5
 			  AND t.occurred_at >= $2::timestamptz
 			  AND t.occurred_at < $3::timestamptz
 			GROUP BY 1
@@ -422,7 +423,18 @@ func (r *PostgresRepository) GetCashFlow(
 	`, truncUnit, truncUnit, truncUnit, truncUnit)
 
 	err := r.withTx(ctx, tenantID, userID, storeID, func(ctx context.Context, tx pgx.Tx) error {
-		// 1. Period ledger totals anchored strictly to occurred_at in [from, to).
+		var currency string
+		if err := tx.QueryRow(ctx, `
+			SELECT currency_code
+			FROM public.stores
+			WHERE id = $1::uuid AND tenant_id = $2::uuid`,
+			storeID, tenantID,
+		).Scan(&currency); err != nil {
+			return err
+		}
+		currency = strings.TrimSpace(currency)
+
+		// 1. Period ledger totals anchored strictly to occurred_at in [from, to) & store currency.
 		if err := tx.QueryRow(ctx, `
 			SELECT
 				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'collection' AND status = 'succeeded' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
@@ -456,9 +468,10 @@ func (r *PostgresRepository) GetCashFlow(
 				COUNT(*) FILTER (WHERE transaction_type = 'collection' AND status = 'failed')::bigint
 			FROM public.payment_transactions
 			WHERE store_id = $1::uuid
+			  AND currency_code = $4
 			  AND occurred_at >= $2::timestamptz
 			  AND occurred_at < $3::timestamptz
-		`, storeID, dr.From, dr.To).Scan(
+		`, storeID, dr.From, dr.To, currency).Scan(
 			&out.Summary.CollectionsTotal,
 			&out.Summary.RefundsTotal,
 			&out.Summary.ReversalsTotal,
@@ -478,24 +491,67 @@ func (r *PostgresRepository) GetCashFlow(
 		}
 
 		// 2. Point-in-time pending balances & historical ledger coverage boundary.
+		//    LEDGER-002: subtract succeeded reversals from outstanding_refund_obligations!
+		//    LEDGER-003: align legacy_paid_payments_without_ledger strictly with ReconcileStore!
 		if err := tx.QueryRow(ctx, `
+			SELECT
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'pending' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'pending' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				MIN(occurred_at)
+			FROM public.payment_transactions
+			WHERE store_id = $1::uuid
+			  AND currency_code = $2
+		`, storeID, currency).Scan(
+			&out.Summary.PendingRefundsTotal,
+			&out.Summary.PendingReversalsTotal,
+			&out.Summary.LedgerCoverageStartedAt,
+		); err != nil {
+			return err
+		}
+
+		if err := tx.QueryRow(ctx, `
+			WITH rev_agg AS (
+				SELECT
+					t.payment_id,
+					COALESCE(SUM(CASE WHEN t.transaction_type = 'reversal' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS reversed_total,
+					COUNT(*) FILTER (WHERE t.transaction_type = 'collection' AND t.status = 'succeeded')::bigint AS coll_rows,
+					COUNT(*) FILTER (WHERE t.transaction_type = 'refund' AND t.status = 'succeeded' AND COALESCE(t.metadata->>'legacy_pre_ledger_payment', 'false') = 'true')::bigint AS legacy_ref_rows
+				FROM public.payment_transactions t
+				WHERE t.store_id = $1::uuid
+				  AND t.currency_code = $2
+				GROUP BY t.payment_id
+			),
+			cov AS (
+				SELECT MIN(occurred_at) FILTER (WHERE transaction_type = 'collection' AND status = 'succeeded') AS earliest_coll
+				FROM public.payment_transactions
+				WHERE store_id = $1::uuid
+				  AND currency_code = $2
+			)
 			SELECT
 				CAST(ROUND(COALESCE(SUM(CASE WHEN p.status IN ('pending', 'authorized') AND o.order_status <> 'cancelled' THEN p.amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN p.payment_method = 'cod' AND p.status = 'pending' AND o.order_status <> 'cancelled' THEN p.amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
-				CAST(ROUND(COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded') AND (o.order_status = 'cancelled' OR o.refund_required = TRUE OR p.refund_required = TRUE) THEN GREATEST(p.amount - p.refunded_amount, 0) ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE
+					WHEN p.status IN ('paid', 'partially_refunded')
+					 AND (o.order_status = 'cancelled' OR o.refund_required = TRUE OR p.refund_required = TRUE)
+					THEN GREATEST(p.amount - p.refunded_amount - COALESCE(ra.reversed_total, 0), 0)
+					ELSE 0
+				END), 0), 2) AS NUMERIC(18,2))::text,
 				COUNT(*) FILTER (
 					WHERE p.status IN ('paid', 'partially_refunded', 'refunded')
-					  AND NOT EXISTS (
-						SELECT 1 FROM public.payment_transactions t
-						WHERE t.payment_id = p.id
-						  AND t.transaction_type = 'collection'
-						  AND t.status IN ('succeeded', 'reversed')
+					  AND COALESCE(ra.coll_rows, 0) = 0
+					  AND (
+						COALESCE(ra.legacy_ref_rows, 0) > 0
+						OR cov.earliest_coll IS NULL
+						OR p.created_at < cov.earliest_coll
 					  )
 				)::bigint
 			FROM public.payments p
 			INNER JOIN public.orders o ON o.id = p.order_id AND o.store_id = p.store_id
+			LEFT JOIN rev_agg ra ON ra.payment_id = p.id
+			CROSS JOIN cov
 			WHERE p.store_id = $1::uuid
-		`, storeID).Scan(
+			  AND p.currency_code = $2
+		`, storeID, currency).Scan(
 			&out.Summary.PendingCollectionsTotal,
 			&out.Summary.PendingCODTotal,
 			&out.Summary.OutstandingRefundObligations,
@@ -503,23 +559,10 @@ func (r *PostgresRepository) GetCashFlow(
 		); err != nil {
 			return err
 		}
-
-		if err := tx.QueryRow(ctx, `
-			SELECT
-				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'pending' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
-				MIN(occurred_at)
-			FROM public.payment_transactions
-			WHERE store_id = $1::uuid
-		`, storeID).Scan(
-			&out.Summary.PendingRefundsTotal,
-			&out.Summary.LedgerCoverageStartedAt,
-		); err != nil {
-			return err
-		}
 		out.Summary.HasPreLedgerPayments = out.Summary.LegacyPaidPaymentsNoLedger > 0
 
 		// 3. Zero-filled cash-flow time series by occurred_at.
-		rows, err := tx.Query(ctx, seriesQuery, storeID, dr.From, dr.To, dr.TimeZone)
+		rows, err := tx.Query(ctx, seriesQuery, storeID, dr.From, dr.To, dr.TimeZone, currency)
 		if err != nil {
 			return err
 		}

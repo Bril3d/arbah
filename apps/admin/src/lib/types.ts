@@ -400,6 +400,13 @@ export interface Payment {
   collected_by?: string | null;
   collected_at?: string | null;
   collection_note?: string;
+  refund_required?: boolean;
+  remaining_refundable_amount?: string;
+  pending_refund_amount?: string;
+  pending_reversal_amount?: string;
+  reversed_amount?: string;
+  effective_payment_state?: string;
+  legacy_pre_ledger?: boolean;
   events?: PaymentEvent[];
   created_at: string;
   updated_at: string;
@@ -456,9 +463,12 @@ export interface ReconciliationSummary {
   pending_collections: string;
   pending_cod_collections: string;
   pending_refunds: string;
+  pending_reversals?: string;
   outstanding_refund_amount: string;
   unreconciled_payments_count: number;
   legacy_paid_without_ledger: number;
+  stuck_pending_count?: number;
+  stuck_pending_threshold_days?: number;
   ledger_coverage_started_at?: string | null;
   historical_data_note?: string;
 }

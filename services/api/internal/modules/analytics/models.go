@@ -284,6 +284,7 @@ type CashFlowSummary struct {
 	PendingCollectionsTotal      string     `json:"pending_collections_total"`
 	PendingCODTotal              string     `json:"pending_cod_total"`
 	PendingRefundsTotal          string     `json:"pending_refunds_total"`
+	PendingReversalsTotal        string     `json:"pending_reversals_total"`
 	OutstandingRefundObligations string     `json:"outstanding_refund_obligations"`
 	CollectionCount              int64      `json:"collection_count"`
 	RefundCount                  int64      `json:"refund_count"`

@@ -270,7 +270,7 @@ func (r *PostgresRepository) ListPayments(ctx context.Context, sc middleware.Sto
 			       p.payment_method_id::text, p.provider, p.payment_method,
 			       p.amount::text, p.refunded_amount::text, p.currency_code, p.status,
 			       p.provider_transaction_ref, p.collected_by::text, p.collected_at, p.collection_note,
-			       p.created_at, p.updated_at
+			       p.refund_required, p.created_at, p.updated_at
 			FROM public.payments p
 			INNER JOIN public.orders o ON o.id = p.order_id
 			WHERE ($1::text IS NULL OR p.status = $1)
@@ -285,14 +285,26 @@ func (r *PostgresRepository) ListPayments(ctx context.Context, sc middleware.Sto
 		}
 		defer rows.Close()
 
+		var ids []string
 		for rows.Next() {
 			p, err := scanPayment(rows)
 			if err != nil {
 				return err
 			}
 			items = append(items, p)
+			ids = append(ids, p.ID)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		totalsMap, err := loadPaymentLedgerTotalsBatch(ctx, tx, ids)
+		if err != nil {
+			return err
+		}
+		for i := range items {
+			applyEligibilityToPayment(&items[i], totalsMap[items[i].ID])
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, PageMeta{}, fmt.Errorf("payments: list payments: %w", err)
@@ -513,19 +525,16 @@ func (r *PostgresRepository) ApplyRefund(
 		if err != nil {
 			return err
 		}
-		var eligibleMinor, prevRefundedMinor int64
-		var isLegacyFallback bool
-		if totals.CollectionRows > 0 {
-			eligibleMinor = totals.CollectedMinor - totals.ReversalsSucceededMinor
-			prevRefundedMinor = totals.RefundsSucceededMinor
-		} else {
-			// Legacy pre-ledger paid payment fallback (explicitly flagged in metadata).
-			eligibleMinor = parseMinorOrZero(pay.Amount)
-			prevRefundedMinor = parseMinorOrZero(pay.RefundedAmount)
-			isLegacyFallback = true
-		}
-		if err := ValidateRefundEligibility(eligibleMinor, prevRefundedMinor, totals.RefundsPendingMinor, reqMinor); err != nil {
+		elig := ComputePaymentEligibility(parseMinorOrZero(pay.Amount), parseMinorOrZero(pay.RefundedAmount), pay.Status, totals)
+		if err := ValidateOutflowEligibility(elig, OutflowRefund, reqMinor); err != nil {
 			return err
+		}
+		isLegacyFallback := elig.LegacyFallback
+		prevRefundedMinor := elig.RefundsSucceededMinor
+		// Pass collected minus succeeded reversals as provider ceiling so full remaining refund transitions to 'refunded'.
+		eligibleMinor := elig.CollectedMinor - elig.ReversalsSucceededMinor
+		if eligibleMinor < 0 {
+			eligibleMinor = 0
 		}
 
 		prevRefundedStr, err := cart.FormatMinorUnits(prevRefundedMinor)
@@ -673,7 +682,7 @@ func (r *PostgresRepository) CreatePaymentInTx(
 		          payment_method_id::text, provider, payment_method,
 		          amount::text, refunded_amount::text, currency_code, status,
 		          provider_transaction_ref, collected_by::text, collected_at, collection_note,
-		          created_at, updated_at`,
+		          refund_required, created_at, updated_at`,
 		tenantID, storeID, orderID, paymentMethodID, initRes.Provider, initRes.MethodType,
 		amount, currencyCode, string(initRes.Status), initRes.ProviderTransactionRef, now,
 	))
@@ -860,7 +869,17 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 		nextRefunded := pay.RefundedAmount
 		switch evt.Status {
 		case PaymentStatusPaid:
-			if pay.Status != PaymentStatusPaid && pay.Status != PaymentStatusPartiallyRefunded && pay.Status != PaymentStatusRefunded {
+			// If returning from refund_pending to paid, fail the pending refund reservation(s) to release balance.
+			if pay.Status == PaymentStatusRefundPending {
+				if _, err := tx.Exec(ctx, `
+					UPDATE public.payment_transactions
+					SET status = 'failed', occurred_at = $2, metadata = $3::jsonb
+					WHERE payment_id = $1::uuid AND transaction_type = 'refund' AND status = 'pending'`,
+					pay.ID, txOccurredAt, metadataJSON,
+				); err != nil {
+					return err
+				}
+			} else if pay.Status != PaymentStatusPaid && pay.Status != PaymentStatusPartiallyRefunded && pay.Status != PaymentStatusRefunded {
 				if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
 					TenantID:          tc.TenantID,
 					StoreID:           tc.StoreID,
@@ -900,43 +919,57 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 				return mapPaymentPGError(err)
 			}
 		case PaymentStatusRefundPending:
-			refAmt := strings.TrimSpace(evt.RefundAmount)
-			if refAmt == "" {
-				rem := parseMinorOrZero(pay.Amount) - parseMinorOrZero(pay.RefundedAmount)
-				if rem > 0 {
-					refAmt, _ = cart.FormatMinorUnits(rem)
-				}
+			totals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
+			if err != nil {
+				return err
 			}
-			if parseMinorOrZero(refAmt) > 0 {
-				if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
-					TenantID:        tc.TenantID,
-					StoreID:         tc.StoreID,
-					PaymentID:       pay.ID,
-					OrderID:         pay.OrderID,
-					TransactionType: TxTypeRefund,
-					Status:          TxStatusPending,
-					Direction:       TxDirectionOutflow,
-					Amount:          refAmt,
-					CurrencyCode:    pay.CurrencyCode,
-					Provider:        pay.Provider,
-					IdempotencyKey:  "webhook:" + evt.EventReference + ":refund",
-					OccurredAt:      txOccurredAt,
-					MetadataJSON:    metadataJSON,
-				}); err != nil {
-					return mapPaymentPGError(err)
-				}
+			elig := ComputePaymentEligibility(parseMinorOrZero(pay.Amount), parseMinorOrZero(pay.RefundedAmount), pay.Status, totals)
+			var refMinor int64
+			if strings.TrimSpace(evt.RefundAmount) != "" {
+				refMinor = parseMinorOrZero(evt.RefundAmount)
+			} else {
+				refMinor = elig.RemainingOutflowMinor
+			}
+			if err := ValidateOutflowEligibility(elig, OutflowRefund, refMinor); err != nil {
+				return err
+			}
+			refAmt, _ := cart.FormatMinorUnits(refMinor)
+			if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
+				TenantID:        tc.TenantID,
+				StoreID:         tc.StoreID,
+				PaymentID:       pay.ID,
+				OrderID:         pay.OrderID,
+				TransactionType: TxTypeRefund,
+				Status:          TxStatusPending,
+				Direction:       TxDirectionOutflow,
+				Amount:          refAmt,
+				CurrencyCode:    pay.CurrencyCode,
+				Provider:        pay.Provider,
+				IdempotencyKey:  "webhook:" + evt.EventReference + ":refund",
+				OccurredAt:      txOccurredAt,
+				MetadataJSON:    metadataJSON,
+			}); err != nil {
+				return mapPaymentPGError(err)
 			}
 		case PaymentStatusRefunded, PaymentStatusPartiallyRefunded:
 			payMinor := parseMinorOrZero(pay.Amount)
 			prevRefMinor := parseMinorOrZero(pay.RefundedAmount)
+			totals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
+			if err != nil {
+				return err
+			}
+			elig := ComputePaymentEligibility(payMinor, prevRefMinor, pay.Status, totals)
 			var deltaMinor int64
 			if strings.TrimSpace(evt.RefundAmount) != "" {
 				deltaMinor = parseMinorOrZero(evt.RefundAmount)
 			} else if evt.Status == PaymentStatusRefunded {
-				deltaMinor = payMinor - prevRefMinor
+				deltaMinor = elig.CollectedMinor - elig.ReversalsSucceededMinor - elig.RefundsSucceededMinor
+				if deltaMinor < 0 {
+					deltaMinor = 0
+				}
 			}
 			if deltaMinor > 0 {
-				// Finalize matching pending refund row if one exists; otherwise append succeeded refund.
+				// Finalize matching pending refund row if one exists; otherwise validate canonical eligibility and insert.
 				var pendingTxID string
 				pErr := tx.QueryRow(ctx, `
 					SELECT id::text
@@ -960,17 +993,7 @@ func (r *PostgresRepository) ProcessWebhookInTx(
 						return err
 					}
 				} else if errors.Is(pErr, pgx.ErrNoRows) {
-					totals, err := loadPaymentLedgerTotals(ctx, tx, pay.ID)
-					if err != nil {
-						return err
-					}
-					eligible := payMinor
-					prev := prevRefMinor
-					if totals.CollectionRows > 0 {
-						eligible = totals.CollectedMinor - totals.ReversalsSucceededMinor
-						prev = totals.RefundsSucceededMinor
-					}
-					if err := ValidateRefundEligibility(eligible, prev, totals.RefundsPendingMinor, deltaMinor); err != nil {
+					if err := ValidateOutflowEligibility(elig, OutflowRefund, deltaMinor); err != nil {
 						return err
 					}
 					if _, err := insertLedgerTx(ctx, tx, ledgerInsertParams{
@@ -1116,7 +1139,7 @@ func lockPayment(ctx context.Context, tx pgx.Tx, paymentID string) (Payment, err
 		       p.payment_method_id::text, p.provider, p.payment_method,
 		       p.amount::text, p.refunded_amount::text, p.currency_code, p.status,
 		       p.provider_transaction_ref, p.collected_by::text, p.collected_at, p.collection_note,
-		       p.created_at, p.updated_at
+		       p.refund_required, p.created_at, p.updated_at
 		FROM public.payments p
 		INNER JOIN public.orders o ON o.id = p.order_id
 		WHERE p.id = $1::uuid
@@ -1138,7 +1161,7 @@ func loadPaymentFull(ctx context.Context, tx pgx.Tx, paymentID string) (Payment,
 		       p.payment_method_id::text, p.provider, p.payment_method,
 		       p.amount::text, p.refunded_amount::text, p.currency_code, p.status,
 		       p.provider_transaction_ref, p.collected_by::text, p.collected_at, p.collection_note,
-		       p.created_at, p.updated_at
+		       p.refund_required, p.created_at, p.updated_at
 		FROM public.payments p
 		INNER JOIN public.orders o ON o.id = p.order_id
 		WHERE p.id = $1::uuid`,
@@ -1150,6 +1173,12 @@ func loadPaymentFull(ctx context.Context, tx pgx.Tx, paymentID string) (Payment,
 		}
 		return Payment{}, err
 	}
+
+	totals, err := loadPaymentLedgerTotals(ctx, tx, p.ID)
+	if err != nil {
+		return Payment{}, err
+	}
+	applyEligibilityToPayment(&p, totals)
 
 	events, err := fetchPaymentEvents(ctx, tx, p.ID)
 	if err != nil {
@@ -1216,7 +1245,7 @@ func scanPayment(row pgx.Row) (Payment, error) {
 		&p.PaymentMethodID, &p.Provider, &p.PaymentMethod,
 		&p.Amount, &p.RefundedAmount, &p.CurrencyCode, &status,
 		&p.ProviderTransactionRef, &p.CollectedBy, &p.CollectedAt, &p.CollectionNote,
-		&p.CreatedAt, &p.UpdatedAt,
+		&p.RefundRequired, &p.CreatedAt, &p.UpdatedAt,
 	); err != nil {
 		return Payment{}, err
 	}

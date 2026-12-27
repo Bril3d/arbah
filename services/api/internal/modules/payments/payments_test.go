@@ -348,4 +348,62 @@ func TestLedgerValidationAndRefundEligibility(t *testing.T) {
 	if k, err := NormalizeIdempotencyKey("cod-ui-123"); err != nil || k != "cod-ui-123" {
 		t.Fatalf("unexpected idempotency key result: %q err=%v", k, err)
 	}
+
+	// LEDGER-004: collection + reversed is disallowed.
+	if err := ValidateTransactionCombination(TxTypeCollection, TxStatusReversed, TxDirectionInflow); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected collection+reversed rejected, got %v", err)
+	}
+}
+
+func TestUnifiedFinancialTruthTable(t *testing.T) {
+	cases := []struct {
+		name      string
+		coll      int64
+		refSucc   int64
+		revSucc   int64
+		refPend   int64
+		revPend   int64
+		wantRem   int64
+		wantState string
+		reqOp     OutflowOperation
+		reqAmt    int64
+		wantErr   error
+	}{
+		{"fresh collected 100", 10000, 0, 0, 0, 0, 10000, "paid", OutflowRefund, 10000, nil},
+		{"refund 60 -> rem 40", 10000, 6000, 0, 0, 0, 4000, "partially_refunded", OutflowReversal, 4000, nil},
+		{"refund 60 + rev 40 -> rem 0", 10000, 6000, 4000, 0, 0, 0, "refunded_and_reversed", OutflowRefund, 1, ErrConflict},
+		{"20 ref + 30 rev + 10 pend ref + 10 pend rev -> rem 30", 10000, 2000, 3000, 1000, 1000, 3000, "partially_refunded_and_reversed", OutflowRefund, 3000, nil},
+		{"full reversal 100 -> rem 0", 10000, 0, 10000, 0, 0, 0, "reversed", OutflowRefund, 3000, ErrConflict},
+		{"full refund 100 -> rem 0", 10000, 10000, 0, 0, 0, 0, "refunded", OutflowReversal, 100, ErrConflict},
+		{"pending refund 60 -> rem 40", 10000, 0, 0, 6000, 0, 4000, "paid", OutflowReversal, 6000, ErrConflict},
+		{"pending reversal 60 -> rem 40", 10000, 0, 0, 0, 6000, 4000, "paid", OutflowRefund, 6000, ErrConflict},
+		{"refund 60 then rev 60 -> invalid", 10000, 6000, 0, 0, 0, 4000, "partially_refunded", OutflowReversal, 6000, ErrConflict},
+		{"partial reversal 30 -> partially_reversed", 10000, 0, 3000, 0, 0, 7000, "partially_reversed", OutflowRefund, 7000, nil},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			elig := ComputePaymentEligibility(tc.coll, tc.refSucc, PaymentStatusPaid, PaymentLedgerTotals{
+				CollectionRows:          1,
+				CollectedMinor:          tc.coll,
+				RefundsSucceededMinor:   tc.refSucc,
+				RefundsPendingMinor:     tc.refPend,
+				ReversalsSucceededMinor: tc.revSucc,
+				ReversalsPendingMinor:   tc.revPend,
+			})
+			if elig.RemainingOutflowMinor != tc.wantRem {
+				t.Fatalf("remaining = %d, want %d", elig.RemainingOutflowMinor, tc.wantRem)
+			}
+			if elig.EffectiveState != tc.wantState {
+				t.Fatalf("effective_state = %q, want %q", elig.EffectiveState, tc.wantState)
+			}
+			err := ValidateOutflowEligibility(elig, tc.reqOp, tc.reqAmt)
+			if tc.wantErr == nil && err != nil {
+				t.Fatalf("expected nil err, got %v", err)
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Fatalf("expected %v, got %v", tc.wantErr, err)
+			}
+		})
+	}
 }

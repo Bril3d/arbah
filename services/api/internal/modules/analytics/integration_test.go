@@ -583,7 +583,29 @@ func TestAnalyticsStoreWideIsolationAccuracyAndRLS(t *testing.T) {
 		($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'reversal', 'succeeded', 'outflow', 10.00, 'TND', 'cod', 'cf-rev-1', $5::uuid, 'chargeback', $6)`,
 		tenantA, storeA, pidCF, oidCF, collCFID, dec27Ref)
 
-	// Query ONLY Dec 25..Dec 27: MUST contain Dec 25 collection (100.00) and Dec 27 refund (30.00) despite order placed Dec 10!
+	// Verify cancelled paid order that is FULLY REVERSED yields outstanding_refund_obligations == 0.00!
+	oidRevCancel := insertOrder(tenantA, storeA, "ORD-CF-REVC", "cancelled", "paid", "cod", "90.00", "0.00", "0.00", "90.00", "0.00", dec25Pay, nil)
+	mustExec(`UPDATE public.orders SET refund_required = TRUE WHERE id = $1::uuid`, oidRevCancel)
+	var pidRevCancel, collRevCancel string
+	if err := env.ownerDB.Pool().QueryRow(ctx, `SELECT id::text FROM public.payments WHERE order_id = $1::uuid`, oidRevCancel).Scan(&pidRevCancel); err != nil {
+		t.Fatalf("lookup rev-cancel payment failed: %v", err)
+	}
+	if err := env.ownerDB.Pool().QueryRow(ctx, `
+		INSERT INTO public.payment_transactions (
+			tenant_id, store_id, payment_id, order_id, transaction_type, status, direction,
+			amount, currency_code, provider, idempotency_key, occurred_at
+		) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'collection', 'succeeded', 'inflow', 90.00, 'TND', 'cod', 'cf-rc-coll', $5)
+		RETURNING id::text`, tenantA, storeA, pidRevCancel, oidRevCancel, dec25Pay).Scan(&collRevCancel); err != nil {
+		t.Fatalf("insert rev-cancel collection failed: %v", err)
+	}
+	mustExec(`
+		INSERT INTO public.payment_transactions (
+			tenant_id, store_id, payment_id, order_id, transaction_type, status, direction,
+			amount, currency_code, provider, idempotency_key, related_transaction_id, reason, occurred_at
+		) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'reversal', 'succeeded', 'outflow', 90.00, 'TND', 'cod', 'cf-rc-rev', $5::uuid, 'full reversal', $6)`,
+		tenantA, storeA, pidRevCancel, oidRevCancel, collRevCancel, dec27Ref)
+
+	// Query ONLY Dec 25..Dec 27: MUST contain Dec 25 collections (100+90=190.00) and Dec 27 refund (30.00) + reversals (10+90=100.00)!
 	cfRec := doGet("/api/v1/admin/analytics/cash-flow?from=2026-12-25&to=2026-12-27&granularity=day", tokA, storeA)
 	if cfRec.Code != http.StatusOK {
 		t.Fatalf("cash-flow analytics failed: %d %s", cfRec.Code, cfRec.Body.String())
@@ -592,12 +614,14 @@ func TestAnalyticsStoreWideIsolationAccuracyAndRLS(t *testing.T) {
 	if err := json.Unmarshal(cfRec.Body.Bytes(), &cf); err != nil {
 		t.Fatalf("decode cash-flow failed: %v", err)
 	}
-	if cf.Summary.CollectionsTotal != "100.00" ||
+	if cf.Summary.CollectionsTotal != "190.00" ||
 		cf.Summary.RefundsTotal != "30.00" ||
-		cf.Summary.ReversalsTotal != "10.00" ||
+		cf.Summary.ReversalsTotal != "100.00" ||
 		cf.Summary.FeesTotal != "2.00" ||
 		cf.Summary.NetCashRetained != "58.00" ||
 		cf.Summary.PendingRefundsTotal != "5.00" ||
+		cf.Summary.PendingReversalsTotal != "0.00" ||
+		cf.Summary.OutstandingRefundObligations != "120.00" ||
 		cf.Summary.FailedCollectionCount != 1 ||
 		!cf.Summary.HasPreLedgerPayments ||
 		cf.Summary.LegacyPaidPaymentsNoLedger < 1 ||

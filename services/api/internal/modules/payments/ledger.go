@@ -112,14 +112,54 @@ type ReconciliationAnomalyType string
 
 const (
 	AnomalyPaidWithoutCollectionTx    ReconciliationAnomalyType = "paid_without_collection_tx"
+	AnomalyCollectionWithoutPaidState ReconciliationAnomalyType = "collection_without_paid_state"
 	AnomalyRefundAmountMismatch       ReconciliationAnomalyType = "refund_amount_mismatch"
 	AnomalyOverRefunded               ReconciliationAnomalyType = "over_refunded"
+	AnomalyCombinedOutflowExceeded    ReconciliationAnomalyType = "combined_outflow_exceeds_collected"
+	AnomalyPendingOutflowExceeded     ReconciliationAnomalyType = "pending_outflow_exceeds_collected"
 	AnomalyDuplicateProviderReference ReconciliationAnomalyType = "duplicate_provider_reference"
 	AnomalyDuplicateCODCollection     ReconciliationAnomalyType = "duplicate_cod_collection"
 	AnomalyNegativeRetainedAmount     ReconciliationAnomalyType = "negative_retained_amount"
 	AnomalyCurrencyMismatch           ReconciliationAnomalyType = "currency_mismatch"
 	AnomalyMissingTransactionRecords  ReconciliationAnomalyType = "missing_transaction_records"
+	AnomalyStuckPendingTransaction    ReconciliationAnomalyType = "stuck_pending_transaction"
+	AnomalyInvalidRelatedTransaction  ReconciliationAnomalyType = "invalid_related_transaction"
 )
+
+// DefaultStuckPendingThreshold flags pending ledger transactions older than 7 days.
+const DefaultStuckPendingThreshold = 7 * 24 * time.Hour
+
+// OutflowOperation identifies which outflow mutation is being checked against canonical eligibility.
+type OutflowOperation string
+
+const (
+	OutflowRefund   OutflowOperation = "refund"
+	OutflowReversal OutflowOperation = "reversal"
+)
+
+// PaymentLedgerTotals captures exact integer minor-unit sums for a single payment's ledger entries.
+type PaymentLedgerTotals struct {
+	CollectionRows          int64
+	CollectedMinor          int64
+	RefundsSucceededMinor   int64
+	RefundsPendingMinor     int64
+	ReversalsSucceededMinor int64
+	ReversalsPendingMinor   int64
+	LegacyRefundsTagged     int64
+}
+
+// PaymentEligibility holds the single canonical financial eligibility snapshot for a payment.
+type PaymentEligibility struct {
+	CollectedMinor          int64
+	RefundsSucceededMinor   int64
+	RefundsPendingMinor     int64
+	ReversalsSucceededMinor int64
+	ReversalsPendingMinor   int64
+	CommittedOutflowMinor   int64
+	RemainingOutflowMinor   int64
+	LegacyFallback          bool
+	EffectiveState          string
+}
 
 // ReconciliationFinding represents one auditable discrepancy without silently modifying state.
 type ReconciliationFinding struct {
@@ -147,9 +187,12 @@ type ReconciliationSummary struct {
 	PendingCollections        string     `json:"pending_collections"`
 	PendingCODCollections     string     `json:"pending_cod_collections"`
 	PendingRefunds            string     `json:"pending_refunds"`
+	PendingReversals          string     `json:"pending_reversals"`
 	OutstandingRefundAmount   string     `json:"outstanding_refund_amount"`
 	UnreconciledPaymentsCount int64      `json:"unreconciled_payments_count"`
 	LegacyPaidWithoutLedger   int64      `json:"legacy_paid_without_ledger"`
+	StuckPendingCount         int64      `json:"stuck_pending_count"`
+	StuckPendingThresholdDays int        `json:"stuck_pending_threshold_days"`
 	LedgerCoverageStartedAt   *time.Time `json:"ledger_coverage_started_at,omitempty"`
 	HistoricalDataNote        string     `json:"historical_data_note,omitempty"`
 }
@@ -194,11 +237,12 @@ func NormalizeTransactionDirection(raw string) (TransactionDirection, error) {
 	}
 }
 
-// ValidateTransactionCombination mirrors the PostgreSQL CHECK constraint for type/status/direction.
+// ValidateTransactionCombination mirrors the hardened PostgreSQL CHECK constraint (migration 00023).
+// Collections may only be pending, succeeded, or failed; reversals are separate append-only rows.
 func ValidateTransactionCombination(txType TransactionType, status TransactionStatus, dir TransactionDirection) error {
 	switch txType {
 	case TxTypeCollection:
-		if dir == TxDirectionInflow && (status == TxStatusPending || status == TxStatusSucceeded || status == TxStatusFailed || status == TxStatusReversed) {
+		if dir == TxDirectionInflow && (status == TxStatusPending || status == TxStatusSucceeded || status == TxStatusFailed) {
 			return nil
 		}
 	case TxTypeRefund:
@@ -247,21 +291,98 @@ func NormalizeProviderReference(raw string) (*string, error) {
 	return &v, nil
 }
 
-// ValidateRefundEligibility verifies in exact integer minor units that:
-// succeededRefunds + pendingRefunds + requested <= eligibleCollected.
-func ValidateRefundEligibility(eligibleCollectedMinor, succeededRefundsMinor, pendingRefundsMinor, requestedMinor int64) error {
+// ComputePaymentEligibility calculates the single authoritative financial eligibility snapshot
+// in exact integer minor units. All refund, reversal, webhook, and API responses MUST reuse this.
+//
+// Invariant:
+//
+//	successful_refunds + pending_refunds + successful_reversals + pending_reversals <= successful_collections
+func ComputePaymentEligibility(payAmountMinor, payRefundedMinor int64, payStatus PaymentStatus, totals PaymentLedgerTotals) PaymentEligibility {
+	var e PaymentEligibility
+	e.RefundsPendingMinor = totals.RefundsPendingMinor
+	e.ReversalsSucceededMinor = totals.ReversalsSucceededMinor
+	e.ReversalsPendingMinor = totals.ReversalsPendingMinor
+
+	if totals.CollectionRows > 0 {
+		e.CollectedMinor = totals.CollectedMinor
+		e.RefundsSucceededMinor = totals.RefundsSucceededMinor
+		e.LegacyFallback = false
+	} else if payStatus == PaymentStatusPaid || payStatus == PaymentStatusPartiallyRefunded || payStatus == PaymentStatusRefunded || payStatus == PaymentStatusRefundPending {
+		// Legacy pre-ledger paid payment fallback without fabricating collection rows.
+		e.CollectedMinor = payAmountMinor
+		e.RefundsSucceededMinor = payRefundedMinor
+		e.LegacyFallback = true
+	} else {
+		e.CollectedMinor = 0
+		e.RefundsSucceededMinor = totals.RefundsSucceededMinor
+		e.LegacyFallback = false
+	}
+
+	e.CommittedOutflowMinor = e.RefundsSucceededMinor + e.RefundsPendingMinor + e.ReversalsSucceededMinor + e.ReversalsPendingMinor
+	if rem := e.CollectedMinor - e.CommittedOutflowMinor; rem > 0 {
+		e.RemainingOutflowMinor = rem
+	} else {
+		e.RemainingOutflowMinor = 0
+	}
+	e.EffectiveState = DeriveEffectivePaymentState(payStatus, e.CollectedMinor, e.RefundsSucceededMinor, e.ReversalsSucceededMinor)
+	return e
+}
+
+// ValidateOutflowEligibility enforces the canonical combined outflow bound for refunds and reversals.
+func ValidateOutflowEligibility(e PaymentEligibility, op OutflowOperation, requestedMinor int64) error {
 	if requestedMinor <= 0 {
-		return fmt.Errorf("%w: refund amount must be greater than zero", ErrInvalidInput)
+		return fmt.Errorf("%w: %s amount must be greater than zero", ErrInvalidInput, op)
 	}
-	if eligibleCollectedMinor <= 0 {
-		return fmt.Errorf("%w: payment has no eligible collected balance to refund", ErrInvalidTransition)
+	if e.CollectedMinor <= 0 {
+		return fmt.Errorf("%w: payment has no eligible collected balance to %s", ErrInvalidTransition, op)
 	}
-	committed := succeededRefundsMinor + pendingRefundsMinor
-	remaining := eligibleCollectedMinor - committed
-	if requestedMinor > remaining {
-		return fmt.Errorf("%w: refund amount exceeds available collected balance (accounting for pending and completed refunds)", ErrConflict)
+	if requestedMinor > e.RemainingOutflowMinor {
+		return fmt.Errorf(
+			"%w: %s amount exceeds remaining eligible balance (accounting for succeeded and pending refunds and reversals)",
+			ErrConflict, op,
+		)
 	}
 	return nil
+}
+
+// ValidateRefundEligibility verifies refund eligibility using the canonical outflow rule
+// (backwards-compatible helper for callers with explicit minor-unit figures).
+func ValidateRefundEligibility(eligibleCollectedMinor, succeededRefundsMinor, pendingRefundsMinor, requestedMinor int64) error {
+	e := PaymentEligibility{
+		CollectedMinor:        eligibleCollectedMinor,
+		RefundsSucceededMinor: succeededRefundsMinor,
+		RefundsPendingMinor:   pendingRefundsMinor,
+		CommittedOutflowMinor: succeededRefundsMinor + pendingRefundsMinor,
+	}
+	if rem := e.CollectedMinor - e.CommittedOutflowMinor; rem > 0 {
+		e.RemainingOutflowMinor = rem
+	}
+	return ValidateOutflowEligibility(e, OutflowRefund, requestedMinor)
+}
+
+// DeriveEffectivePaymentState computes a rich merchant-facing payment state without expanding
+// persisted order/payment status enums unnecessarily.
+func DeriveEffectivePaymentState(status PaymentStatus, collectedMinor, refundsSuccMinor, reversalsSuccMinor int64) string {
+	if collectedMinor <= 0 || (refundsSuccMinor <= 0 && reversalsSuccMinor <= 0) {
+		return string(status)
+	}
+	totalReturned := refundsSuccMinor + reversalsSuccMinor
+	switch {
+	case refundsSuccMinor > 0 && reversalsSuccMinor > 0 && totalReturned >= collectedMinor:
+		return "refunded_and_reversed"
+	case refundsSuccMinor > 0 && reversalsSuccMinor > 0:
+		return "partially_refunded_and_reversed"
+	case reversalsSuccMinor >= collectedMinor:
+		return "reversed"
+	case reversalsSuccMinor > 0:
+		return "partially_reversed"
+	case refundsSuccMinor >= collectedMinor:
+		return "refunded"
+	case refundsSuccMinor > 0:
+		return "partially_refunded"
+	default:
+		return string(status)
+	}
 }
 
 func normalizeTransactionFilter(f TransactionFilter) (TransactionFilter, error) {
