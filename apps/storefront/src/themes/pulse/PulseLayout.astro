@@ -1,0 +1,179 @@
+---
+import '@/styles/global.css';
+import type { StorefrontContext } from '@/lib/store-context';
+import { resolvePulseHeroImage } from './demo-media';
+import PulseFooter from './PulseFooter.astro';
+import PulseHeader from './PulseHeader.astro';
+import MotoPreviewBanner from '@/themes/moto/MotoPreviewBanner.astro';
+
+interface Props {
+  ctx: StorefrontContext;
+  title?: string;
+  description?: string;
+  canonicalUrl?: string;
+  ogType?: string;
+  jsonLd?: Record<string, unknown>;
+  minimalNav?: boolean;
+  searchQuery?: string;
+}
+
+const {
+  ctx,
+  title = ctx.theme.seoTitle,
+  description = ctx.theme.seoDescription,
+  canonicalUrl,
+  ogType = 'website',
+  jsonLd,
+  minimalNav = false,
+  searchQuery = '',
+} = Astro.props;
+
+const currentPath = Astro.url.pathname;
+const jsonLdText = jsonLd
+  ? JSON.stringify(jsonLd)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029')
+  : null;
+
+const fallbackOgImage = ctx.theme.heroImageUrl || resolvePulseHeroImage()?.src || null;
+const fontHref =
+  'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap';
+---
+
+<!doctype html>
+<html lang="en" style={ctx.theme.styleVars}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={ctx.theme.brandName} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+    {fallbackOgImage && <meta property="og:image" content={fallbackOgImage} />}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href={fontHref} rel="stylesheet" />
+    {jsonLdText && <script is:inline type="application/ld+json" set:html={jsonLdText} />}
+    <style is:global>
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+      @keyframes pulse-marquee {
+        from { transform: translateX(0%); }
+        to { transform: translateX(-50%); }
+      }
+      .pulse-marquee-track {
+        display: flex;
+        width: max-content;
+        animation: pulse-marquee 26s linear infinite;
+      }
+      .pulse-marquee-wrap:hover .pulse-marquee-track,
+      .pulse-marquee-wrap:focus-within .pulse-marquee-track {
+        animation-play-state: paused;
+      }
+      @keyframes pulse-spin-slow {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      .pulse-spin-slow {
+        animation: pulse-spin-slow 24s linear infinite;
+      }
+      [data-pulse-reveal] {
+        opacity: 0;
+        transform: translateY(18px);
+        transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      [data-pulse-reveal].is-revealed {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .pulse-marquee-track,
+        .pulse-spin-slow {
+          animation: none !important;
+        }
+        [data-pulse-reveal] {
+          opacity: 1 !important;
+          transform: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="min-h-screen flex flex-col bg-canvas text-ink font-ui overflow-x-clip selection:bg-accent selection:text-accent-ink">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-accent focus:text-accent-ink focus:px-4 focus:py-2 text-xs font-bold uppercase tracking-wider"
+    >
+      Skip to content
+    </a>
+
+    {ctx.isPreview && (
+      <MotoPreviewBanner
+        themeName={ctx.theme.themeDefinition.name}
+        revision={ctx.previewRevision}
+      />
+    )}
+
+    <PulseHeader
+      ctx={ctx}
+      currentPath={currentPath}
+      minimalNav={minimalNav}
+      searchQuery={searchQuery}
+    />
+
+    <main id="main-content" class="flex-1">
+      <slot />
+    </main>
+
+    <PulseFooter ctx={ctx} />
+
+    <script is:inline>
+      window.addEventListener('arbah:cart-updated', (ev) => {
+        const badge = document.getElementById('header-cart-badge');
+        if (!badge || !ev || !ev.detail) return;
+        if (typeof ev.detail.itemCount === 'number') {
+          badge.textContent = String(ev.detail.itemCount);
+          badge.animate?.(
+            [{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }],
+            { duration: 240, easing: 'ease-out' },
+          );
+        }
+      });
+
+      (() => {
+        const els = Array.from(document.querySelectorAll('[data-pulse-reveal]'));
+        if (!els.length) return;
+        const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (prefersReduced || !('IntersectionObserver' in window)) {
+          els.forEach((el) => el.classList.add('is-revealed'));
+          return;
+        }
+        const io = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('is-revealed');
+                io.unobserve(entry.target);
+              }
+            }
+          },
+          { rootMargin: '0px 0px -40px 0px', threshold: 0.08 },
+        );
+        els.forEach((el) => io.observe(el));
+        setTimeout(() => els.forEach((el) => el.classList.add('is-revealed')), 1800);
+      })();
+    </script>
+  </body>
+</html>

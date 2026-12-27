@@ -30,6 +30,7 @@ type ThemeKey string
 
 const (
 	ThemeKeyMoto    ThemeKey = "moto"
+	ThemeKeyPulse   ThemeKey = "pulse"
 	ThemeKeyAtelier ThemeKey = "atelier"
 	ThemeKeyMaison  ThemeKey = "maison"
 )

@@ -229,7 +229,10 @@ export interface MediaAsset {
   width?: number | null;
   height?: number | null;
   alt_text: string;
-  upload_status: 'pending' | 'ready' | 'failed';
+  upload_status: 'pending' | 'processing' | 'ready' | 'failed';
+  processing_error?: string;
+  processing_attempts?: number;
+  processed_at?: string | null;
   url?: string;
   variants?: MediaVariant[];
   expires_at: string;
@@ -512,7 +515,7 @@ export interface ApiErrorEnvelope {
 
 // --- Multi-Theme Storefront Engine Types ---
 
-export type ThemeKey = 'moto' | 'atelier' | 'maison';
+export type ThemeKey = 'moto' | 'pulse' | 'atelier' | 'maison';
 
 export type ThemeStatus = 'implemented' | 'planned';
 
@@ -527,9 +530,9 @@ export type SectionType =
 
 export type PageKey = 'home' | 'catalog' | 'product';
 
-export type PalettePreset = 'paddock_light' | 'asphalt_contrast' | 'custom';
-export type FontPreset = 'moto_industrial' | 'moto_technical' | 'editorial' | 'modern';
-export type RadiusPreset = 'machined' | 'sharp' | 'soft';
+export type PalettePreset = 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'custom';
+export type FontPreset = 'moto_industrial' | 'moto_technical' | 'pulse_condensed' | 'editorial' | 'modern';
+export type RadiusPreset = 'flat' | 'machined' | 'sharp' | 'soft';
 export type FeatureStripIcon = 'wrench' | 'shield' | 'truck' | 'gauge' | 'check';
 
 export interface ThemeMetadata {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
+	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
 )
 
 const defaultDNSLookupTimeout = 5 * time.Second
@@ -26,6 +27,7 @@ type Service struct {
 	repo             Repository
 	dns              DNSResolver
 	cache            *ResolutionCache
+	cacheHelper      *cache.Helper
 	verificationTTL  time.Duration
 	dnsLookupTimeout time.Duration
 	now              func() time.Time
@@ -60,6 +62,18 @@ func NewService(repo Repository, dns DNSResolver, cfg ServiceConfig) (*Service, 
 		dnsLookupTimeout: cfg.DNSLookupTimeout,
 		now:              cfg.Clock,
 	}, nil
+}
+
+// SetCache configures optional post-commit invalidation for shared Redis public theme & catalog caches.
+func (s *Service) SetCache(helper *cache.Helper) {
+	s.cacheHelper = helper
+}
+
+func (s *Service) bumpPublicCaches(ctx context.Context, storeID string) {
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		_ = s.cacheHelper.BumpVersion(ctx, "theme", storeID, "theme")
+		_ = s.cacheHelper.BumpVersion(ctx, "product_list", storeID, "catalog")
+	}
 }
 
 // ListStoresByTenant lists stores in tenantID accessible to userID.
@@ -169,6 +183,7 @@ func (s *Service) UpdateStore(ctx context.Context, sc middleware.StoreContext, s
 		return Store{}, err
 	}
 	s.cache.InvalidateStore(normStoreID)
+	s.bumpPublicCaches(ctx, normStoreID)
 	return updated, nil
 }
 
@@ -426,6 +441,7 @@ func (s *Service) VerifyDomain(ctx context.Context, sc middleware.StoreContext, 
 		return Domain{}, err
 	}
 	s.cache.InvalidateDomain(verified.Domain)
+	s.bumpPublicCaches(ctx, normStoreID)
 	return verified, nil
 }
 
@@ -445,6 +461,7 @@ func (s *Service) DeleteDomain(ctx context.Context, sc middleware.StoreContext, 
 		return err
 	}
 	s.cache.InvalidateDomain(deletedDomain)
+	s.bumpPublicCaches(ctx, normStoreID)
 	return nil
 }
 

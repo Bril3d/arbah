@@ -85,6 +85,10 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const MONO_FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 const FONT_PRESETS: Record<string, { display: string; body: string }> = {
+  pulse_condensed: {
+    display: '"Barlow Condensed", "Space Grotesk", "Inter", system-ui, sans-serif',
+    body: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
+  },
   moto_industrial: {
     display: '"Space Grotesk", "Inter", system-ui, -apple-system, sans-serif',
     body: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
@@ -108,6 +112,7 @@ const FONT_PRESETS: Record<string, { display: string; body: string }> = {
 };
 
 const RADIUS_PRESETS: Record<string, { control: string; card: string }> = {
+  flat: { control: '0px', card: '0px' },
   machined: { control: '2px', card: '2px' },
   sharp: { control: '2px', card: '0px' },
   soft: { control: '6px', card: '4px' },
@@ -288,29 +293,34 @@ export function resolveConfiguredTheme(res: PublicThemeResolution): StoreTheme {
   const logoUrl = sanitizeSafeAssetUrl(branding?.logo_url);
   const announcement = sanitizeOptionalText(branding?.announcement, 140);
 
-  const bgCanvas = sanitizeHex(rawTokens?.bg_canvas, '#F4F5F6');
+  const isPulse = reg.resolvedKey === 'pulse';
+  const bgCanvas = sanitizeHex(rawTokens?.bg_canvas, isPulse ? '#FFFFFF' : '#F4F5F6');
   const bgSurface = sanitizeHex(rawTokens?.bg_surface, '#FFFFFF');
-  const bgMuted = sanitizeHex(rawTokens?.bg_muted, '#E8EBEE');
-  const headerBg = sanitizeHex(rawTokens?.header_bg, '#14181F');
+  const bgMuted = sanitizeHex(rawTokens?.bg_muted, isPulse ? '#F4F4F5' : '#E8EBEE');
+  const headerBg = sanitizeHex(rawTokens?.header_bg, isPulse ? '#000000' : '#14181F');
   const headerInk = computeAccessibleInk(headerBg);
-  const textInk = sanitizeHex(rawTokens?.text_ink, '#14181F');
-  const textMuted = sanitizeHex(rawTokens?.text_muted, '#4A5568');
-  const borderHairline = sanitizeHex(rawTokens?.border_hairline, '#D2D7DF');
-  const accentPrimary = sanitizeHex(rawTokens?.accent_primary, '#C83E1D');
+  const textInk = sanitizeHex(rawTokens?.text_ink, isPulse ? '#000000' : '#14181F');
+  const textMuted = sanitizeHex(rawTokens?.text_muted, isPulse ? '#52525B' : '#4A5568');
+  const borderHairline = sanitizeHex(rawTokens?.border_hairline, isPulse ? '#E4E4E7' : '#D2D7DF');
+  const accentPrimary = sanitizeHex(rawTokens?.accent_primary, isPulse ? '#D4F500' : '#C83E1D');
   const accentPrimaryInk = computeAccessibleInk(accentPrimary);
-  const accentSecondary = sanitizeHex(rawTokens?.accent_secondary, '#1E3A5F');
+  const accentSecondary = sanitizeHex(rawTokens?.accent_secondary, isPulse ? '#000000' : '#1E3A5F');
 
   const fontKey =
     typeof rawTokens?.font_preset === 'string'
       ? rawTokens.font_preset.trim().toLowerCase()
-      : 'moto_industrial';
-  const fonts = FONT_PRESETS[fontKey] ?? FONT_PRESETS['moto_industrial']!;
+      : isPulse
+        ? 'pulse_condensed'
+        : 'moto_industrial';
+  const fonts = FONT_PRESETS[fontKey] ?? FONT_PRESETS[isPulse ? 'pulse_condensed' : 'moto_industrial']!;
 
   const radiusKey =
     typeof rawTokens?.radius_preset === 'string'
       ? rawTokens.radius_preset.trim().toLowerCase()
-      : 'machined';
-  const radii = RADIUS_PRESETS[radiusKey] ?? RADIUS_PRESETS['machined']!;
+      : isPulse
+        ? 'flat'
+        : 'machined';
+  const radii = RADIUS_PRESETS[radiusKey] ?? RADIUS_PRESETS[isPulse ? 'flat' : 'machined']!;
 
   const tokens: StoreThemeTokens = {
     bgCanvas,

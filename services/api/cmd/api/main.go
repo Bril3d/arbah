@@ -28,7 +28,9 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
 	"github.com/Bril3d/arbah/services/api/internal/modules/themes"
+	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
+	"github.com/Bril3d/arbah/services/api/internal/platform/jobs"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
 	"github.com/Bril3d/arbah/services/api/internal/platform/metrics"
 	"github.com/Bril3d/arbah/services/api/internal/platform/storage"
@@ -148,10 +150,61 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 	logger.Info("postgresql pool connected")
 
 	metricsReg := metrics.New()
+	var cacheClient cache.Cache = cache.NoopCache{}
+	if cfg.Redis.Enabled {
+		rc, rErr := cache.NewRedisCache(cache.RedisConfig{
+			URL:          cfg.Redis.URL,
+			DialTimeout:  cfg.Redis.DialTimeout,
+			ReadTimeout:  cfg.Redis.ReadTimeout,
+			WriteTimeout: cfg.Redis.WriteTimeout,
+			PoolSize:     cfg.Redis.PoolSize,
+			MinIdleConns: cfg.Redis.MinIdleConns,
+		})
+		if rErr != nil {
+			logger.Warn("redis cache disabled due to configuration error; falling back to postgresql", slog.String("error", rErr.Error()))
+			metricsReg.SetCacheUp(false)
+		} else {
+			cacheClient = rc
+			defer func() {
+				_ = rc.Close()
+				logger.Info("redis client closed")
+			}()
+			pingCtx, pingCancel := context.WithTimeout(ctx, 2*time.Second)
+			if pErr := rc.Ping(pingCtx); pErr != nil {
+				logger.Warn("redis unreachable at startup; serving requests from postgresql", slog.String("error", pErr.Error()))
+				metricsReg.SetCacheUp(false)
+			} else {
+				logger.Info("redis cache connected")
+				metricsReg.SetCacheUp(true)
+			}
+			pingCancel()
+			go func() {
+				t := time.NewTicker(15 * time.Second)
+				defer t.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-t.C:
+						pCtx, pCancel := context.WithTimeout(ctx, 2*time.Second)
+						metricsReg.SetCacheUp(rc.Ping(pCtx) == nil)
+						pCancel()
+					}
+				}
+			}()
+		}
+	}
+	cacheHelper := cache.NewHelper(cacheClient, cfg.Redis.KeyPrefix, metricsReg)
+
 	var tlsAskHandler http.HandlerFunc
 	serverOpts := []server.Option{server.WithMetrics(metricsReg)}
 	if pgDB, ok := dbRes.(*database.DB); ok {
 		metricsReg.SetPoolStatsProvider(pgDB.Pool())
+		jobsRepo, err := jobs.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize jobs repository", slog.Any("error", err))
+			return err
+		}
 		repo, err := identity.NewPostgresRepository(pgDB)
 		if err != nil {
 			logger.Error("failed to initialize identity repository", slog.Any("error", err))
@@ -217,6 +270,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize stores service", slog.Any("error", err))
 			return err
 		}
+		storesSvc.SetCache(cacheHelper)
 		tlsAskHandler = func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet {
 				w.WriteHeader(http.StatusMethodNotAllowed)
@@ -264,6 +318,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize themes service", slog.Any("error", err))
 			return err
 		}
+		themesSvc.SetCache(cacheHelper, cfg.Cache.ThemeTTL)
 		themesHandler, err := themes.NewHandler(
 			themesSvc,
 			identitySvc,
@@ -290,6 +345,11 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 		catalogSvc.SetMediaPublicBaseURL(cfg.Storage.MediaPublicBaseURL)
+		catalogSvc.SetCache(cacheHelper, catalog.CacheTTLs{
+			CategoriesTTL:    cfg.Cache.CategoriesTTL,
+			ProductDetailTTL: cfg.Cache.ProductDetailTTL,
+			ProductListTTL:   cfg.Cache.ProductListTTL,
+		})
 		catalogHandler, err := catalog.NewHandler(
 			catalogSvc,
 			identitySvc,
@@ -315,6 +375,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize inventory service", slog.Any("error", err))
 			return err
 		}
+		inventorySvc.SetCache(cacheHelper)
 		inventoryHandler, err := inventory.NewHandler(
 			inventorySvc,
 			identitySvc,
@@ -420,6 +481,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize orders service", slog.Any("error", err))
 			return err
 		}
+		ordersSvc.SetCache(cacheHelper)
 		ordersLookupLimiter := middleware.NewRateLimiter(cfg.Orders.LookupRateLimitPerMinute, cfg.Orders.LookupRateLimitBurst)
 		ordersHandler, err := orders.NewHandler(
 			ordersSvc,
@@ -487,6 +549,9 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 				logger.Error("failed to initialize media service", slog.Any("error", err))
 				return err
 			}
+			mediaSvc.SetJobEnqueuer(jobsRepo, cfg.Storage.OptimizationEnabled)
+			mediaSvc.SetCache(cacheHelper)
+			mediaSvc.SetMetricsObserver(metricsReg)
 			mediaHandler, err := media.NewHandler(
 				mediaSvc,
 				identitySvc,

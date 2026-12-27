@@ -55,7 +55,7 @@ var (
 
 func isKnownDBThemeKey(key ThemeKey) bool {
 	switch key {
-	case ThemeKeyMoto, ThemeKeyAtelier, ThemeKeyMaison:
+	case ThemeKeyMoto, ThemeKeyPulse, ThemeKeyAtelier, ThemeKeyMaison:
 		return true
 	default:
 		return false
@@ -255,7 +255,7 @@ func ValidateThemeConfig(reg *ThemeRegistry, themeKey ThemeKey, doc ThemeConfigD
 func validateTokens(meta ThemeMetadata, in ThemeTokens) (ThemeTokens, error) {
 	palettePreset := strings.ToLower(strings.TrimSpace(in.PalettePreset))
 	switch palettePreset {
-	case "paddock_light", "asphalt_contrast", "custom":
+	case "paddock_light", "asphalt_contrast", "pulse_acid", "custom":
 	default:
 		return ThemeTokens{}, fmt.Errorf("%w: unsupported palette_preset %q", ErrInvalidInput, in.PalettePreset)
 	}

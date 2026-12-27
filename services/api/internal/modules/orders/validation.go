@@ -185,7 +185,7 @@ func validateCreateOrderInput(in CreatePublicOrderInput) (sanitizedCreateOrderIn
 	if err != nil {
 		return sanitizedCreateOrderInput{}, fmt.Errorf("%w: valid customer_email is required", ErrInvalidInput)
 	}
-	phone, err := normalizeOptionalText(in.CustomerPhone, "customer_phone", maxPhoneLength)
+	phone, err := normalizeRequiredText(in.CustomerPhone, "customer_phone", maxPhoneLength)
 	if err != nil {
 		return sanitizedCreateOrderInput{}, err
 	}

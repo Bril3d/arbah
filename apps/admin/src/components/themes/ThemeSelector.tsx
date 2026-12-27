@@ -49,6 +49,44 @@ function ThemeSchematicSvg({ themeKey }: { themeKey: ThemeKey }) {
     );
   }
 
+  if (themeKey === 'pulse') {
+    return (
+      <svg
+        viewBox="0 0 240 132"
+        className="w-full h-full"
+        role="img"
+        aria-label="Pulse Streetwear layout schematic"
+      >
+        <rect width="240" height="132" fill="#FFFFFF" />
+        {/* Black bar + acid lime announcement */}
+        <rect width="240" height="7" fill="#000000" />
+        <rect x="76" y="2.5" width="88" height="2" fill="#D4F500" />
+        <rect y="7" width="240" height="15" fill="#000000" />
+        <rect x="10" y="11" width="32" height="7" fill="#FFFFFF" />
+        <rect x="218" y="10" width="12" height="8" fill="#D4F500" />
+        {/* Split Hero */}
+        <rect x="0" y="22" width="112" height="46" fill="#000000" />
+        <rect x="10" y="28" width="28" height="5" fill="#D4F500" />
+        <rect x="10" y="37" width="76" height="8" fill="#FFFFFF" />
+        <rect x="10" y="47" width="58" height="6" fill="#FFFFFF" />
+        <rect x="10" y="57" width="44" height="6" fill="#D4F500" />
+        <rect x="112" y="22" width="128" height="46" fill="#D4D4D8" />
+        <circle cx="204" cy="40" r="10" fill="#FFFFFF" fillOpacity="0.85" />
+        {/* Drop bar */}
+        <rect x="10" y="73" width="66" height="16" fill="#000000" />
+        <rect x="16" y="79" width="40" height="4" fill="#D4F500" />
+        <rect x="82" y="73" width="148" height="16" fill="#D4F500" />
+        <rect x="184" y="77" width="38" height="8" fill="#000000" />
+        {/* 5-col portrait collections */}
+        <rect x="10" y="95" width="41" height="31" fill="#18181B" />
+        <rect x="55" y="95" width="41" height="31" fill="#27272A" />
+        <rect x="100" y="95" width="41" height="31" fill="#3F3F46" />
+        <rect x="145" y="95" width="41" height="31" fill="#27272A" />
+        <rect x="190" y="95" width="40" height="31" fill="#18181B" />
+      </svg>
+    );
+  }
+
   if (themeKey === 'atelier') {
     return (
       <svg
@@ -125,7 +163,7 @@ export function ThemeSelector({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {registry.map((meta) => {
           const cfg = configByKey.get(meta.key);
           const isActive = meta.key === activeThemeKey;

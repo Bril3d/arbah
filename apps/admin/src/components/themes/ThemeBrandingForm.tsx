@@ -33,11 +33,13 @@ const COLOR_FIELDS: Array<{ key: keyof ThemeTokens; label: string; hint: string 
 const FONT_LABELS: Record<string, string> = {
   moto_industrial: 'Moto Industrial (Space Grotesk + Inter)',
   moto_technical: 'Moto Technical (Inter + Tabular Sans)',
+  pulse_condensed: 'Pulse Condensed (Barlow Condensed + Inter)',
   editorial: 'Editorial (Serif Display + Sans)',
   modern: 'Modern Sans',
 };
 
 const RADIUS_LABELS: Record<string, string> = {
+  flat: 'Flat (0px)',
   machined: 'Machined (2px–4px)',
   sharp: 'Sharp (0px)',
   soft: 'Soft (6px–8px)',

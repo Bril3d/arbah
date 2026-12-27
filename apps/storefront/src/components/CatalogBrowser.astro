@@ -9,6 +9,7 @@ import type { SanitizedPageSection } from '@/lib/section-registry';
 import type { StorefrontContext } from '@/lib/store-context';
 import type { CatalogPageSettings, PageMeta, PublicCategory, PublicProduct } from '@/lib/types';
 import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
+import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
 import ProductCard from './ProductCard.astro';
 
 interface Props {
@@ -294,6 +295,7 @@ const gridClass =
             index={(summary.currentPage - 1) * summary.limit + index}
             showSku={catalogSettings.show_sku_on_cards}
             showStockBadge={catalogSettings.show_stock_badge}
+            themeKey={ctx?.theme.themeKey}
           />
         ))}
       </div>
@@ -386,5 +388,9 @@ const gridClass =
 </section>
 
 {ctx && catalogSections.length > 0 && (
-  <MotoSectionRenderer ctx={ctx} sections={catalogSections} />
+  ctx.theme.themeKey === 'pulse' ? (
+    <PulseSectionRenderer ctx={ctx} sections={catalogSections} />
+  ) : (
+    <MotoSectionRenderer ctx={ctx} sections={catalogSections} />
+  )
 )}

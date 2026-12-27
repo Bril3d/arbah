@@ -2,6 +2,7 @@
 import type { StorefrontContext } from '@/lib/store-context';
 import { resolveThemeDefinition } from '@/lib/theme-registry';
 import MotoLayout from '@/themes/moto/MotoLayout.astro';
+import PulseLayout from '@/themes/pulse/PulseLayout.astro';
 
 interface Props {
   ctx: StorefrontContext;
@@ -15,11 +16,15 @@ interface Props {
 }
 
 const { ctx, ...rest } = Astro.props;
-// Resolve through the compile-time allowlisted theme registry (moto implemented; others fall back deterministically).
+// Resolve through the compile-time allowlisted theme registry (moto & pulse implemented; others fall back deterministically).
 const resolved = resolveThemeDefinition(ctx.themeKey);
 ---
 
-{resolved.resolvedKey === 'moto' && (
+{resolved.resolvedKey === 'pulse' ? (
+  <PulseLayout ctx={ctx} {...rest}>
+    <slot />
+  </PulseLayout>
+) : (
   <MotoLayout ctx={ctx} {...rest}>
     <slot />
   </MotoLayout>

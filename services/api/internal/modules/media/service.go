@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
+	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
+	"github.com/Bril3d/arbah/services/api/internal/platform/jobs"
 	"github.com/Bril3d/arbah/services/api/internal/platform/storage"
 )
 
@@ -49,7 +52,33 @@ type Service struct {
 	limits               ImageValidationLimits
 	optOpts              OptimizationOptions
 	publicMediaBaseURL   string
+	jobEnqueuer          JobEnqueuer
+	asyncOptEnabled      bool
+	cacheHelper          *cache.Helper
+	metricsObs           ProcessingMetricsObserver
 	now                  func() time.Time
+}
+
+// SetJobEnqueuer attaches a transactional background job enqueuer and enables async media processing.
+func (s *Service) SetJobEnqueuer(enq JobEnqueuer, asyncEnabled bool) {
+	s.jobEnqueuer = enq
+	s.asyncOptEnabled = asyncEnabled && enq != nil
+}
+
+// SetCache attaches an optional Redis-backed cache helper for post-commit catalog cache invalidation.
+func (s *Service) SetCache(helper *cache.Helper) {
+	s.cacheHelper = helper
+}
+
+// SetMetricsObserver attaches a low-cardinality media processing metrics observer.
+func (s *Service) SetMetricsObserver(obs ProcessingMetricsObserver) {
+	s.metricsObs = obs
+}
+
+func (s *Service) invalidateCatalogCache(ctx context.Context, storeID string) {
+	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
+		_ = s.cacheHelper.BumpVersion(ctx, "product_list", storeID, "catalog")
+	}
 }
 
 // NewService constructs a media Service with validated defaults.
@@ -177,6 +206,8 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 	switch current.UploadStatus {
 	case UploadStatusReady:
 		return s.withURL(current), nil
+	case UploadStatusProcessing:
+		return current, nil
 	case UploadStatusFailed:
 		return Media{}, fmt.Errorf("%w: upload authorization failed; request a new upload authorization", ErrConflict)
 	}
@@ -258,14 +289,7 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 		return s.failIfOwner(ctx, sc, normID, current.StagingObjectKey, err)
 	}
 
-	// Generate responsive metadata-stripped WebP variants from the already-validated bytes
-	// while holding the bounded verification semaphore (zero DB transaction open).
-	generatedVariants, err := GenerateResponsiveVariants(body, current.MimeType, s.optOpts)
-	if err != nil {
-		return Media{}, fmt.Errorf("media: optimize image variants: %w", err)
-	}
-
-	// Re-check expiry after verification and optimization before promoting into final storage.
+	// Re-check expiry after verification before promoting into final storage.
 	if !s.now().Before(current.ExpiresAt) {
 		marked, markErr := s.repo.MarkFailed(ctx, sc, normID)
 		if markErr != nil {
@@ -292,6 +316,48 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 	promotedKey := BuildPromotedObjectKey(current.TenantID, current.StoreID, normID, promotionID, ext)
 	sum := sha256.Sum256(body)
 	digestHex := hex.EncodeToString(sum[:])
+
+	// Fast asynchronous path: when background jobs are enabled and the image requires WebP
+	// variants (animated GIFs & disabled optimization finish immediately with zero variants),
+	// promote ONLY the verified original, enqueue media.optimize transactionally, and return
+	// upload_status="processing" without blocking the HTTP request on WebP encoding.
+	if s.asyncOptEnabled && s.jobEnqueuer != nil && s.optOpts.Enabled && current.MimeType != "image/gif" {
+		if _, err := s.store.PutObject(ctx, storage.PutObjectInput{
+			ObjectKey:    promotedKey,
+			ContentType:  current.MimeType,
+			Body:         body,
+			CacheControl: immutableReadyCacheControlValue,
+		}); err != nil {
+			return Media{}, fmt.Errorf("media: promote verified object: %w", err)
+		}
+
+		procRes, err := s.repo.MarkProcessingAndEnqueue(ctx, sc, MarkProcessingInput{
+			MediaID:        normID,
+			ObjectKey:      promotedKey,
+			PromotionID:    promotionID,
+			VerifiedSHA256: digestHex,
+			Width:          width,
+			Height:         height,
+			VerifiedSize:   int64(len(body)),
+		}, s.jobEnqueuer)
+		if err != nil {
+			s.deleteObjectsBestEffort(ctx, []string{promotedKey})
+			return Media{}, err
+		}
+		if !procRes.Won {
+			s.deleteObjectsBestEffort(ctx, []string{promotedKey})
+			return s.withURL(procRes.Media), nil
+		}
+
+		s.deleteStagingAndClear(ctx, sc, normID, current.StagingObjectKey)
+		return procRes.Media, nil
+	}
+
+	// Synchronous path (used for animated GIFs, disabled optimization, or standalone sync tests).
+	generatedVariants, err := GenerateResponsiveVariants(body, current.MimeType, s.optOpts)
+	if err != nil {
+		return Media{}, fmt.Errorf("media: optimize image variants: %w", err)
+	}
 
 	// Track every object uploaded by THIS promotion attempt so errors or lost races clean up
 	// strictly our own unreferenced keys and never touch winning ready objects.
@@ -363,7 +429,181 @@ func (s *Service) CompleteUpload(ctx context.Context, sc middleware.StoreContext
 	// Winner owns clearing the staging object. If deletion fails transiently, staging_object_key
 	// remains populated so the abandoned-staging cleanup worker retries safely.
 	s.deleteStagingAndClear(ctx, sc, normID, current.StagingObjectKey)
+	s.invalidateCatalogCache(ctx, sc.StoreID)
 	return s.withURL(markRes.Media), nil
+}
+
+// RetryProcessing re-enqueues variant optimization for a failed post-promotion media record.
+func (s *Service) RetryProcessing(ctx context.Context, sc middleware.StoreContext, mediaID string) (Media, error) {
+	normID, ok := stores.NormalizeUUID(mediaID)
+	if !ok {
+		return Media{}, fmt.Errorf("%w: valid media id is required", ErrInvalidInput)
+	}
+	if s.jobEnqueuer == nil {
+		return Media{}, fmt.Errorf("%w: background media processing is not configured", ErrConflict)
+	}
+	m, err := s.repo.RetryProcessingAndEnqueue(ctx, sc, normID, s.jobEnqueuer)
+	if err != nil {
+		return Media{}, err
+	}
+	return s.withURL(m), nil
+}
+
+// ProcessMediaOptimizeJob executes one idempotent background media.optimize job inside
+// the claimed job's (tenant_id, store_id) RLS context.
+func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) error {
+	start := time.Now()
+	var payload OptimizeJobPayload
+	if err := json.Unmarshal(job.Payload, &payload); err != nil {
+		s.observeProc("failed", "permanent", 0, time.Since(start))
+		return jobs.Permanent(fmt.Errorf("invalid media.optimize payload: %w", err))
+	}
+	mediaID, ok := stores.NormalizeUUID(payload.MediaID)
+	if !ok {
+		s.observeProc("failed", "permanent", 0, time.Since(start))
+		return jobs.Permanent(errors.New("invalid media_id in job payload"))
+	}
+	promotionID, ok := stores.NormalizeUUID(payload.PromotionID)
+	if !ok {
+		s.observeProc("failed", "permanent", 0, time.Since(start))
+		return jobs.Permanent(errors.New("invalid promotion_id in job payload"))
+	}
+
+	sc := middleware.StoreContext{
+		TenantID: job.TenantID,
+		StoreID:  job.StoreID,
+	}
+
+	current, err := s.repo.GetByID(ctx, sc, mediaID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			// Media was deleted before the worker ran; treat as clean no-op.
+			s.observeProc("completed", "deleted", 0, time.Since(start))
+			return nil
+		}
+		return err
+	}
+	if current.UploadStatus == UploadStatusReady {
+		// Idempotent replay after prior completion.
+		return nil
+	}
+	if current.UploadStatus != UploadStatusProcessing {
+		return nil
+	}
+	if current.ObjectKey == "" || strings.HasPrefix(current.ObjectKey, StagingKeyPrefix) {
+		msg := "promoted object key is invalid or still in staging"
+		_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, msg, true)
+		s.observeProc("failed", "permanent", 0, time.Since(start))
+		return jobs.Permanent(errors.New(msg))
+	}
+
+	// Acquire bounded local semaphore so even high worker concurrency cannot exhaust RAM.
+	release, err := s.acquireVerifySlot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	body, err := s.store.GetObjectBounded(ctx, current.ObjectKey, s.maxFileBytes)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			msg := "verified original object not found in storage"
+			_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, msg, true)
+			s.observeProc("failed", "permanent", 0, time.Since(start))
+			return jobs.Permanent(errors.New(msg))
+		}
+		s.recordJobAttemptFailure(ctx, sc, mediaID, job, "transient storage read failure")
+		s.observeProc("failed", "transient", 0, time.Since(start))
+		return fmt.Errorf("media: read promoted object: %w", err)
+	}
+
+	// Re-verify integrity digest when recorded so corrupt/tampered storage objects fail safely.
+	if current.VerifiedSHA256 != "" {
+		sum := sha256.Sum256(body)
+		if !strings.EqualFold(hex.EncodeToString(sum[:]), current.VerifiedSHA256) {
+			msg := "promoted object checksum mismatch"
+			_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, msg, true)
+			s.observeProc("failed", "permanent", 0, time.Since(start))
+			return jobs.Permanent(errors.New(msg))
+		}
+	}
+
+	generatedVariants, err := GenerateResponsiveVariants(body, current.MimeType, s.optOpts)
+	if err != nil {
+		if errors.Is(err, ErrInvalidContent) {
+			_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, "image decode failed during optimization", true)
+			s.observeProc("failed", "permanent", 0, time.Since(start))
+			return jobs.Permanent(err)
+		}
+		s.recordJobAttemptFailure(ctx, sc, mediaID, job, "image optimization failed")
+		s.observeProc("failed", "transient", 0, time.Since(start))
+		return err
+	}
+
+	uploadedVariantKeys := make([]string, 0, len(generatedVariants))
+	variantInputs := make([]MarkReadyVariantInput, 0, len(generatedVariants))
+	for _, gv := range generatedVariants {
+		vid, idErr := stores.NewUUIDv4()
+		if idErr != nil {
+			return idErr
+		}
+		vKey := BuildVariantObjectKey(current.TenantID, current.StoreID, mediaID, promotionID, gv.Name)
+		if _, putErr := s.store.PutObject(ctx, storage.PutObjectInput{
+			ObjectKey:    vKey,
+			ContentType:  gv.MimeType,
+			Body:         gv.Data,
+			CacheControl: immutableReadyCacheControlValue,
+		}); putErr != nil {
+			s.recordJobAttemptFailure(ctx, sc, mediaID, job, "failed to upload optimized variant")
+			s.observeProc("failed", "transient", 0, time.Since(start))
+			return fmt.Errorf("media: upload %s variant: %w", gv.Name, putErr)
+		}
+		uploadedVariantKeys = append(uploadedVariantKeys, vKey)
+		variantInputs = append(variantInputs, MarkReadyVariantInput{
+			ID:             vid,
+			Name:           gv.Name,
+			ObjectKey:      vKey,
+			MimeType:       gv.MimeType,
+			Width:          gv.Width,
+			Height:         gv.Height,
+			FileSizeBytes:  int64(len(gv.Data)),
+			VerifiedSHA256: gv.VerifiedSHA256,
+		})
+	}
+
+	res, err := s.repo.CompleteProcessing(ctx, sc, mediaID, variantInputs)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			// Media was deleted while we generated/uploaded variants: clean up orphan keys!
+			s.deleteObjectsBestEffort(ctx, uploadedVariantKeys)
+			s.observeProc("completed", "deleted", 0, time.Since(start))
+			return nil
+		}
+		if errors.Is(err, ErrConflict) {
+			s.deleteObjectsBestEffort(ctx, uploadedVariantKeys)
+			return nil
+		}
+		s.recordJobAttemptFailure(ctx, sc, mediaID, job, "failed to finalize processed media")
+		s.observeProc("failed", "transient", 0, time.Since(start))
+		return err
+	}
+
+	if res.Won {
+		s.invalidateCatalogCache(ctx, sc.StoreID)
+		s.observeProc("completed", "", len(variantInputs), time.Since(start))
+	}
+	return nil
+}
+
+func (s *Service) recordJobAttemptFailure(ctx context.Context, sc middleware.StoreContext, mediaID string, job jobs.Job, safeMsg string) {
+	exhausted := job.MaxAttempts > 0 && job.AttemptCount >= job.MaxAttempts
+	_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, safeMsg, exhausted)
+}
+
+func (s *Service) observeProc(outcome, failureReason string, variants int, dur time.Duration) {
+	if s.metricsObs != nil {
+		s.metricsObs.ObserveMediaProcessing(outcome, failureReason, variants, dur)
+	}
 }
 
 func (s *Service) failIfOwner(
@@ -551,6 +791,7 @@ func (s *Service) Delete(ctx context.Context, sc middleware.StoreContext, mediaI
 	if err != nil {
 		return err
 	}
+	s.invalidateCatalogCache(ctx, sc.StoreID)
 	var delErr error
 	if finalKey != "" {
 		if err := s.store.DeleteObject(ctx, finalKey); err != nil {

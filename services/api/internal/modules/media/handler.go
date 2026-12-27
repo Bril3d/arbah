@@ -82,6 +82,7 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 	{
 		grp.POST("/upload-authorizations", csrfRequired, manageStore, h.handleAuthorizeUpload)
 		grp.POST("/:id/complete", csrfRequired, manageStore, h.handleCompleteUpload)
+		grp.POST("/:id/retry", csrfRequired, manageStore, h.handleRetryProcessing)
 		grp.GET("", readStore, h.handleList)
 		grp.GET("/:id", readStore, h.handleGet)
 		grp.PATCH("/:id", csrfRequired, manageStore, h.handleUpdate)
@@ -174,7 +175,30 @@ func (h *Handler) handleCompleteUpload(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	status := http.StatusOK
+	if m.UploadStatus == UploadStatusProcessing {
+		status = http.StatusAccepted
+	}
+	c.JSON(status, gin.H{
+		"media":      m,
+		"request_id": middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleRetryProcessing(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		middleware.WriteError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+
+	m, err := h.svc.RetryProcessing(c.Request.Context(), sc, c.Param("id"))
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusAccepted, gin.H{
 		"media":      m,
 		"request_id": middleware.RequestIDFromGin(c),
 	})

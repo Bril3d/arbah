@@ -1,0 +1,790 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import {
+  buildProductImageFallback,
+  formatMoney,
+  formatPriceRange,
+} from '@/lib/format';
+import {
+  buildPageHref,
+  buildPageWindow,
+  buildPaginationSummary,
+  DEFAULT_CATALOG_PAGE_SIZE,
+} from '@/lib/pagination';
+import type { SanitizedPageSection } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+import type { CatalogPageSettings, PageMeta, PublicCategory, PublicProduct } from '@/lib/types';
+import {
+  resolvePulseCategoryImage,
+  resolvePulseHeroImage,
+  resolvePulseProductImage,
+} from './demo-media';
+import PulseProductCard from './PulseProductCard.astro';
+import PulseSectionRenderer from './PulseSectionRenderer.astro';
+
+interface Props {
+  ctx: StorefrontContext;
+  heading: string;
+  description?: string;
+  products: PublicProduct[];
+  pagination: PageMeta;
+  categories: PublicCategory[];
+  basePath: string;
+  activeCategorySlug?: string;
+  q: string;
+  sort: string;
+  minPrice: string;
+  maxPrice: string;
+  errorMsg?: string | null;
+  catalogSettings?: CatalogPageSettings;
+  catalogSections?: SanitizedPageSection[];
+}
+
+const {
+  ctx,
+  heading,
+  description,
+  products,
+  pagination,
+  categories,
+  basePath,
+  activeCategorySlug,
+  q,
+  sort,
+  minPrice,
+  maxPrice,
+  errorMsg,
+  catalogSettings = {
+    grid_columns: 3,
+    show_sku_on_cards: false,
+    show_stock_badge: true,
+    show_category_pills: true,
+  },
+  catalogSections = [],
+} = Astro.props;
+
+const limit = Math.max(1, pagination.limit || DEFAULT_CATALOG_PAGE_SIZE);
+const summary = buildPaginationSummary({
+  page: pagination.page || 1,
+  limit,
+  total: pagination.total || 0,
+});
+const pageWindow = buildPageWindow(summary.currentPage, summary.totalPages);
+const queryParams = {
+  q,
+  category: activeCategorySlug && basePath === '/products' ? activeCategorySlug : undefined,
+  sort,
+  min_price: minPrice,
+  max_price: maxPrice,
+};
+const hasActiveFilters = Boolean(
+  q || minPrice || maxPrice || (sort && sort !== 'newest') || (activeCategorySlug && basePath === '/products'),
+);
+const activeFilterCount = [q, minPrice, maxPrice, activeCategorySlug && basePath === '/products' ? activeCategorySlug : ''].filter(Boolean).length;
+
+const activeCategory = activeCategorySlug
+  ? categories.find((c) => c.slug === activeCategorySlug)
+  : undefined;
+const activeCatIndex = activeCategory
+  ? Math.max(0, categories.findIndex((c) => c.slug === activeCategory.slug))
+  : 0;
+const bannerDemoImg = activeCategory
+  ? resolvePulseCategoryImage(activeCategory, activeCatIndex)
+  : resolvePulseHeroImage(heading);
+const bannerSrc = activeCategory?.image_url || bannerDemoImg?.src || null;
+const bannerAlt = activeCategory?.name || bannerDemoImg?.alt || heading;
+const bannerVariants = activeCategory?.image_url ? undefined : bannerDemoImg?.variants;
+
+const gridColsClass =
+  catalogSettings.grid_columns === 4
+    ? 'grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5'
+    : 'grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6';
+---
+
+<div class="bg-canvas text-ink">
+  <!-- Editorial dark collection hero banner inspired by streetwear drop pages -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
+    <div class="relative bg-header text-header-ink overflow-hidden min-h-[180px] sm:min-h-[220px] flex items-center border border-ink">
+      {bannerSrc && (
+        <ResponsiveImage
+          src={bannerSrc}
+          alt={bannerAlt}
+          variants={bannerVariants}
+          width={1200}
+          height={440}
+          sizes="(max-width: 1280px) 100vw, 1280px"
+          preferredWidth={1200}
+          loading="eager"
+          fetchpriority="high"
+          class="absolute inset-y-0 right-0 w-full sm:w-3/5 h-full object-cover object-[50%_24%] opacity-45 sm:opacity-80"
+        />
+      )}
+      <div
+        class="absolute inset-0 bg-gradient-to-r from-header via-header/90 to-header/20 pointer-events-none"
+        aria-hidden="true"
+      ></div>
+      <div class="relative z-10 px-6 sm:px-10 py-8 sm:py-10 space-y-2 max-w-xl">
+        <span class="inline-block bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em]">
+          {activeCategory ? 'Collection' : 'Seasonal Catalog'}
+        </span>
+        <h1 class="font-display text-4xl sm:text-6xl font-black uppercase leading-[0.9] tracking-[-0.02em] italic">
+          {heading}
+        </h1>
+        {description && (
+          <p class="text-xs sm:text-sm text-header-ink/80 max-w-[46ch] leading-relaxed">
+            {description}
+          </p>
+        )}
+      </div>
+    </div>
+  </section>
+
+  <!-- Breadcrumb + main two-column shop layout -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <nav aria-label="Breadcrumb" class="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted flex flex-wrap items-center gap-2">
+      <a href="/" class="hover:text-ink transition-colors">Home</a>
+      <span aria-hidden="true">/</span>
+      {activeCategorySlug ? (
+        <>
+          <a href="/products" class="hover:text-ink transition-colors">Shop</a>
+          <span aria-hidden="true">/</span>
+          <span class="text-ink font-bold">{heading}</span>
+        </>
+      ) : (
+        <span class="text-ink font-bold">Shop</span>
+      )}
+    </nav>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <!-- Desktop sticky left accordion filter sidebar -->
+      <aside class="hidden lg:block lg:col-span-3 sticky top-24 space-y-5 pr-2" aria-label="Catalog filters">
+        <form method="get" action={basePath} class="space-y-4">
+          {sort && sort !== 'newest' && <input type="hidden" name="sort" value={sort} />}
+
+          {catalogSettings.show_category_pills && categories.length > 0 && (
+            <details open class="border-b border-hairline pb-4 group">
+              <summary class="flex items-center justify-between cursor-pointer list-none text-xs font-black uppercase tracking-[0.12em] text-ink py-1">
+                <span>Categories</span>
+                <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <ul class="pt-3 space-y-1.5 text-sm">
+                <li>
+                  <a
+                    href="/products"
+                    class={`flex items-center gap-2.5 py-1 transition-colors ${
+                      !activeCategorySlug ? 'font-bold text-ink' : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <span class={`w-3.5 h-3.5 border flex items-center justify-center shrink-0 ${
+                      !activeCategorySlug ? 'bg-header border-header text-accent' : 'border-ink/40'
+                    }`}>
+                      {!activeCategorySlug && (
+                        <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true">
+                          <path d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
+                    </span>
+                    <span>All drops</span>
+                  </a>
+                </li>
+                {categories.map((cat) => {
+                  const isActive = activeCategorySlug === cat.slug;
+                  return (
+                    <li>
+                      <a
+                        href={`/categories/${encodeURIComponent(cat.slug)}`}
+                        class={`flex items-center gap-2.5 py-1 transition-colors ${
+                          isActive ? 'font-bold text-ink' : 'text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        <span class={`w-3.5 h-3.5 border flex items-center justify-center shrink-0 ${
+                          isActive ? 'bg-header border-header text-accent' : 'border-ink/40'
+                        }`}>
+                          {isActive && (
+                            <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true">
+                              <path d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </span>
+                        <span>{cat.name}</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
+
+          <details open class="border-b border-hairline pb-4 group">
+            <summary class="flex items-center justify-between cursor-pointer list-none text-xs font-black uppercase tracking-[0.12em] text-ink py-1">
+              <span>Search</span>
+              <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div class="pt-3">
+              <label for="pulse-cat-q" class="sr-only">Search catalog</label>
+              <input
+                id="pulse-cat-q"
+                type="search"
+                name="q"
+                value={q}
+                placeholder="Name, SKU, brand..."
+                class="w-full h-10 px-3 bg-muted/60 border border-hairline text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-ink"
+              />
+            </div>
+          </details>
+
+          <details open class="border-b border-hairline pb-4 group">
+            <summary class="flex items-center justify-between cursor-pointer list-none text-xs font-black uppercase tracking-[0.12em] text-ink py-1">
+              <span>Price ({ctx.store.currency_code})</span>
+              <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div class="pt-3 grid grid-cols-2 gap-2">
+              <div>
+                <label for="pulse-cat-min" class="block text-[10px] font-bold uppercase tracking-wider text-ink-muted mb-1">Min</label>
+                <input
+                  id="pulse-cat-min"
+                  type="text"
+                  inputmode="decimal"
+                  name="min_price"
+                  value={minPrice}
+                  placeholder="0"
+                  class="w-full h-9 px-2.5 bg-muted/60 border border-hairline text-xs tabular-nums text-ink focus:outline-none focus:border-ink"
+                />
+              </div>
+              <div>
+                <label for="pulse-cat-max" class="block text-[10px] font-bold uppercase tracking-wider text-ink-muted mb-1">Max</label>
+                <input
+                  id="pulse-cat-max"
+                  type="text"
+                  inputmode="decimal"
+                  name="max_price"
+                  value={maxPrice}
+                  placeholder="Any"
+                  class="w-full h-9 px-2.5 bg-muted/60 border border-hairline text-xs tabular-nums text-ink focus:outline-none focus:border-ink"
+                />
+              </div>
+            </div>
+          </details>
+
+          <div class="space-y-2.5 pt-1">
+            <button
+              type="submit"
+              class="w-full h-10 bg-header text-header-ink text-[11px] font-black uppercase tracking-[0.14em] hover:bg-accent hover:text-accent-ink transition-colors cursor-pointer"
+            >
+              Apply filters
+            </button>
+
+            {hasActiveFilters && (
+              <a
+                href={basePath}
+                class="w-full h-9 inline-flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted hover:text-ink underline underline-offset-4"
+              >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Clear all filters</span>
+              </a>
+            )}
+          </div>
+        </form>
+      </aside>
+
+      <!-- Main catalog content -->
+      <div class="lg:col-span-9 space-y-6">
+        <!-- Toolbar: count + mobile filter button + sort dropdown + grid/list toggle -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-hairline">
+          <div class="flex items-baseline gap-2.5">
+            <h2 class="font-display text-2xl sm:text-3xl font-black uppercase tracking-tight leading-none text-ink">
+              {activeCategory ? activeCategory.name : 'All products'}
+            </h2>
+            <span class="text-sm font-semibold text-ink-muted tabular-nums" data-catalog-summary>
+              ({summary.total})
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+            <button
+              id="pulse-filter-open"
+              type="button"
+              class="lg:hidden h-9 px-3 border border-ink bg-canvas text-ink text-[11px] font-black uppercase tracking-[0.12em] inline-flex items-center gap-1.5 cursor-pointer hover:bg-header hover:text-header-ink transition-colors"
+              aria-expanded="false"
+              aria-controls="pulse-filter-drawer"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M3 6h18M7 12h10M10 18h4" />
+              </svg>
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            </button>
+
+            <form method="get" action={basePath} class="flex items-center gap-2" data-pulse-sort-form>
+              {q && <input type="hidden" name="q" value={q} />}
+              {minPrice && <input type="hidden" name="min_price" value={minPrice} />}
+              {maxPrice && <input type="hidden" name="max_price" value={maxPrice} />}
+              {activeCategorySlug && basePath === '/products' && (
+                <input type="hidden" name="category" value={activeCategorySlug} />
+              )}
+              <label for="pulse-sort-select" class="hidden sm:inline text-xs font-semibold text-ink-muted whitespace-nowrap">
+                Sort by:
+              </label>
+              <select
+                id="pulse-sort-select"
+                name="sort"
+                class="h-9 px-2.5 bg-canvas border border-hairline text-xs font-bold text-ink focus:outline-none focus:border-ink cursor-pointer"
+              >
+                <option value="newest" selected={!sort || sort === 'newest'}>Newest</option>
+                <option value="price_asc" selected={sort === 'price_asc'}>Price: low to high</option>
+                <option value="price_desc" selected={sort === 'price_desc'}>Price: high to low</option>
+                <option value="name_asc" selected={sort === 'name_asc'}>Name: A–Z</option>
+              </select>
+            </form>
+
+            <!-- Grid vs List view toggle -->
+            <div class="hidden sm:flex items-center border border-hairline bg-canvas" role="group" aria-label="Layout view">
+              <button
+                type="button"
+                data-view-toggle="grid"
+                aria-label="Grid view"
+                aria-pressed="true"
+                class="w-9 h-9 flex items-center justify-center bg-header text-header-ink cursor-pointer transition-colors"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                  <rect x="14" y="14" width="7" height="7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-view-toggle="list"
+                aria-label="List view"
+                aria-pressed="false"
+                class="w-9 h-9 flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer transition-colors"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active filter chips -->
+        {hasActiveFilters && (
+          <div class="flex flex-wrap items-center gap-2 text-[11px]">
+            {q && (
+              <span class="bg-muted border border-hairline px-2.5 py-1 font-bold text-ink">
+                Query: “{q}”
+              </span>
+            )}
+            {minPrice && (
+              <span class="bg-muted border border-hairline px-2.5 py-1 font-bold text-ink tabular-nums">
+                Min: {minPrice} {ctx.store.currency_code}
+              </span>
+            )}
+            {maxPrice && (
+              <span class="bg-muted border border-hairline px-2.5 py-1 font-bold text-ink tabular-nums">
+                Max: {maxPrice} {ctx.store.currency_code}
+              </span>
+            )}
+            <a
+              href={basePath}
+              class="px-2 py-1 font-bold uppercase tracking-wider text-ink-muted hover:text-ink underline underline-offset-4"
+            >
+              Reset all
+            </a>
+          </div>
+        )}
+
+        {errorMsg ? (
+          <div role="alert" class="border border-danger bg-danger/5 p-5 text-sm font-medium text-danger">
+            {errorMsg}
+          </div>
+        ) : summary.isOutOfRange ? (
+          <div class="border border-hairline bg-muted p-12 text-center space-y-4">
+            <h3 class="font-display text-3xl font-black uppercase text-ink">Page {summary.currentPage} is out of range</h3>
+            <p class="text-sm text-ink-muted">
+              This collection has {summary.totalPages} {summary.totalPages === 1 ? 'page' : 'pages'} ({summary.total} items).
+            </p>
+            <a
+              href={buildPageHref(basePath, queryParams, 1)}
+              class="inline-flex items-center gap-2 bg-header text-header-ink px-6 py-3 text-xs font-black uppercase tracking-[0.14em] hover:bg-accent hover:text-accent-ink transition-colors"
+            >
+              Return to page 1
+            </a>
+          </div>
+        ) : products.length === 0 ? (
+          <div class="border border-hairline bg-muted p-12 text-center space-y-4">
+            <h3 class="font-display text-3xl font-black uppercase text-ink">No drops match your filters</h3>
+            <p class="text-sm text-ink-muted max-w-md mx-auto">
+              {hasActiveFilters
+                ? 'Try clearing your price bounds or search terms to browse the full drop.'
+                : 'No active garments are published in this collection yet.'}
+            </p>
+            {hasActiveFilters && (
+              <a
+                href={basePath}
+                class="inline-flex items-center gap-2 bg-accent text-accent-ink px-6 py-3 text-xs font-black uppercase tracking-[0.14em]"
+              >
+                Clear filters
+              </a>
+            )}
+          </div>
+        ) : (
+          <>
+            <!-- Grid View -->
+            <div id="pulse-catalog-grid" class={gridColsClass}>
+              {products.map((product, index) => (
+                <PulseProductCard
+                  product={product}
+                  index={(summary.currentPage - 1) * summary.limit + index}
+                  showSku={catalogSettings.show_sku_on_cards}
+                  showStockBadge={catalogSettings.show_stock_badge}
+                />
+              ))}
+            </div>
+
+            <!-- List View (toggled client-side) -->
+            <div id="pulse-catalog-list" class="hidden divide-y divide-hairline border-t border-b border-hairline">
+              {products.map((product, index) => {
+                const merchantImage = product.image_url ?? buildProductImageFallback(product);
+                const hasMerchant = Boolean(merchantImage || (product.image_variants && product.image_variants.length > 0));
+                const demoImg = hasMerchant ? null : resolvePulseProductImage(product, (summary.currentPage - 1) * summary.limit + index);
+                const imgSrc = hasMerchant ? merchantImage : demoImg?.src || null;
+                const imgAlt = hasMerchant ? (product.image_alt || product.name) : demoImg?.alt || product.name;
+                const imgVariants = hasMerchant ? product.image_variants : demoImg?.variants;
+                const priceLabel = formatPriceRange(product);
+                const compareAt =
+                  product.compare_at_price && product.price && Number(product.compare_at_price) > Number(product.price)
+                    ? formatMoney(product.compare_at_price, product.currency_code)
+                    : null;
+
+                return (
+                  <article class="py-5 flex gap-5 items-start group">
+                    <a
+                      href={`/products/${encodeURIComponent(product.slug)}`}
+                      class="w-28 sm:w-36 aspect-[3/4] shrink-0 overflow-hidden bg-muted border border-hairline block"
+                    >
+                      {imgSrc && (
+                        <ResponsiveImage
+                          src={imgSrc}
+                          alt={imgAlt}
+                          variants={imgVariants}
+                          width={320}
+                          height={426}
+                          preferredWidth={400}
+                          class="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
+                        />
+                      )}
+                    </a>
+                    <div class="flex-1 min-w-0 flex flex-col justify-between gap-3 self-stretch">
+                      <div class="space-y-1.5">
+                        {product.brand && (
+                          <div class="text-[10px] font-bold uppercase tracking-[0.14em] text-ink-muted">
+                            {product.brand}
+                          </div>
+                        )}
+                        <h3 class="font-display text-2xl sm:text-3xl font-black uppercase leading-tight text-ink">
+                          <a href={`/products/${encodeURIComponent(product.slug)}`} class="hover:underline">
+                            {product.name}
+                          </a>
+                        </h3>
+                        {product.short_description && (
+                          <p class="text-xs sm:text-sm text-ink-muted max-w-[60ch] line-clamp-2">
+                            {product.short_description}
+                          </p>
+                        )}
+                      </div>
+                      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-hairline">
+                        <div class="flex items-baseline gap-2.5 tabular-nums">
+                          <span class="text-base font-extrabold text-ink">{priceLabel}</span>
+                          {compareAt && (
+                            <span class="text-xs text-ink-muted line-through">{compareAt}</span>
+                          )}
+                          {!product.in_stock && (
+                            <span class="bg-header text-header-ink px-2 py-0.5 text-[10px] font-bold uppercase">Sold out</span>
+                          )}
+                        </div>
+                        <a
+                          href={`/products/${encodeURIComponent(product.slug)}`}
+                          class="inline-flex items-center gap-2 bg-header text-header-ink px-4 py-2 text-[11px] font-black uppercase tracking-[0.12em] hover:bg-accent hover:text-accent-ink transition-colors"
+                        >
+                          <span>{product.in_stock ? 'View drop' : 'View archive'}</span>
+                          <span aria-hidden="true">→</span>
+                        </a>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {summary.totalPages > 1 && (
+              <nav
+                aria-label="Pagination"
+                class="pt-8 border-t border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+              >
+                <div class="text-xs font-semibold text-ink-muted tabular-nums">
+                  Showing {summary.startItem}–{summary.endItem} of {summary.total}
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  {summary.hasPrev ? (
+                    <a
+                      href={buildPageHref(basePath, queryParams, summary.currentPage - 1)}
+                      rel="prev"
+                      aria-label="Previous page"
+                      class="w-9 h-9 border border-hairline bg-canvas text-ink flex items-center justify-center hover:border-ink transition-colors"
+                    >
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path stroke-linecap="square" d="M15 6l-6 6 6 6" />
+                      </svg>
+                    </a>
+                  ) : (
+                    <span aria-disabled="true" class="w-9 h-9 border border-hairline bg-muted/60 text-ink-muted/40 flex items-center justify-center cursor-not-allowed">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path stroke-linecap="square" d="M15 6l-6 6 6 6" />
+                      </svg>
+                    </span>
+                  )}
+
+                  {pageWindow.map((entry) =>
+                    entry === 'ellipsis' ? (
+                      <span class="px-2 text-xs text-ink-muted" aria-hidden="true">…</span>
+                    ) : entry === summary.currentPage ? (
+                      <span
+                        aria-current="page"
+                        class="w-9 h-9 bg-header text-accent text-xs font-black flex items-center justify-center tabular-nums"
+                      >
+                        {entry}
+                      </span>
+                    ) : (
+                      <a
+                        href={buildPageHref(basePath, queryParams, entry)}
+                        aria-label={`Go to page ${entry}`}
+                        class="w-9 h-9 border border-hairline bg-canvas text-ink text-xs font-bold flex items-center justify-center hover:border-ink tabular-nums transition-colors"
+                      >
+                        {entry}
+                      </a>
+                    ),
+                  )}
+
+                  {summary.hasNext ? (
+                    <a
+                      href={buildPageHref(basePath, queryParams, summary.currentPage + 1)}
+                      rel="next"
+                      aria-label="Next page"
+                      class="w-9 h-9 border border-hairline bg-canvas text-ink flex items-center justify-center hover:border-ink transition-colors"
+                    >
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path stroke-linecap="square" d="M9 6l6 6-6 6" />
+                      </svg>
+                    </a>
+                  ) : (
+                    <span aria-disabled="true" class="w-9 h-9 border border-hairline bg-muted/60 text-ink-muted/40 flex items-center justify-center cursor-not-allowed">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path stroke-linecap="square" d="M9 6l6 6-6 6" />
+                      </svg>
+                    </span>
+                  )}
+                </div>
+              </nav>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  </section>
+
+  <!-- Mobile / Tablet slide-over filter drawer -->
+  <div
+    id="pulse-filter-drawer"
+    class="fixed inset-0 z-50 lg:hidden pointer-events-none opacity-0 transition-opacity duration-200"
+    aria-hidden="true"
+  >
+    <div id="pulse-filter-backdrop" class="absolute inset-0 bg-black/70 backdrop-blur-xs"></div>
+    <aside
+      id="pulse-filter-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Filter catalog"
+      class="relative z-10 w-[86vw] max-w-sm h-full bg-canvas text-ink border-r-2 border-ink flex flex-col -translate-x-full transition-transform duration-250 ease-out"
+    >
+      <div class="h-14 px-5 border-b border-ink flex items-center justify-between bg-header text-header-ink">
+        <span class="font-display text-xl font-black uppercase tracking-wide">Filters</span>
+        <button
+          id="pulse-filter-close"
+          type="button"
+          class="w-9 h-9 border border-white/25 flex items-center justify-center hover:border-accent hover:text-accent cursor-pointer"
+          aria-label="Close filters"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-6">
+        {categories.length > 0 && (
+          <div class="space-y-2.5 border-b border-hairline pb-5">
+            <div class="text-xs font-black uppercase tracking-[0.12em]">Categories</div>
+            <div class="flex flex-wrap gap-2">
+              <a
+                href="/products"
+                class={`px-3 py-1.5 text-xs font-bold border ${
+                  !activeCategorySlug ? 'bg-header text-accent border-header' : 'border-hairline text-ink'
+                }`}
+              >
+                All drops
+              </a>
+              {categories.map((cat) => (
+                <a
+                  href={`/categories/${encodeURIComponent(cat.slug)}`}
+                  class={`px-3 py-1.5 text-xs font-bold border ${
+                    activeCategorySlug === cat.slug ? 'bg-header text-accent border-header' : 'border-hairline text-ink'
+                  }`}
+                >
+                  {cat.name}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <form method="get" action={basePath} class="space-y-4">
+          {sort && sort !== 'newest' && <input type="hidden" name="sort" value={sort} />}
+          <div class="space-y-1.5">
+            <label for="pulse-m-q" class="block text-xs font-black uppercase tracking-[0.12em]">Search</label>
+            <input
+              id="pulse-m-q"
+              type="search"
+              name="q"
+              value={q}
+              placeholder="Name, SKU, brand..."
+              class="w-full h-10 px-3 bg-muted/60 border border-hairline text-sm text-ink focus:outline-none focus:border-ink"
+            />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label for="pulse-m-min" class="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">Min price</label>
+              <input
+                id="pulse-m-min"
+                type="text"
+                inputmode="decimal"
+                name="min_price"
+                value={minPrice}
+                class="w-full h-10 px-3 bg-muted/60 border border-hairline text-sm tabular-nums text-ink focus:outline-none focus:border-ink"
+              />
+            </div>
+            <div class="space-y-1">
+              <label for="pulse-m-max" class="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">Max price</label>
+              <input
+                id="pulse-m-max"
+                type="text"
+                inputmode="decimal"
+                name="max_price"
+                value={maxPrice}
+                class="w-full h-10 px-3 bg-muted/60 border border-hairline text-sm tabular-nums text-ink focus:outline-none focus:border-ink"
+              />
+            </div>
+          </div>
+          <div class="pt-2 space-y-2.5">
+            <button
+              type="submit"
+              class="w-full h-11 bg-header text-header-ink text-xs font-black uppercase tracking-[0.14em] cursor-pointer"
+            >
+              Show results
+            </button>
+            {hasActiveFilters && (
+              <a
+                href={basePath}
+                class="w-full h-10 border border-hairline flex items-center justify-center text-xs font-bold uppercase tracking-wider text-ink-muted"
+              >
+                Clear all
+              </a>
+            )}
+          </div>
+        </form>
+      </div>
+    </aside>
+  </div>
+</div>
+
+{catalogSections.length > 0 && (
+  <PulseSectionRenderer ctx={ctx} sections={catalogSections} />
+)}
+
+<script is:inline>
+  (() => {
+    const sortSelect = document.getElementById('pulse-sort-select');
+    sortSelect?.addEventListener('change', () => {
+      sortSelect.form?.submit();
+    });
+
+    const gridEl = document.getElementById('pulse-catalog-grid');
+    const listEl = document.getElementById('pulse-catalog-list');
+    const toggleBtns = document.querySelectorAll('[data-view-toggle]');
+    const applyView = (mode) => {
+      if (!gridEl || !listEl) return;
+      const isList = mode === 'list';
+      gridEl.classList.toggle('hidden', isList);
+      listEl.classList.toggle('hidden', !isList);
+      toggleBtns.forEach((btn) => {
+        const active = btn.getAttribute('data-view-toggle') === mode;
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.classList.toggle('bg-header', active);
+        btn.classList.toggle('text-header-ink', active);
+        btn.classList.toggle('text-ink-muted', !active);
+      });
+      try {
+        sessionStorage.setItem('pulse_catalog_view', mode);
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    try {
+      const saved = sessionStorage.getItem('pulse_catalog_view');
+      if (saved === 'list' || saved === 'grid') applyView(saved);
+    } catch {
+      // Ignore storage errors
+    }
+    toggleBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyView(btn.getAttribute('data-view-toggle') || 'grid');
+      });
+    });
+
+    const openBtn = document.getElementById('pulse-filter-open');
+    const closeBtn = document.getElementById('pulse-filter-close');
+    const drawer = document.getElementById('pulse-filter-drawer');
+    const panel = document.getElementById('pulse-filter-panel');
+    const backdrop = document.getElementById('pulse-filter-backdrop');
+    if (openBtn && drawer && panel) {
+      const setOpen = (open) => {
+        drawer.classList.toggle('pointer-events-none', !open);
+        drawer.classList.toggle('opacity-0', !open);
+        drawer.classList.toggle('opacity-100', open);
+        panel.classList.toggle('-translate-x-full', !open);
+        panel.classList.toggle('translate-x-0', open);
+        drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+        openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        document.body.style.overflow = open ? 'hidden' : '';
+        if (open) closeBtn?.focus();
+        else openBtn.focus();
+      };
+      openBtn.addEventListener('click', () => setOpen(true));
+      closeBtn?.addEventListener('click', () => setOpen(false));
+      backdrop?.addEventListener('click', () => setOpen(false));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && drawer.getAttribute('aria-hidden') === 'false') setOpen(false);
+      });
+    }
+  })();
+</script>

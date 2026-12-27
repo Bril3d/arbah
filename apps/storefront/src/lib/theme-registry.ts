@@ -58,6 +58,23 @@ const MOTO_DEFINITION: ThemeDefinition = {
   },
 };
 
+const PULSE_DEFINITION: ThemeDefinition = {
+  key: 'pulse',
+  name: 'Pulse Streetwear',
+  version: '1.0.0',
+  description:
+    'High-contrast drop & lookbook storefront crafted for clothing brands, streetwear labels, and seasonal capsules.',
+  status: 'implemented',
+  selectable: true,
+  fontPresets: ['pulse_condensed', 'moto_industrial'],
+  radiusPresets: ['flat', 'sharp', 'soft'],
+  allowedSections: {
+    home: HOME_SECTIONS,
+    catalog: CATALOG_SECTIONS,
+    product: PRODUCT_SECTIONS,
+  },
+};
+
 const ATELIER_DEFINITION: ThemeDefinition = {
   key: 'atelier',
   name: 'Atelier',
@@ -96,11 +113,12 @@ const MAISON_DEFINITION: ThemeDefinition = {
  */
 export const THEME_REGISTRY: Readonly<Record<ThemeKey, ThemeDefinition>> = {
   moto: MOTO_DEFINITION,
+  pulse: PULSE_DEFINITION,
   atelier: ATELIER_DEFINITION,
   maison: MAISON_DEFINITION,
 };
 
-const REGISTERED_ORDER: readonly ThemeKey[] = ['moto', 'atelier', 'maison'];
+const REGISTERED_ORDER: readonly ThemeKey[] = ['moto', 'pulse', 'atelier', 'maison'];
 
 export function getRegisteredThemes(): ThemeDefinition[] {
   return REGISTERED_ORDER.map((key) => THEME_REGISTRY[key]);
@@ -109,7 +127,12 @@ export function getRegisteredThemes(): ThemeDefinition[] {
 export function isImplementedThemeKey(themeKey: string | null | undefined): themeKey is ThemeKey {
   if (!themeKey) return false;
   const normalized = themeKey.trim().toLowerCase();
-  if (normalized !== 'moto' && normalized !== 'atelier' && normalized !== 'maison') {
+  if (
+    normalized !== 'moto' &&
+    normalized !== 'pulse' &&
+    normalized !== 'atelier' &&
+    normalized !== 'maison'
+  ) {
     return false;
   }
   return THEME_REGISTRY[normalized].status === 'implemented';
@@ -121,7 +144,12 @@ export function isImplementedThemeKey(themeKey: string | null | undefined): them
  */
 export function resolveThemeDefinition(themeKey?: string | null): ResolvedThemeDefinition {
   const normalized = typeof themeKey === 'string' ? themeKey.trim().toLowerCase() : '';
-  if (normalized === 'moto' || normalized === 'atelier' || normalized === 'maison') {
+  if (
+    normalized === 'moto' ||
+    normalized === 'pulse' ||
+    normalized === 'atelier' ||
+    normalized === 'maison'
+  ) {
     const def = THEME_REGISTRY[normalized];
     if (def.status === 'implemented') {
       return {

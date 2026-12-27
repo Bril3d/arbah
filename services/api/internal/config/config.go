@@ -59,6 +59,27 @@ const (
 
 	defaultOrdersLookupRateLimitPerMinute = 20
 	defaultOrdersLookupRateLimitBurst     = 10
+
+	defaultRedisEnabled      = false
+	defaultRedisKeyPrefix    = "arbah"
+	defaultRedisDialTimeout  = 2 * time.Second
+	defaultRedisReadTimeout  = 500 * time.Millisecond
+	defaultRedisWriteTimeout = 500 * time.Millisecond
+	defaultRedisPoolSize     = 16
+	defaultRedisMinIdleConns = 2
+
+	defaultCacheTTLTheme         = 5 * time.Minute
+	defaultCacheTTLCategories    = 3 * time.Minute
+	defaultCacheTTLProductDetail = 60 * time.Second
+	defaultCacheTTLProductList   = 30 * time.Second
+
+	defaultWorkerConcurrency     = 2
+	defaultWorkerPollInterval    = 500 * time.Millisecond
+	defaultWorkerLeaseDuration   = 2 * time.Minute
+	defaultWorkerRecoveryPeriod  = 30 * time.Second
+	defaultWorkerShutdownTimeout = 15 * time.Second
+	defaultWorkerMaxAttempts     = 5
+	defaultWorkerMetricsAddr     = ""
 )
 
 var defaultCORSAllowedOrigins = []string{
@@ -143,6 +164,37 @@ type OrderConfig struct {
 	LookupRateLimitBurst     int
 }
 
+// RedisConfig holds connection, pool, and timeout settings for the disposable Redis cache.
+type RedisConfig struct {
+	Enabled      bool
+	URL          string
+	KeyPrefix    string
+	DialTimeout  time.Duration
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
+	PoolSize     int
+	MinIdleConns int
+}
+
+// CacheConfig holds TTL settings for public storefront cache namespaces.
+type CacheConfig struct {
+	ThemeTTL         time.Duration
+	CategoriesTTL    time.Duration
+	ProductDetailTTL time.Duration
+	ProductListTTL   time.Duration
+}
+
+// WorkerConfig holds settings for the durable PostgreSQL background job worker.
+type WorkerConfig struct {
+	Concurrency     int
+	PollInterval    time.Duration
+	LeaseDuration   time.Duration
+	RecoveryPeriod  time.Duration
+	ShutdownTimeout time.Duration
+	MaxAttempts     int
+	MetricsAddr     string
+}
+
 // Config holds validated runtime settings for the API server.
 type Config struct {
 	Env                 string
@@ -161,6 +213,9 @@ type Config struct {
 	Storage             StorageConfig
 	Cart                CartConfig
 	Orders              OrderConfig
+	Redis               RedisConfig
+	Cache               CacheConfig
+	Worker              WorkerConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -225,6 +280,30 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		Orders: OrderConfig{
 			LookupRateLimitPerMinute: defaultOrdersLookupRateLimitPerMinute,
 			LookupRateLimitBurst:     defaultOrdersLookupRateLimitBurst,
+		},
+		Redis: RedisConfig{
+			Enabled:      defaultRedisEnabled,
+			KeyPrefix:    defaultRedisKeyPrefix,
+			DialTimeout:  defaultRedisDialTimeout,
+			ReadTimeout:  defaultRedisReadTimeout,
+			WriteTimeout: defaultRedisWriteTimeout,
+			PoolSize:     defaultRedisPoolSize,
+			MinIdleConns: defaultRedisMinIdleConns,
+		},
+		Cache: CacheConfig{
+			ThemeTTL:         defaultCacheTTLTheme,
+			CategoriesTTL:    defaultCacheTTLCategories,
+			ProductDetailTTL: defaultCacheTTLProductDetail,
+			ProductListTTL:   defaultCacheTTLProductList,
+		},
+		Worker: WorkerConfig{
+			Concurrency:     defaultWorkerConcurrency,
+			PollInterval:    defaultWorkerPollInterval,
+			LeaseDuration:   defaultWorkerLeaseDuration,
+			RecoveryPeriod:  defaultWorkerRecoveryPeriod,
+			ShutdownTimeout: defaultWorkerShutdownTimeout,
+			MaxAttempts:     defaultWorkerMaxAttempts,
+			MetricsAddr:     defaultWorkerMetricsAddr,
 		},
 	}
 
@@ -710,6 +789,163 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		}
 	}
 
+	redisEnabledSet := false
+	if raw, ok := lookup("REDIS_ENABLED"); ok {
+		b, err := parseBool("REDIS_ENABLED", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Redis.Enabled = b
+			redisEnabledSet = true
+		}
+	}
+	if raw, ok := lookup("REDIS_URL"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseRedisURL(raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Redis.URL = u
+			if !redisEnabledSet {
+				cfg.Redis.Enabled = true
+			}
+		}
+	}
+	if cfg.Redis.Enabled && cfg.Redis.URL == "" {
+		errs = append(errs, errors.New("REDIS_URL is required when REDIS_ENABLED is true"))
+	}
+	if raw, ok := lookup("REDIS_KEY_PREFIX"); ok && strings.TrimSpace(raw) != "" {
+		p := strings.TrimSpace(raw)
+		if strings.ContainsAny(p, ": \t\r\n") || len(p) > 64 {
+			errs = append(errs, errors.New("REDIS_KEY_PREFIX must be <= 64 characters without colons or whitespace"))
+		} else {
+			cfg.Redis.KeyPrefix = p
+		}
+	}
+	if raw, ok := lookup("REDIS_DIAL_TIMEOUT"); ok {
+		if d, err := parsePositiveDuration("REDIS_DIAL_TIMEOUT", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Redis.DialTimeout = d
+		}
+	}
+	if raw, ok := lookup("REDIS_READ_TIMEOUT"); ok {
+		if d, err := parsePositiveDuration("REDIS_READ_TIMEOUT", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Redis.ReadTimeout = d
+		}
+	}
+	if raw, ok := lookup("REDIS_WRITE_TIMEOUT"); ok {
+		if d, err := parsePositiveDuration("REDIS_WRITE_TIMEOUT", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Redis.WriteTimeout = d
+		}
+	}
+	if raw, ok := lookup("REDIS_POOL_SIZE"); ok {
+		if n, err := parseInt32Range("REDIS_POOL_SIZE", raw, 1, 256); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Redis.PoolSize = int(n)
+		}
+	}
+	if raw, ok := lookup("REDIS_MIN_IDLE_CONNS"); ok {
+		if n, err := parseInt32Range("REDIS_MIN_IDLE_CONNS", raw, 0, 256); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Redis.MinIdleConns = int(n)
+		}
+	}
+	if cfg.Redis.MinIdleConns > cfg.Redis.PoolSize {
+		errs = append(errs, errors.New("REDIS_MIN_IDLE_CONNS must not exceed REDIS_POOL_SIZE"))
+	}
+
+	if raw, ok := lookup("CACHE_TTL_THEME"); ok {
+		if d, err := parsePositiveDuration("CACHE_TTL_THEME", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Cache.ThemeTTL = d
+		}
+	}
+	if raw, ok := lookup("CACHE_TTL_CATEGORIES"); ok {
+		if d, err := parsePositiveDuration("CACHE_TTL_CATEGORIES", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Cache.CategoriesTTL = d
+		}
+	}
+	if raw, ok := lookup("CACHE_TTL_PRODUCT_DETAIL"); ok {
+		if d, err := parsePositiveDuration("CACHE_TTL_PRODUCT_DETAIL", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Cache.ProductDetailTTL = d
+		}
+	}
+	if raw, ok := lookup("CACHE_TTL_PRODUCT_LIST"); ok {
+		if d, err := parsePositiveDuration("CACHE_TTL_PRODUCT_LIST", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Cache.ProductListTTL = d
+		}
+	}
+
+	if raw, ok := lookup("WORKER_CONCURRENCY"); ok {
+		if n, err := parseInt32Range("WORKER_CONCURRENCY", raw, 1, 32); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Worker.Concurrency = int(n)
+		}
+	}
+	if raw, ok := lookup("WORKER_POLL_INTERVAL"); ok {
+		if d, err := parsePositiveDuration("WORKER_POLL_INTERVAL", raw); err != nil {
+			errs = append(errs, err)
+		} else if d < 50*time.Millisecond || d > time.Minute {
+			errs = append(errs, errors.New("WORKER_POLL_INTERVAL must be between 50ms and 1m"))
+		} else {
+			cfg.Worker.PollInterval = d
+		}
+	}
+	if raw, ok := lookup("WORKER_LEASE_DURATION"); ok {
+		if d, err := parsePositiveDuration("WORKER_LEASE_DURATION", raw); err != nil {
+			errs = append(errs, err)
+		} else if d < 10*time.Second || d > time.Hour {
+			errs = append(errs, errors.New("WORKER_LEASE_DURATION must be between 10s and 1h"))
+		} else {
+			cfg.Worker.LeaseDuration = d
+		}
+	}
+	if raw, ok := lookup("WORKER_RECOVERY_PERIOD"); ok {
+		if d, err := parsePositiveDuration("WORKER_RECOVERY_PERIOD", raw); err != nil {
+			errs = append(errs, err)
+		} else if d < 5*time.Second || d > 15*time.Minute {
+			errs = append(errs, errors.New("WORKER_RECOVERY_PERIOD must be between 5s and 15m"))
+		} else {
+			cfg.Worker.RecoveryPeriod = d
+		}
+	}
+	if raw, ok := lookup("WORKER_SHUTDOWN_TIMEOUT"); ok {
+		if d, err := parsePositiveDuration("WORKER_SHUTDOWN_TIMEOUT", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Worker.ShutdownTimeout = d
+		}
+	}
+	if raw, ok := lookup("WORKER_MAX_ATTEMPTS"); ok {
+		if n, err := parseInt32Range("WORKER_MAX_ATTEMPTS", raw, 1, 20); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Worker.MaxAttempts = int(n)
+		}
+	}
+	if raw, ok := lookup("WORKER_METRICS_ADDR"); ok && strings.TrimSpace(raw) != "" {
+		addr, err := parseHTTPAddr(raw)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("WORKER_METRICS_ADDR: %w", err))
+		} else {
+			cfg.Worker.MetricsAddr = addr
+		}
+	}
+
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
@@ -889,4 +1125,13 @@ func parseHTTPURL(name, raw string) (string, error) {
 		return "", fmt.Errorf("%s must be a valid http:// or https:// URL", name)
 	}
 	return strings.TrimSuffix(v, "/"), nil
+}
+
+func parseRedisURL(raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || (u.Scheme != "redis" && u.Scheme != "rediss") {
+		return "", errors.New("REDIS_URL must be a valid redis:// or rediss:// URL")
+	}
+	return v, nil
 }
