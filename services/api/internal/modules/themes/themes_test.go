@@ -106,6 +106,21 @@ func TestValidateThemeConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("default pulse clothing config is valid and selectable", func(t *testing.T) {
+		meta, ok := reg.Lookup(ThemeKeyPulse)
+		if !ok || !meta.Selectable || meta.Status != ThemeStatusImplemented {
+			t.Fatalf("expected pulse theme selectable and implemented, got %+v ok=%v", meta, ok)
+		}
+		doc := DefaultThemeConfig(ThemeKeyPulse, "Pulse Studio", nil)
+		clean, raw, err := ValidateThemeConfig(reg, ThemeKeyPulse, doc)
+		if err != nil {
+			t.Fatalf("ValidateThemeConfig(pulse) unexpected error: %v", err)
+		}
+		if len(raw) == 0 || clean.GlobalSettings.Tokens.PalettePreset != "pulse_acid" || clean.GlobalSettings.Tokens.AccentPrimary != "#D4F500" {
+			t.Fatalf("unexpected validated pulse config: %+v", clean.GlobalSettings.Tokens)
+		}
+	})
+
 	t.Run("rejects unknown setting keys and disallowed section types", func(t *testing.T) {
 		doc := DefaultThemeConfig(ThemeKeyMoto, "Apex Moto", nil)
 		doc.Pages.Home.Sections[0].Settings["unknown_field"] = "injected"

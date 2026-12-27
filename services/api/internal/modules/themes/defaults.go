@@ -75,6 +75,21 @@ func DefaultRegistry() *ThemeRegistry {
 			},
 		},
 		ThemeMetadata{
+			Key:           ThemeKeyPulse,
+			Name:          "Pulse Streetwear",
+			Version:       "1.0.0",
+			Description:   "High-contrast drop & lookbook storefront crafted for clothing brands, streetwear labels, and seasonal capsules.",
+			Status:        ThemeStatusImplemented,
+			Selectable:    true,
+			FontPresets:   []string{"pulse_condensed", "moto_industrial"},
+			RadiusPresets: []string{"flat", "sharp", "soft"},
+			AllowedSections: map[PageKey][]string{
+				PageKeyHome:    append([]string(nil), defaultHomeAllowedSections...),
+				PageKeyCatalog: append([]string(nil), defaultCatalogAllowedSections...),
+				PageKeyProduct: append([]string(nil), defaultProductAllowedSections...),
+			},
+		},
+		ThemeMetadata{
 			Key:           ThemeKeyAtelier,
 			Name:          "Atelier",
 			Version:       "1.0.0",
@@ -155,6 +170,12 @@ func DefaultThemeConfig(themeKey ThemeKey, storeName string, legacyPublicSetting
 		} else {
 			brandName = "Arbah Moto Store"
 		}
+	}
+
+	if themeKey == ThemeKeyPulse {
+		doc := defaultPulseThemeConfig(brandName)
+		applyLegacyPublicSettings(&doc, legacyPublicSettings)
+		return doc
 	}
 
 	fontPreset := "moto_industrial"
@@ -453,6 +474,173 @@ func legacyString(candidates ...any) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func defaultPulseThemeConfig(storeName string) ThemeConfigDocument {
+	brandName := strings.TrimSpace(storeName)
+	if brandName == "" {
+		brandName = "PULSE"
+	}
+	announcement := "LIMITED DROP — NEW SEASON LIVE NOW"
+	return ThemeConfigDocument{
+		GlobalSettings: GlobalSettings{
+			Branding: ThemeBranding{
+				BrandName:    brandName,
+				Tagline:      "Fast drops. Fresh silhouettes. Always one step ahead.",
+				LogoURL:      nil,
+				Announcement: &announcement,
+			},
+			Tokens: ThemeTokens{
+				PalettePreset:  "pulse_acid",
+				BgCanvas:       "#FFFFFF",
+				BgSurface:      "#FFFFFF",
+				BgMuted:        "#F4F4F5",
+				HeaderBg:       "#000000",
+				TextInk:        "#000000",
+				TextMuted:      "#52525B",
+				BorderHairline: "#E4E4E7",
+				AccentPrimary:  "#D4F500",
+				AccentSecond:   "#000000",
+				FontPreset:     "pulse_condensed",
+				RadiusPreset:   "flat",
+			},
+			Header: ThemeHeaderSettings{
+				ShowSearch:        true,
+				SearchPlaceholder: "Search hoodies, jackets, tees, denim",
+				ShowOrderLookup:   true,
+			},
+			Footer: ThemeFooterSettings{
+				SupportNote:   "Worldwide-ready dispatch · Verified shipping & returns policy at checkout",
+				ShowStoreMeta: true,
+			},
+			SEO: ThemeSEOSettings{
+				Title:       truncateRunes(brandName+" — Streetwear & Seasonal Drops", maxSEOTitleLen),
+				Description: "Shop limited-run outerwear, hoodies, denim, and contemporary streetwear.",
+			},
+		},
+		Pages: PagesConfig{
+			Home: HomePageConfig{
+				Sections: []PageSection{
+					{
+						ID:      "hero-main",
+						Type:    SectionTypeHeroShowcase,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":             "OWN THE NOW",
+							"subheading":          "Fast drops. Fresh looks. Always one step ahead.",
+							"primary_cta_label":   "Shop the drop",
+							"primary_cta_href":    "/products",
+							"secondary_cta_label": "Explore collections",
+							"secondary_cta_href":  "/products?sort=newest",
+							"image_url":           nil,
+							"image_alt":           "Streetwear model in outerwear and sunglasses",
+							"show_search_bar":     false,
+							"highlights":          []any{"Y2K revival", "Baggy fits", "Tech wear"},
+						},
+					},
+					{
+						ID:      "drop-banner",
+						Type:    SectionTypePromoBanner,
+						Enabled: true,
+						Settings: map[string]any{
+							"label":       "Limited drop",
+							"title":       "CITY REBELS",
+							"description": "Oversized. Bold. Unapologetic. Small-batch outerwear and heavyweight essentials.",
+							"cta_label":   "Shop now",
+							"cta_href":    "/products?sort=newest",
+							"tone":        "accent",
+						},
+					},
+					{
+						ID:      "trend-collections",
+						Type:    SectionTypeCategoryGrid,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":    "Trend collections",
+							"subheading": "Curated edits across outerwear, fleece, denim, and daily uniforms.",
+							"max_items":  5,
+							"layout":     "rail",
+						},
+					},
+					{
+						ID:      "trend-forecast",
+						Type:    SectionTypeFeaturedProducts,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":       "Trend forecast",
+							"subheading":    "Standout arrivals from the latest release.",
+							"filter":        "newest",
+							"category_slug": nil,
+							"limit":         8,
+							"columns":       4,
+						},
+					},
+					{
+						ID:      "community-lookbook",
+						Type:    SectionTypeBrandStory,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":   "#" + strings.ToUpper(strings.ReplaceAll(truncateRunes(brandName, 16), " ", "")) + "FIT",
+							"body":      "See how our community styles oversized outerwear, relaxed denim, and heavyweight layers from the latest drops.",
+							"image_url": nil,
+							"image_alt": "Urban streetwear lookbook outfits",
+							"callouts": []any{
+								map[string]any{"label": "Silhouette", "value": "Oversized"},
+								map[string]any{"label": "Drops", "value": "Small batch"},
+							},
+						},
+					},
+					{
+						ID:      "store-standards",
+						Type:    SectionTypeFeatureStrip,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading": "Why shop with us",
+							"items": []any{
+								map[string]any{
+									"title":       "Limited editions",
+									"description": "Curated styles in focused seasonal runs.",
+									"icon":        "check",
+								},
+								map[string]any{
+									"title":       "Fast shipping",
+									"description": "Transparent rates calculated at checkout.",
+									"icon":        "truck",
+								},
+								map[string]any{
+									"title":       "Easy returns",
+									"description": "Clear exchange guidance on every order.",
+									"icon":        "gauge",
+								},
+								map[string]any{
+									"title":       "Secure checkout",
+									"description": "Verified order tracking from cart to door.",
+									"icon":        "shield",
+								},
+							},
+						},
+					},
+				},
+			},
+			Catalog: CatalogPageConfig{
+				Sections: []PageSection{},
+				Settings: CatalogPageSettings{
+					GridColumns:       4,
+					ShowSKUOnCards:    false,
+					ShowStockBadge:    true,
+					ShowCategoryPills: true,
+				},
+			},
+			Product: ProductPageConfig{
+				Sections: []PageSection{},
+				Settings: ProductPageSettings{
+					ShowSpecsTable:          true,
+					ShowWeight:              false,
+					ShowCompatibilityNotice: false,
+				},
+			},
+		},
+	}
 }
 
 func truncateRunes(s string, maxLen int) string {
