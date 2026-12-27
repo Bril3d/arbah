@@ -125,10 +125,12 @@ export default function PulseCheckoutIsland({ initialCart, paymentMethods, store
               />
             </div>
             <div>
-              <label htmlFor="pco-phone" className={labelCls}>Phone number</label>
+              <label htmlFor="pco-phone" className={labelCls}>Phone number *</label>
               <input
                 id="pco-phone"
+                required
                 type="tel"
+                autoComplete="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 className={inputCls}

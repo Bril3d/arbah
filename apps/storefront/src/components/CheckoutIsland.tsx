@@ -400,11 +400,13 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="space-y-1">
               <label htmlFor="co-phone" className="block text-xs font-medium text-ink-muted">
-                Phone number
+                Phone number *
               </label>
               <input
                 id="co-phone"
+                required
                 type="tel"
+                autoComplete="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 className="w-full h-10 px-3 bg-canvas border border-hairline text-sm text-ink control-radius"

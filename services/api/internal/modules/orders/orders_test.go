@@ -223,3 +223,31 @@ func TestHandlerRejectsTamperedFieldsAndRateLimitsLookups(t *testing.T) {
 		t.Fatal("expected 429 on POST /public/orders after burst exceeded")
 	}
 }
+
+func TestValidateCreateOrderInputRequiresPhone(t *testing.T) {
+	base := CreatePublicOrderInput{
+		CustomerName:  "Jane Doe",
+		CustomerEmail: "jane@example.com",
+		CustomerPhone: "   ",
+		ShippingAddress: AddressInput{
+			FullName:    "Jane Doe",
+			Line1:       "123 Main St",
+			City:        "Tunis",
+			CountryCode: "TN",
+		},
+		BillingSameAsShipping: true,
+	}
+
+	if _, err := validateCreateOrderInput(base); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for blank customer_phone, got %v", err)
+	}
+
+	base.CustomerPhone = "+216 20 123 456"
+	got, err := validateCreateOrderInput(base)
+	if err != nil {
+		t.Fatalf("expected valid customer_phone to succeed, got %v", err)
+	}
+	if got.CustomerPhone != "+216 20 123 456" {
+		t.Fatalf("CustomerPhone = %q, want %q", got.CustomerPhone, "+216 20 123 456")
+	}
+}

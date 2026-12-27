@@ -272,6 +272,12 @@ export function useCheckoutFlow(
     e.preventDefault();
     if (submitting || !cart || cart.items.length === 0) return;
 
+    const cleanPhone = customerPhone.trim();
+    if (!cleanPhone) {
+      setErrorMsg('Phone number is required to place your order.');
+      return;
+    }
+
     setErrorMsg(null);
     setSubmitting(true);
 
@@ -279,11 +285,12 @@ export function useCheckoutFlow(
       const body: Record<string, unknown> = {
         customer_name: customerName.trim(),
         customer_email: customerEmail.trim(),
-        customer_phone: customerPhone.trim(),
+        customer_phone: cleanPhone,
         customer_note: customerNote.trim(),
         payment_method: selectedPaymentMethod,
         shipping_address: {
           ...shippingAddress,
+          phone: shippingAddress.phone.trim() || cleanPhone,
           country_code: shippingAddress.country_code.trim().toUpperCase(),
         },
         billing_same_as_shipping: billingSameAsShipping,
