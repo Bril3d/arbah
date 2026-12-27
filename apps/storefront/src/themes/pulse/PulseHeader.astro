@@ -1,0 +1,165 @@
+---
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+  currentPath: string;
+  minimalNav?: boolean;
+  searchQuery?: string;
+}
+
+const { ctx, currentPath, minimalNav = false, searchQuery = '' } = Astro.props;
+const navCategories = ctx.categories.slice(0, 4);
+const brandUpper = ctx.theme.brandName.toUpperCase();
+---
+
+<header class="sticky top-0 z-40 bg-header text-header-ink border-b border-white/10">
+  {ctx.theme.announcement && (
+    <div class="border-b border-white/10 bg-header">
+      <a
+        href="/products?sort=newest"
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-8 flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-accent hover:opacity-85 transition-opacity"
+      >
+        <span class="truncate">{ctx.theme.announcement}</span>
+        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path stroke-linecap="square" d="M5 12h14m-6-6 6 6-6 6" />
+        </svg>
+      </a>
+    </div>
+  )}
+
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <a
+      href="/"
+      class="inline-flex items-center gap-2.5 shrink-0 group focus-visible:outline-accent"
+      aria-label={`${ctx.theme.brandName} home`}
+    >
+      {ctx.theme.logoUrl ? (
+        <img
+          src={ctx.theme.logoUrl}
+          alt={ctx.theme.brandName}
+          class="h-7 w-auto max-w-[140px] object-contain"
+        />
+      ) : (
+        <span class="font-display text-2xl sm:text-[26px] font-black tracking-tight uppercase leading-none text-header-ink">
+          {brandUpper}
+        </span>
+      )}
+    </a>
+
+    {!minimalNav && (
+      <nav aria-label="Primary navigation" class="hidden lg:flex items-center gap-6">
+        <a
+          href="/products?sort=newest"
+          class={`text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap transition-colors ${
+            currentPath === '/products'
+              ? 'text-accent'
+              : 'text-header-ink/85 hover:text-accent'
+          }`}
+        >
+          New In
+        </a>
+        {navCategories.map((cat) => {
+          const catHref = `/categories/${encodeURIComponent(cat.slug)}`;
+          const active = currentPath === catHref;
+          return (
+            <a
+              href={catHref}
+              class={`text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap transition-colors ${
+                active ? 'text-accent' : 'text-header-ink/85 hover:text-accent'
+              }`}
+            >
+              {cat.name}
+            </a>
+          );
+        })}
+        <a
+          href="/products"
+          class="text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap text-header-ink/85 hover:text-accent transition-colors"
+        >
+          Collections
+        </a>
+        {ctx.theme.header.show_order_lookup && (
+          <a
+            href="/orders/lookup"
+            class={`text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap transition-colors ${
+              currentPath.startsWith('/orders')
+                ? 'text-accent'
+                : 'text-header-ink/85 hover:text-accent'
+            }`}
+          >
+            Track Order
+          </a>
+        )}
+      </nav>
+    )}
+
+    <div class="flex items-center gap-3 shrink-0">
+      {!minimalNav && ctx.theme.header.show_search && (
+        <details class="relative group hidden sm:block">
+          <summary
+            class="list-none cursor-pointer p-2 text-header-ink/85 hover:text-accent transition-colors"
+            aria-label="Open catalog search"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </summary>
+          <form
+            method="get"
+            action="/products"
+            role="search"
+            class="absolute right-0 mt-2 w-72 bg-surface text-ink border border-ink p-2 flex gap-1 shadow-lg"
+          >
+            <label for="pulse-header-search" class="sr-only">Search catalog</label>
+            <input
+              id="pulse-header-search"
+              type="search"
+              name="q"
+              value={searchQuery}
+              placeholder={ctx.theme.header.search_placeholder}
+              class="flex-1 h-9 px-2.5 text-xs bg-muted border border-hairline text-ink focus:outline-none focus:border-ink"
+            />
+            <button
+              type="submit"
+              class="px-3 h-9 bg-accent text-accent-ink text-[11px] font-bold uppercase tracking-wider cursor-pointer"
+            >
+              Go
+            </button>
+          </form>
+        </details>
+      )}
+
+      {!minimalNav && ctx.theme.header.show_order_lookup && (
+        <a
+          href="/orders/lookup"
+          class="p-2 text-header-ink/85 hover:text-accent transition-colors lg:hidden"
+          aria-label="Track order"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        </a>
+      )}
+
+      <a
+        href="/cart"
+        class="relative inline-flex items-center justify-center p-2 text-header-ink hover:text-accent transition-colors"
+        aria-label="Shopping bag"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <path d="M6 7h12l1 13H5L6 7Z" />
+          <path d="M9 7V5a3 3 0 0 1 6 0v2" />
+        </svg>
+        <span
+          id="header-cart-badge"
+          class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-accent text-accent-ink text-[10px] font-extrabold leading-[18px] text-center tabular-nums"
+        >
+          {ctx.cartItemCount}
+        </span>
+      </a>
+    </div>
+  </div>
+</header>

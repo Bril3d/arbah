@@ -94,7 +94,7 @@ export interface PublicProduct {
   available_quantity?: number | null;
 }
 
-export type ThemeKey = 'moto' | 'atelier' | 'maison';
+export type ThemeKey = 'moto' | 'pulse' | 'atelier' | 'maison';
 
 export type ThemeStatus = 'implemented' | 'registered_stub' | 'planned';
 

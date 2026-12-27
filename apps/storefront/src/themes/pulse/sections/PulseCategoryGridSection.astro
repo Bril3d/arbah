@@ -1,0 +1,76 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import type { CategoryGridSettings } from '@/lib/section-registry';
+import type { PublicCategory } from '@/lib/types';
+import { resolvePulseCategoryImage } from '../demo-media';
+
+interface Props {
+  settings: CategoryGridSettings;
+  categories: PublicCategory[];
+}
+
+const { settings, categories } = Astro.props;
+const visibleCategories = categories.slice(0, Math.min(Math.max(settings.max_items, 2), 8));
+---
+
+{visibleCategories.length > 0 && (
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <div class="flex flex-col lg:flex-row gap-6 items-stretch">
+      <!-- Vertical side-rail heading on desktop matching reference -->
+      <div class="lg:w-10 shrink-0 flex lg:flex-col items-center lg:justify-center justify-between gap-2">
+        <h2 class="font-display text-2xl sm:text-3xl lg:text-[26px] font-black uppercase tracking-[0.06em] text-ink lg:[writing-mode:vertical-rl] lg:rotate-180 leading-none whitespace-nowrap">
+          {settings.heading}
+        </h2>
+        <span class="hidden lg:block w-px h-10 bg-ink/25" aria-hidden="true"></span>
+      </div>
+
+      <div class="flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        {visibleCategories.map((cat, idx) => {
+          const demoImg = !cat.image_url ? resolvePulseCategoryImage(cat, idx) : null;
+          const imgSrc = cat.image_url || demoImg?.src || null;
+          const imgAlt = cat.name || demoImg?.alt || 'Collection';
+          return (
+            <a
+              href={`/categories/${encodeURIComponent(cat.slug)}`}
+              class="group relative block aspect-[3/4] overflow-hidden bg-muted border border-hairline"
+            >
+              {imgSrc ? (
+                <ResponsiveImage
+                  src={imgSrc}
+                  alt={imgAlt}
+                  variants={demoImg?.variants}
+                  width={demoImg?.width ?? 800}
+                  height={demoImg?.height ?? 1067}
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+                  preferredWidth={800}
+                  class="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
+                />
+              ) : (
+                <div class="w-full h-full bg-header/10 flex items-center justify-center text-xs font-bold uppercase text-ink-muted">
+                  {cat.name}
+                </div>
+              )}
+
+              <div
+                class="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/85 via-black/45 to-transparent pointer-events-none"
+                aria-hidden="true"
+              ></div>
+
+              <div class="absolute inset-x-0 bottom-0 p-3 flex flex-col items-start gap-2">
+                <span class="font-display text-lg sm:text-xl font-black uppercase leading-none text-white tracking-wide">
+                  {cat.name}
+                </span>
+                <span class="inline-flex items-center gap-1.5 bg-header text-header-ink px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] group-hover:bg-accent group-hover:text-accent-ink transition-colors">
+                  Shop now
+                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                    <path stroke-linecap="square" d="M5 12h14m-6-6 6 6-6 6" />
+                  </svg>
+                </span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+)}

@@ -1,6 +1,7 @@
 ---
-import type { PublicProduct } from '@/lib/types';
+import type { PublicProduct, ThemeKey } from '@/lib/types';
 import MotoProductCard from '@/themes/moto/MotoProductCard.astro';
+import PulseProductCard from '@/themes/pulse/PulseProductCard.astro';
 
 interface Props {
   product: PublicProduct;
@@ -8,9 +9,10 @@ interface Props {
   showSku?: boolean;
   showStockBadge?: boolean;
   index?: number;
+  themeKey?: ThemeKey;
 }
 
-const props = Astro.props;
+const { themeKey = 'moto', ...props } = Astro.props;
 ---
 
-<MotoProductCard {...props} />
+{themeKey === 'pulse' ? <PulseProductCard {...props} /> : <MotoProductCard {...props} />}

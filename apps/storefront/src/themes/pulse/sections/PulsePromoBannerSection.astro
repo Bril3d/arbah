@@ -1,0 +1,84 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import type { PromoBannerSettings } from '@/lib/section-registry';
+import type { PublicProduct } from '@/lib/types';
+import { resolvePulseDropImage } from '../demo-media';
+
+interface Props {
+  settings: PromoBannerSettings;
+  leadProduct?: PublicProduct | null;
+}
+
+const { settings, leadProduct = null } = Astro.props;
+const dropImg = !leadProduct?.image_url ? resolvePulseDropImage() : null;
+const thumbSrc = leadProduct?.image_url || dropImg?.src || null;
+const thumbAlt = leadProduct?.name || dropImg?.alt || settings.title;
+
+const isDark = settings.tone === 'dark';
+const isSurface = settings.tone === 'surface';
+const bannerClass = isDark
+  ? 'bg-header text-header-ink border border-ink'
+  : isSurface
+    ? 'bg-muted text-ink border border-ink'
+    : 'bg-accent text-accent-ink border border-ink';
+const btnClass = isDark
+  ? 'bg-accent text-accent-ink'
+  : 'bg-header text-header-ink';
+---
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-4">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+    <!-- Left black drop index module (no fabricated stock counts) -->
+    <div class="relative lg:col-span-4 bg-header text-header-ink p-6 flex flex-col justify-between min-h-[124px]">
+      <div class="flex items-start justify-between gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-[0.14em] text-accent">
+          {settings.label || 'Limited drop'}
+        </span>
+        <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path stroke-linecap="square" d="M5 12h14m-6-6 6 6-6 6" />
+        </svg>
+      </div>
+      <div class="pt-4 flex items-end justify-between gap-4">
+        <p class="font-display text-3xl sm:text-4xl font-black uppercase leading-none tracking-tight text-accent">
+          Live Now
+        </p>
+        <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-header-ink/65">
+          Small batch
+        </span>
+      </div>
+    </div>
+
+    <!-- Right acid-lime high-contrast promo bar -->
+    <div class={`lg:col-span-8 p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 ${bannerClass}`}>
+      <div class="flex items-center gap-4 min-w-0">
+        {thumbSrc && (
+          <div class="hidden sm:block w-16 h-20 shrink-0 overflow-hidden bg-header border border-ink/20">
+            <ResponsiveImage
+              src={thumbSrc}
+              alt={thumbAlt}
+              width={64}
+              height={80}
+              preferredWidth={400}
+              class="w-full h-full object-cover"
+            />
+          </div>
+        )}
+        <div class="space-y-1 min-w-0">
+          <h2 class="font-display text-3xl sm:text-4xl font-black uppercase leading-none tracking-tight">
+            {settings.title}
+          </h2>
+          <p class="text-xs sm:text-sm opacity-85 max-w-[46ch] leading-snug">
+            {settings.description}
+          </p>
+        </div>
+      </div>
+
+      <a
+        href={settings.cta_href}
+        class={`shrink-0 inline-flex items-center justify-center px-6 py-3 text-xs font-black uppercase tracking-[0.14em] hover:opacity-90 transition-opacity ${btnClass}`}
+      >
+        {settings.cta_label}
+      </a>
+    </div>
+  </div>
+</section>

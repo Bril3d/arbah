@@ -1,0 +1,97 @@
+---
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+}
+
+const { ctx } = Astro.props;
+const year = new Date().getUTCFullYear();
+const navCategories = ctx.categories.slice(0, 5);
+---
+
+<footer class="mt-16 bg-surface text-ink border-t border-hairline">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
+    <div class="md:col-span-5 space-y-4">
+      <h2 class="font-display text-2xl font-black uppercase tracking-tight text-ink">
+        Stay in the loop
+      </h2>
+      <p class="text-xs sm:text-sm text-ink-muted max-w-[38ch] leading-relaxed">
+        {ctx.theme.tagline}
+      </p>
+      <form
+        method="get"
+        action="/products"
+        class="flex max-w-sm border border-ink bg-surface"
+        aria-label="Browse new releases"
+      >
+        <label for="pulse-footer-search" class="sr-only">Search new drops</label>
+        <input
+          id="pulse-footer-search"
+          type="search"
+          name="q"
+          placeholder={ctx.theme.header.search_placeholder}
+          class="flex-1 h-10 px-3 text-xs text-ink bg-transparent focus:outline-none"
+        />
+        <button
+          type="submit"
+          aria-label="Explore drops"
+          class="w-11 h-10 bg-accent text-accent-ink flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity cursor-pointer"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+            <path stroke-linecap="square" d="M5 12h14m-6-6 6 6-6 6" />
+          </svg>
+        </button>
+      </form>
+      <p class="text-[11px] text-ink-muted leading-relaxed">
+        {ctx.theme.footer.support_note}
+      </p>
+    </div>
+
+    <div class="md:col-span-2 space-y-3">
+      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">Shop</h3>
+      <ul class="space-y-2 text-xs text-ink-muted">
+        <li><a href="/products?sort=newest" class="hover:text-ink transition-colors">New In</a></li>
+        <li><a href="/products" class="hover:text-ink transition-colors">All Products</a></li>
+        {navCategories.slice(0, 4).map((cat) => (
+          <li>
+            <a href={`/categories/${encodeURIComponent(cat.slug)}`} class="hover:text-ink transition-colors">
+              {cat.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <div class="md:col-span-2 space-y-3">
+      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">Help</h3>
+      <ul class="space-y-2 text-xs text-ink-muted">
+        <li><a href="/cart" class="hover:text-ink transition-colors">Shopping Bag</a></li>
+        <li><a href="/checkout" class="hover:text-ink transition-colors">Checkout</a></li>
+        {ctx.theme.header.show_order_lookup && (
+          <li><a href="/orders/lookup" class="hover:text-ink transition-colors">Track Order</a></li>
+        )}
+      </ul>
+    </div>
+
+    <div class="md:col-span-3 space-y-3">
+      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">Storefront</h3>
+      <div class="space-y-2 text-xs text-ink-muted">
+        <p class="font-semibold text-ink uppercase tracking-wide">{ctx.theme.brandName}</p>
+        {ctx.theme.footer.show_store_meta && (
+          <p class="tabular-nums">
+            Currency: {ctx.store.currency_code} · Region: {ctx.store.time_zone}
+          </p>
+        )}
+        <p>Verified stock counts and server-calculated checkout totals.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="border-t border-hairline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-ink-muted">
+      <span>© {year} {ctx.theme.brandName}. All rights reserved.</span>
+      <span class="uppercase tracking-[0.1em]">Powered by Arbah</span>
+    </div>
+  </div>
+</footer>
