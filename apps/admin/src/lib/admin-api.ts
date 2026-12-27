@@ -34,6 +34,7 @@ import type {
   ShippingZone,
   Store,
   StoreDomain,
+  StoreLocaleSettings,
   StoreMember,
   StorePricingSettings,
   StoreThemeConfig,
@@ -99,6 +100,20 @@ export const adminApi = {
       storeId,
       body: payload,
     }),
+  getStoreLocaleSettings: (storeId: string) =>
+    apiRequest<{ locale: StoreLocaleSettings }>(
+      `/stores/${encodeURIComponent(storeId)}/settings/locale`,
+      { storeId },
+    ),
+  updateStoreLocaleSettings: (storeId: string, payload: StoreLocaleSettings) =>
+    apiRequest<{ locale: StoreLocaleSettings }>(
+      `/stores/${encodeURIComponent(storeId)}/settings/locale`,
+      {
+        method: 'PATCH',
+        storeId,
+        body: payload,
+      },
+    ),
 
   // Memberships
   listMembers: (storeId: string) =>

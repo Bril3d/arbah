@@ -171,11 +171,11 @@ export function OrderDetailPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product</TableHead>
-                    <TableHead className="text-right">Unit</TableHead>
-                    <TableHead className="text-right">Qty</TableHead>
-                    <TableHead className="text-right">Discount</TableHead>
-                    <TableHead className="text-right">Tax</TableHead>
-                    <TableHead className="text-right">Line subtotal</TableHead>
+                    <TableHead className="text-end">Unit</TableHead>
+                    <TableHead className="text-end">Qty</TableHead>
+                    <TableHead className="text-end">Discount</TableHead>
+                    <TableHead className="text-end">Tax</TableHead>
+                    <TableHead className="text-end">Line subtotal</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -188,19 +188,19 @@ export function OrderDetailPage() {
                           {item.variant_description ? ` · ${item.variant_description}` : ''}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums text-xs">
+                      <TableCell className="text-end tabular-nums text-xs">
                         {formatMoney(item.unit_price, item.currency_code)}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums text-xs">{item.quantity}</TableCell>
-                      <TableCell className="text-right tabular-nums text-xs text-success">
+                      <TableCell className="text-end tabular-nums text-xs">{item.quantity}</TableCell>
+                      <TableCell className="text-end tabular-nums text-xs text-success">
                         {Number(item.discount_amount) > 0
                           ? `−${formatMoney(item.discount_amount, item.currency_code)}`
                           : '—'}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums text-xs">
+                      <TableCell className="text-end tabular-nums text-xs">
                         {formatMoney(item.tax_amount, item.currency_code)} ({Number(item.tax_rate_percent).toFixed(2)}%)
                       </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">
+                      <TableCell className="text-end font-medium tabular-nums">
                         {formatMoney(item.line_subtotal, item.currency_code)}
                       </TableCell>
                     </TableRow>
@@ -208,7 +208,7 @@ export function OrderDetailPage() {
                 </TableBody>
               </Table>
 
-              <dl className="mt-4 pt-4 border-t border-border space-y-1.5 text-sm max-w-xs ml-auto tabular-nums">
+              <dl className="mt-4 pt-4 border-t border-border space-y-1.5 text-sm max-w-xs ms-auto tabular-nums">
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">Subtotal</dt>
                   <dd>{formatMoney(ord.subtotal, ord.currency_code)}</dd>
@@ -277,7 +277,7 @@ export function OrderDetailPage() {
                   <li key={ev.id} className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-border last:border-b-0">
                     <div>
                       <span className="font-medium">{ev.event_type}</span>
-                      <span className="text-xs text-muted-foreground ml-2">
+                      <span className="text-xs text-muted-foreground ms-2">
                         → {ev.new_order_status}
                         {ev.new_fulfillment_status ? ` / ${ev.new_fulfillment_status}` : ''}
                       </span>

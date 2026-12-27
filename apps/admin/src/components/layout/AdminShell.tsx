@@ -24,7 +24,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
+import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -50,6 +52,7 @@ interface NavGroup {
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { user, logout, isSigningOut } = useAuth();
   const { store, role, canManage, tenantStores } = useStoreSession();
+  const { t, dir } = useI18n();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -58,32 +61,32 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const groups: NavGroup[] = [
     {
-      label: 'Main',
+      label: t('common.nav.groups.main'),
       items: [
-        { label: 'Overview', to: `${base}`, icon: LayoutDashboard },
-        { label: 'Orders', to: `${base}/orders`, icon: ShoppingBag },
-        { label: 'Products', to: `${base}/products`, icon: Package },
-        { label: 'Categories', to: `${base}/categories`, icon: FolderTree },
-        { label: 'Inventory', to: `${base}/inventory`, icon: Boxes },
+        { label: t('common.nav.items.overview'), to: `${base}`, icon: LayoutDashboard },
+        { label: t('common.nav.items.orders'), to: `${base}/orders`, icon: ShoppingBag },
+        { label: t('common.nav.items.products'), to: `${base}/products`, icon: Package },
+        { label: t('common.nav.items.categories'), to: `${base}/categories`, icon: FolderTree },
+        { label: t('common.nav.items.inventory'), to: `${base}/inventory`, icon: Boxes },
       ],
     },
     {
-      label: 'Sales',
+      label: t('common.nav.groups.sales'),
       items: [
-        { label: 'Discounts', to: `${base}/discounts`, icon: Percent },
-        { label: 'Shipping', to: `${base}/shipping`, icon: Truck },
-        { label: 'Taxes', to: `${base}/taxes`, icon: Receipt },
-        { label: 'Payments', to: `${base}/payments`, icon: CreditCard },
+        { label: t('common.nav.items.discounts'), to: `${base}/discounts`, icon: Percent },
+        { label: t('common.nav.items.shipping'), to: `${base}/shipping`, icon: Truck },
+        { label: t('common.nav.items.taxes'), to: `${base}/taxes`, icon: Receipt },
+        { label: t('common.nav.items.payments'), to: `${base}/payments`, icon: CreditCard },
       ],
     },
     {
-      label: 'Store',
+      label: t('common.nav.groups.store'),
       items: [
-        { label: 'Themes', to: `${base}/themes`, icon: Palette },
-        { label: 'Media library', to: `${base}/media`, icon: ImageIcon },
-        { label: 'Domains', to: `${base}/domains`, icon: Globe, manageOnly: true },
-        { label: 'Team', to: `${base}/team`, icon: Users, manageOnly: true },
-        { label: 'Store settings', to: `${base}/settings`, icon: Settings },
+        { label: t('common.nav.items.themes'), to: `${base}/themes`, icon: Palette },
+        { label: t('common.nav.items.media'), to: `${base}/media`, icon: ImageIcon },
+        { label: t('common.nav.items.domains'), to: `${base}/domains`, icon: Globe, manageOnly: true },
+        { label: t('common.nav.items.team'), to: `${base}/team`, icon: Users, manageOnly: true },
+        { label: t('common.nav.items.settings'), to: `${base}/settings`, icon: Settings },
       ],
     },
   ];
@@ -104,16 +107,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const sidebarBody = (
     <div className="flex h-full flex-col bg-card">
       <div className="p-3 border-b border-border">
-        <DropdownMenu>
+        <DropdownMenu dir={dir}>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-2 text-left hover:bg-accent transition-colors cursor-pointer"
-              aria-label="Switch store"
+              className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-2 text-start hover:bg-accent transition-colors cursor-pointer"
+              aria-label={t('common.nav.switchStore')}
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-foreground truncate">{store.name}</div>
-                <div className="text-[11px] text-muted-foreground font-mono truncate">
+                <div className="text-[11px] text-muted-foreground font-mono truncate" dir="ltr">
                   {store.currency_code} · {store.slug}
                 </div>
               </div>
@@ -121,7 +124,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-60">
-            <DropdownMenuLabel>Stores in tenant</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('common.nav.storesInTenant')}</DropdownMenuLabel>
             {tenantStores.map((st) => (
               <DropdownMenuItem
                 key={st.id}
@@ -142,13 +145,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>All / create store</span>
+              <span>{t('common.nav.allOrCreateStore')}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      <nav aria-label="Store administration" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+      <nav aria-label={t('common.nav.ariaLabel')} className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
         {groups.map((grp) => {
           const visibleItems = grp.items.filter((item) => !item.manageOnly || canManage);
           if (visibleItems.length === 0) return null;
@@ -189,10 +192,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="min-w-0">
             <div className="text-xs font-medium text-foreground truncate">{user?.name}</div>
-            <div className="text-[11px] text-muted-foreground truncate">{user?.email}</div>
+            <div className="text-[11px] text-muted-foreground truncate" dir="ltr">
+              {user?.email}
+            </div>
           </div>
           <Badge variant="outline" className="shrink-0 capitalize">
-            {role === 'unknown' ? 'staff' : role}
+            {t(`common.roles.${role === 'unknown' ? 'staff' : role}`)}
           </Badge>
         </div>
         <Button
@@ -202,23 +207,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           disabled={isSigningOut}
           onClick={handleLogout}
         >
-          <LogOut className="h-3.5 w-3.5" />
-          <span>{isSigningOut ? 'Signing out…' : 'Sign out'}</span>
+          <LogOut className="h-3.5 w-3.5 rtl-flip" />
+          <span>{isSigningOut ? t('common.actions.signingOut') : t('common.actions.signOut')}</span>
         </Button>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen flex bg-background text-foreground">
+    <div dir={dir} className="min-h-screen flex bg-background text-foreground">
       <a
         href="#admin-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:text-primary-foreground"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:text-primary-foreground"
       >
-        Skip to content
+        {t('common.brand.skipToContent')}
       </a>
 
-      <aside className="hidden lg:block w-60 shrink-0 border-r border-border sticky top-0 h-screen">
+      <aside className="hidden lg:block w-60 shrink-0 border-e border-border sticky top-0 h-screen">
         {sidebarBody}
       </aside>
 
@@ -229,13 +234,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-64 max-w-[85vw] h-full border-r border-border bg-card shadow-lg flex flex-col">
+          <aside className="relative z-10 w-64 max-w-[85vw] h-full border-e border-border bg-card shadow-lg flex flex-col">
             <div className="flex items-center justify-between px-3 py-2.5 border-b border-border shrink-0">
-              <span className="text-xs font-semibold text-foreground">Workspace</span>
+              <span className="text-xs font-semibold text-foreground">{t('common.brand.workspace')}</span>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                aria-label="Close menu"
+                aria-label={t('common.actions.closeMenu')}
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
               >
                 <X className="h-4 w-4" />
@@ -254,20 +259,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               size="icon"
               className="lg:hidden"
               onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
+              aria-label={t('common.actions.openMenu')}
             >
               <Menu className="h-4 w-4" />
             </Button>
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm font-semibold tracking-tight text-foreground">Arbah</span>
+              <span className="text-sm font-semibold tracking-tight text-foreground">{t('common.brand.name')}</span>
               <span className="text-muted-foreground">/</span>
               <span className="text-sm text-muted-foreground truncate">{store.name}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="hidden sm:inline font-mono">{store.time_zone}</span>
-            <Badge variant="secondary" className="tabular-nums">
+            <LanguageSelector compact />
+            <span className="hidden sm:inline font-mono" dir="ltr">
+              {store.time_zone}
+            </span>
+            <Badge variant="secondary" className="tabular-nums" dir="ltr">
               {store.currency_code}
             </Badge>
           </div>

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '@/lib/admin-api';
-import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,6 +14,7 @@ import { EmptyState, InlineBanner, LoadingRows, PageHeader } from '@/components/
 
 export function OrdersPage() {
   const { store } = useStoreSession();
+  const { t, formatMoney, formatDateTime, dir } = useI18n();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [orderStatus, setOrderStatus] = useState('all');
@@ -38,8 +39,8 @@ export function OrdersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Orders"
-        description="Search orders, verify independent payment vs. fulfillment states, and manage cancellations."
+        title={t('commerce.orders.title')}
+        description={t('commerce.orders.subtitle')}
       />
 
       <Card>
@@ -56,43 +57,45 @@ export function OrdersPage() {
           />
 
           <Select
+            dir={dir}
             value={orderStatus}
             onValueChange={(v) => {
               setOrderStatus(v);
               setPage(1);
             }}
           >
-            <SelectTrigger className="sm:w-44" aria-label="Filter order status">
-              <SelectValue placeholder="Order status" />
+            <SelectTrigger className="sm:w-44" aria-label={t('commerce.orders.columns.orderStatus')}>
+              <SelectValue placeholder={t('commerce.orders.columns.orderStatus')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All order statuses</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="confirmed">Confirmed</SelectItem>
-              <SelectItem value="processing">Processing</SelectItem>
-              <SelectItem value="shipped">Shipped</SelectItem>
-              <SelectItem value="delivered">Delivered</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
+              <SelectItem value="all">{t('common.states.all')}</SelectItem>
+              <SelectItem value="pending">{t('commerce.orders.statuses.pending')}</SelectItem>
+              <SelectItem value="confirmed">{t('commerce.orders.statuses.confirmed')}</SelectItem>
+              <SelectItem value="processing">{t('commerce.orders.statuses.processing')}</SelectItem>
+              <SelectItem value="shipped">{t('commerce.orders.statuses.shipped')}</SelectItem>
+              <SelectItem value="delivered">{t('commerce.orders.statuses.delivered')}</SelectItem>
+              <SelectItem value="cancelled">{t('commerce.orders.statuses.cancelled')}</SelectItem>
             </SelectContent>
           </Select>
 
           <Select
+            dir={dir}
             value={paymentStatus}
             onValueChange={(v) => {
               setPaymentStatus(v);
               setPage(1);
             }}
           >
-            <SelectTrigger className="sm:w-44" aria-label="Filter payment status">
-              <SelectValue placeholder="Payment status" />
+            <SelectTrigger className="sm:w-44" aria-label={t('commerce.orders.columns.paymentStatus')}>
+              <SelectValue placeholder={t('commerce.orders.columns.paymentStatus')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All payment statuses</SelectItem>
-              <SelectItem value="unpaid">Unpaid</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="paid">Paid</SelectItem>
-              <SelectItem value="failed">Failed</SelectItem>
-              <SelectItem value="refunded">Refunded</SelectItem>
+              <SelectItem value="all">{t('common.states.all')}</SelectItem>
+              <SelectItem value="unpaid">{t('commerce.orders.statuses.unpaid')}</SelectItem>
+              <SelectItem value="pending">{t('commerce.orders.statuses.pending')}</SelectItem>
+              <SelectItem value="paid">{t('commerce.orders.statuses.paid')}</SelectItem>
+              <SelectItem value="failed">{t('commerce.orders.statuses.failed')}</SelectItem>
+              <SelectItem value="refunded">{t('commerce.orders.statuses.refunded')}</SelectItem>
             </SelectContent>
           </Select>
         </CardContent>
@@ -112,13 +115,13 @@ export function OrdersPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Order</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Order status</TableHead>
-                <TableHead>Payment</TableHead>
-                <TableHead>Fulfillment</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-                <TableHead className="text-right">Date</TableHead>
+                <TableHead>{t('commerce.orders.columns.order')}</TableHead>
+                <TableHead>{t('commerce.orders.columns.customer')}</TableHead>
+                <TableHead>{t('commerce.orders.columns.orderStatus')}</TableHead>
+                <TableHead>{t('commerce.orders.columns.paymentStatus')}</TableHead>
+                <TableHead>{t('commerce.orders.columns.fulfillmentStatus')}</TableHead>
+                <TableHead className="text-end">{t('commerce.orders.columns.total')}</TableHead>
+                <TableHead className="text-end">{t('commerce.orders.columns.date')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -156,10 +159,10 @@ export function OrdersPage() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{ord.fulfillment_status}</TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">
+                  <TableCell className="text-end font-medium tabular-nums">
                     {formatMoney(ord.grand_total, ord.currency_code)}
                   </TableCell>
-                  <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
+                  <TableCell className="text-end text-xs text-muted-foreground tabular-nums">
                     {formatDateTime(ord.created_at, store.time_zone)}
                   </TableCell>
                 </TableRow>

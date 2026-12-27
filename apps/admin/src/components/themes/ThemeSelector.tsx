@@ -182,7 +182,7 @@ export function ThemeSelector({
             >
               <div className="aspect-[240/132] border-b border-border bg-muted overflow-hidden relative">
                 <ThemeSchematicSvg themeKey={meta.key} />
-                <div className="absolute top-2 right-2 flex flex-wrap gap-1 justify-end">
+                <div className="absolute top-2 end-2 flex flex-wrap gap-1 justify-end">
                   <Badge variant="outline" className="bg-card/90 text-[10px] font-mono">
                     v{meta.version}
                   </Badge>

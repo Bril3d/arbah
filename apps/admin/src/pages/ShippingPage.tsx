@@ -406,7 +406,7 @@ export function ShippingPage() {
                   <TableHead>Regions / Postal</TableHead>
                   <TableHead>Priority</TableHead>
                   <TableHead>Status</TableHead>
-                  {canManage && <TableHead className="text-right">Actions</TableHead>}
+                  {canManage && <TableHead className="text-end">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -422,7 +422,7 @@ export function ShippingPage() {
                       <Badge variant={z.enabled ? 'success' : 'outline'}>{z.enabled ? 'Enabled' : 'Disabled'}</Badge>
                     </TableCell>
                     {canManage && (
-                      <TableCell className="text-right">
+                      <TableCell className="text-end">
                         <div className="inline-flex items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openEditZone(z)}>
                             Edit
@@ -468,9 +468,9 @@ export function ShippingPage() {
                   <TableHead>Method</TableHead>
                   <TableHead>Zone</TableHead>
                   <TableHead>Type</TableHead>
-                  <TableHead className="text-right">Base price</TableHead>
+                  <TableHead className="text-end">Base price</TableHead>
                   <TableHead>Status</TableHead>
-                  {canManage && <TableHead className="text-right">Actions</TableHead>}
+                  {canManage && <TableHead className="text-end">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -482,14 +482,14 @@ export function ShippingPage() {
                     </TableCell>
                     <TableCell className="text-xs">{zoneById.get(m.zone_id)?.name ?? m.zone_id}</TableCell>
                     <TableCell className="text-xs font-mono">{m.method_type}</TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className="text-end tabular-nums">
                       {formatMoney(m.price, m.currency_code || store.currency_code)}
                     </TableCell>
                     <TableCell>
                       <Badge variant={m.enabled ? 'success' : 'outline'}>{m.enabled ? 'Enabled' : 'Disabled'}</Badge>
                     </TableCell>
                     {canManage && (
-                      <TableCell className="text-right">
+                      <TableCell className="text-end">
                         <div className="inline-flex items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openEditMethod(m)}>
                             Edit

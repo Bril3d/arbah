@@ -228,7 +228,7 @@ export function CategoriesPage() {
                 <TableHead>Slug</TableHead>
                 <TableHead>Sort</TableHead>
                 <TableHead>Status</TableHead>
-                {canManage && <TableHead className="text-right">Actions</TableHead>}
+                {canManage && <TableHead className="text-end">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -263,7 +263,7 @@ export function CategoriesPage() {
                     </Badge>
                   </TableCell>
                   {canManage && (
-                    <TableCell className="text-right">
+                    <TableCell className="text-end">
                       <div className="inline-flex items-center gap-1">
                         <Button size="sm" variant="ghost" onClick={() => openEdit(category)}>
                           Edit

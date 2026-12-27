@@ -778,9 +778,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                       <TableHead>SKU</TableHead>
                       <TableHead>Options</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Price</TableHead>
-                      <TableHead className="text-right">Weight</TableHead>
-                      {canManage && <TableHead className="text-right">Actions</TableHead>}
+                      <TableHead className="text-end">Price</TableHead>
+                      <TableHead className="text-end">Weight</TableHead>
+                      {canManage && <TableHead className="text-end">Actions</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -801,14 +801,14 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                             {variant.status}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">
+                        <TableCell className="text-end tabular-nums">
                           {formatMoney(variant.price, variant.currency_code || store.currency_code)}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
+                        <TableCell className="text-end tabular-nums text-xs text-muted-foreground">
                           {variant.weight_grams != null ? `${variant.weight_grams}g` : '—'}
                         </TableCell>
                         {canManage && (
-                          <TableCell className="text-right">
+                          <TableCell className="text-end">
                             <div className="inline-flex items-center gap-1">
                               <Button size="sm" variant="ghost" onClick={() => openEditVariant(variant)}>
                                 Edit

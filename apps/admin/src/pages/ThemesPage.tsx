@@ -520,7 +520,7 @@ export function ThemesPage() {
               >
                 <TabsList aria-label="Theme editor workspace">
                   <TabsTrigger value="branding">
-                    <Paintbrush className="h-3.5 w-3.5 mr-1.5" />
+                    <Paintbrush className="h-3.5 w-3.5 me-1.5" />
                     Branding & tokens
                   </TabsTrigger>
                   <TabsTrigger value="sections">Pages & sections</TabsTrigger>
@@ -683,7 +683,7 @@ export function ThemesPage() {
                     window.open(url, '_blank', 'noopener,noreferrer');
                     setPreviewSession(null);
                   }}
-                  className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2.5 text-left text-sm hover:border-primary hover:bg-accent/40 cursor-pointer"
+                  className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2.5 text-start text-sm hover:border-primary hover:bg-accent/40 cursor-pointer"
                 >
                   <span className="font-mono text-xs truncate">{domain}</span>
                   <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0" />

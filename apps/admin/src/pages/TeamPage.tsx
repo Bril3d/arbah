@@ -160,7 +160,7 @@ export function TeamPage() {
                 <TableHead>Member</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Added</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-end">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -198,7 +198,7 @@ export function TeamPage() {
                     <TableCell className="text-xs text-muted-foreground">
                       {formatDateTime(member.created_at, store.time_zone)}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-end">
                       {!lockedOwnerRow && (
                         <Button
                           size="sm"

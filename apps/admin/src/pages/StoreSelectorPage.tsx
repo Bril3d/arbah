@@ -10,6 +10,8 @@ import { ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { slugify } from '@/lib/format';
 import { rememberStore } from '@/lib/store-registry';
+import { useI18n } from '@/i18n';
+import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,6 +33,7 @@ type OnboardValues = z.infer<typeof onboardSchema>;
 
 export function StoreSelectorPage() {
   const { user, logout, isSigningOut } = useAuth();
+  const { t, dir } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
 
@@ -104,20 +107,21 @@ export function StoreSelectorPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div dir={dir} className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <div className="h-7 w-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold">
               A
             </div>
-            <span className="text-sm font-semibold">Arbah</span>
+            <span className="text-sm font-semibold">{t('common.brand.name')}</span>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-muted-foreground hidden sm:inline">{user?.email}</span>
+          <div className="flex items-center gap-2.5">
+            <LanguageSelector compact />
+            <span className="text-xs text-muted-foreground hidden sm:inline" dir="ltr">{user?.email}</span>
             <Button variant="outline" size="sm" disabled={isSigningOut} onClick={handleSignOut}>
-              <LogOut className="h-3.5 w-3.5" />
-              <span>{isSigningOut ? 'Signing out…' : 'Sign out'}</span>
+              <LogOut className="h-3.5 w-3.5 rtl-flip" />
+              <span>{isSigningOut ? t('common.actions.signingOut') : t('common.actions.signOut')}</span>
             </Button>
           </div>
         </div>
@@ -125,18 +129,18 @@ export function StoreSelectorPage() {
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Select or create a store</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('common.auth.selectStoreTitle')}</h1>
           <p className="text-sm text-muted-foreground">
-            Every workspace verifies your store membership server-side via your session cookie.
+            {t('common.auth.selectStoreSubtitle')}
           </p>
         </div>
 
         {errorMsg && <InlineBanner tone="error" message={errorMsg} />}
 
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'select' | 'create')} className="space-y-6">
+        <Tabs dir={dir} value={activeTab} onValueChange={(v) => setActiveTab(v as 'select' | 'create')} className="space-y-6">
           <TabsList>
-            <TabsTrigger value="select">Open store</TabsTrigger>
-            <TabsTrigger value="create">Create business & store</TabsTrigger>
+            <TabsTrigger value="select">{t('common.auth.openStore')}</TabsTrigger>
+            <TabsTrigger value="create">{t('common.auth.createTenantTitle')}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="select" className="space-y-6">
@@ -220,8 +224,8 @@ export function StoreSelectorPage() {
                             disabled={verifyingId === st.id}
                             onClick={() => handleOpenStore(st.id)}
                           >
-                            <span>{verifyingId === st.id ? 'Opening…' : 'Open store'}</span>
-                            <ArrowRight className="h-3.5 w-3.5" />
+                            <span>{verifyingId === st.id ? t('common.states.loading') : t('common.auth.openStore')}</span>
+                            <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
                           </Button>
                         </CardContent>
                       </Card>

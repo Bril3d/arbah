@@ -6,6 +6,7 @@ import { adminApi } from '@/lib/admin-api';
 import type { AnalyticsGranularity } from '@/lib/analytics-types';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import {
   useAnalyticsCashFlow,
   useAnalyticsInventory,
@@ -96,6 +97,7 @@ function DeltaLabel({
 
 export function OverviewPage() {
   const { store, canManage } = useStoreSession();
+  const { t } = useI18n();
   const qc = useQueryClient();
 
   const initial30d = useMemo(() => computePresetRange('30d'), []);
@@ -199,8 +201,8 @@ export function OverviewPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Overview"
-        description={`Store-wide analytics for ${store.name} (${tz}).`}
+        title={t('commerce.overview.title')}
+        description={`${t('commerce.overview.subtitle')} — ${store.name} (${tz})`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -211,7 +213,7 @@ export function OverviewPage() {
               disabled={isRefreshing}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
+              <span>{t('common.actions.refresh')}</span>
             </Button>
             {canManage && (
               <Button asChild size="sm">
@@ -794,9 +796,9 @@ export function OverviewPage() {
                       <TableRow>
                         <TableHead>Product</TableHead>
                         <TableHead>SKU</TableHead>
-                        <TableHead className="text-right">Units</TableHead>
-                        <TableHead className="text-right">Orders</TableHead>
-                        <TableHead className="text-right">Net sales</TableHead>
+                        <TableHead className="text-end">Units</TableHead>
+                        <TableHead className="text-end">Orders</TableHead>
+                        <TableHead className="text-end">Net sales</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -812,9 +814,9 @@ export function OverviewPage() {
                             )}
                           </TableCell>
                           <TableCell className="font-mono text-xs text-muted-foreground">{item.sku}</TableCell>
-                          <TableCell className="text-right tabular-nums">{item.units_sold}</TableCell>
-                          <TableCell className="text-right tabular-nums">{item.order_count}</TableCell>
-                          <TableCell className="text-right font-medium tabular-nums">
+                          <TableCell className="text-end tabular-nums">{item.units_sold}</TableCell>
+                          <TableCell className="text-end tabular-nums">{item.order_count}</TableCell>
+                          <TableCell className="text-end font-medium tabular-nums">
                             {formatMoney(item.net_item_sales, currency)}
                           </TableCell>
                         </TableRow>
@@ -906,9 +908,9 @@ export function OverviewPage() {
                         <TableHead>Product / Variant</TableHead>
                         <TableHead>SKU</TableHead>
                         <TableHead>State</TableHead>
-                        <TableHead className="text-right">Stock</TableHead>
-                        <TableHead className="text-right">Reserved</TableHead>
-                        <TableHead className="text-right">Available</TableHead>
+                        <TableHead className="text-end">Stock</TableHead>
+                        <TableHead className="text-end">Reserved</TableHead>
+                        <TableHead className="text-end">Available</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -932,9 +934,9 @@ export function OverviewPage() {
                               {item.stock_state === 'out_of_stock' ? 'Out of stock' : 'Low stock'}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-right tabular-nums">{item.stock_quantity}</TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">{item.reserved_quantity}</TableCell>
-                          <TableCell className="text-right font-semibold tabular-nums">{item.available_quantity}</TableCell>
+                          <TableCell className="text-end tabular-nums">{item.stock_quantity}</TableCell>
+                          <TableCell className="text-end tabular-nums text-muted-foreground">{item.reserved_quantity}</TableCell>
+                          <TableCell className="text-end font-semibold tabular-nums">{item.available_quantity}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -1006,8 +1008,8 @@ export function OverviewPage() {
                   <TableHead>Order status</TableHead>
                   <TableHead>Payment</TableHead>
                   <TableHead>Fulfillment</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="text-right">Placed</TableHead>
+                  <TableHead className="text-end">Total</TableHead>
+                  <TableHead className="text-end">Placed</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1037,10 +1039,10 @@ export function OverviewPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{ord.fulfillment_status}</TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
+                    <TableCell className="text-end font-medium tabular-nums">
                       {formatMoney(ord.grand_total, ord.currency_code)}
                     </TableCell>
-                    <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
+                    <TableCell className="text-end text-xs text-muted-foreground tabular-nums">
                       {formatDateTime(ord.created_at, tz)}
                     </TableCell>
                   </TableRow>
