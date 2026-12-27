@@ -111,12 +111,20 @@ Added optional, forward-only, reversible `translations JSONB NOT NULL DEFAULT '{
 - Dedicated endpoints (`services/api/internal/modules/catalog/translations_http.go`):
   - `GET/PATCH /api/v1/categories/:id/translations`
   - `GET/PATCH /api/v1/products/:id/translations`
-  - Never modify unrelated base columns; invalidate Redis `product_list`, `categories`, and `product_detail` caches on update.
-- Admin editor: `apps/admin/src/components/catalog/ProductTranslationsCard.tsx` mounted on `ProductDetailPage`.
-- Storefront projection: `localizeCategory()` and `localizeProduct()` run automatically at page boundaries (`store-context.ts`, `index.astro`, `products/index.astro`, `products/[slug].astro`, `categories/[slug].astro`) using deterministic fallback:
-  1. Requested language translation (when non-blank).
-  2. Store default language translation (when non-blank).
-  3. Existing original unlocalized column value.
+  - Strict JSON decoding (`DecodeStrictJSON` rejects unknown fields and trailing tokens); unsupported locale codes return HTTP `400`.
+  - Concurrency-safe partial merge: `UpdateCategoryTranslations` and `UpdateProductTranslations` lock the target row (`SELECT translations ... FOR UPDATE`) inside `WithTenantTx` and merge via `MergeCategoryTranslations` / `MergeProductTranslations`. Omitted locales are preserved; sending an explicit all-blank entry (e.g. `{"en": {}}`) removes only that locale key.
+  - Never modify unrelated base columns; `invalidateCatalogCache` bumps all three Redis catalog cache namespaces (`product_list`, `product_detail`, and `categories`) on update.
+- Admin editors:
+  - `apps/admin/src/components/catalog/ProductTranslationsCard.tsx` mounted on `ProductDetailPage`.
+  - `apps/admin/src/components/catalog/CategoryTranslationsDialog.tsx` wired from `CategoriesPage`.
+  - Both track `dirtyLocales`, preserve unsaved edits across tab switches, display default-locale badges and missing-translation indicators, respect `canManage`, and send only modified locales on save.
+- Storefront projection & islands:
+  - `localizeCategory()` and `localizeProduct()` run automatically at page boundaries (`store-context.ts`, `index.astro`, `products/index.astro`, `products/[slug].astro`, `categories/[slug].astro`) using deterministic fallback:
+    1. Requested language translation (when non-blank).
+    2. Store default language translation (when non-blank).
+    3. Existing original unlocalized column value.
+  - Interactive React islands (`CartIsland`, `PulseCartIsland`, `OrderLookupIsland`, `CheckoutIsland`, `PulseCheckoutIsland`) and shared flow hooks (`useCartFlow`, `useCheckoutFlow`) consume `locale` and `defaultLocale` from Astro pages, use `createTranslator(locale)` and `formatMoneyLocalized`, isolate LTR inputs (`email`, `phone`, `ISO`, `postal`, `coupon`, `order_number`, `access_token`), and preserve the active locale prefix on navigation.
+  - Note: `ProductPurchaseIsland` and `PulseProductPurchaseIsland` remain follow-up work for PDP interactive micro-copy localization.
 - `sitemap.xml.ts` emits URLs for every merchant-enabled locale (excluding disabled locales).
 - Astro 7 middleware preserves `locals.urlLocale` and `locals.basePathname` across `context.rewrite()` passes (`if (locals.urlLocale === undefined)`).
 
@@ -124,7 +132,48 @@ No existing merchant records are overwritten and no external AI translation API 
 
 ---
 
-## 6. How to Add a Fourth Language
+## 6. Merchant-Editable Theme Content Audit & Proposal
+
+Audit of `services/api/internal/modules/themes/{models,defaults,validation}.go` classifies every theme configuration field into four categories:
+
+| Category | Fields | Current Status |
+| --- | --- | --- |
+| **Platform UI text** | Navigation chrome, buttons, badges, cart/checkout/order forms, empty/error states, pagination, preview banner | Localized via `apps/storefront/src/i18n/locales/{en,fr,ar}.ts` |
+| **Merchant-editable copy** | `global_settings.branding.{brand_name, tagline, announcement}`, `header.search_placeholder`, `footer.support_note`, `seo.{title, description}`; section settings: `hero_showcase.{heading, subheading, primary_cta_label, secondary_cta_label, image_alt, highlights[]}`, `category_grid.{heading, subheading}`, `featured_products.{heading, subheading}`, `feature_strip.{heading, items[].title, items[].description}`, `promo_banner.{label, title, description, cta_label}`, `brand_story.{heading, body, image_alt, callouts[].label, callouts[].value}`, `faq_or_notices.{heading, items[].question, items[].answer}` | Single-locale string in `store_theme_configs.{draft,published}_config` JSONB |
+| **Structural config** | `id`, `type`, `enabled`, `max_items`, `layout`, `filter`, `category_slug`, `limit`, `columns`, `tone`, `icon`, `show_search`, `show_order_lookup`, `show_store_meta`, `show_search_bar`, `grid_columns`, `show_sku_on_cards`, `show_stock_badge`, `show_category_pills`, `show_specs_table`, `show_weight`, `show_compatibility_notice` | Language-independent (never translate) |
+| **Assets, tokens & URLs** | `branding.logo_url`, `tokens.*`, `image_url`, `primary_cta_href`, `secondary_cta_href`, `cta_href` | Language-independent (never translate) |
+
+### Recommended Non-Destructive Localization Model (Deferred Follow-Up)
+When merchant-editable theme translation is prioritized, add an optional `translations` map to `ThemeConfigDocument` (keeping existing fields as the fallback/default-locale source so zero existing configs, previews, or published stores break):
+
+```json
+{
+  "translations": {
+    "fr": {
+      "global_settings": {
+        "branding": { "tagline": "...", "announcement": "..." },
+        "header": { "search_placeholder": "..." },
+        "footer": { "support_note": "..." },
+        "seo": { "title": "...", "description": "..." }
+      },
+      "sections": {
+        "hero-main": {
+          "heading": "...",
+          "subheading": "...",
+          "primary_cta_label": "...",
+          "highlights": ["..."]
+        }
+      }
+    }
+  }
+}
+```
+
+Projection rule matches catalog content (`requested locale` → `store default locale` → `base field`). Validation must reuse existing single-line/multi-line length bounds and allowlisted locale keys (`en`, `fr`, `ar`).
+
+---
+
+## 7. How to Add a Fourth Language
 
 1. Add the locale code (e.g. `'es'`) to `SUPPORTED_LOCALES` and `LOCALE_META` in:
    - `services/api/internal/modules/stores/locale.go`
