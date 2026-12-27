@@ -1,5 +1,14 @@
 import { apiRequest } from './api-client';
 import type {
+  AnalyticsGranularity,
+  AnalyticsInventoryResponse,
+  AnalyticsOrdersResponse,
+  AnalyticsOverviewResponse,
+  AnalyticsProductsResponse,
+  AnalyticsRecentActivityResponse,
+  AnalyticsRevenueResponse,
+} from './analytics-types';
+import type {
   Category,
   Discount,
   DomainChallenge,
@@ -547,4 +556,82 @@ export const adminApi = {
         body: {},
       },
     ),
+
+  // Analytics (owner/admin only: store:manage)
+  getAnalyticsOverview: (
+    storeId: string,
+    params: { from?: string; to?: string; compare?: boolean; low_stock_threshold?: number } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.compare === false) qs.set('compare', 'false');
+    if (params.low_stock_threshold) qs.set('low_stock_threshold', String(params.low_stock_threshold));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AnalyticsOverviewResponse>(`/admin/analytics/overview${suffix}`, { storeId });
+  },
+  getAnalyticsRevenue: (
+    storeId: string,
+    params: { from?: string; to?: string; granularity?: AnalyticsGranularity } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.granularity) qs.set('granularity', params.granularity);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AnalyticsRevenueResponse>(`/admin/analytics/revenue${suffix}`, { storeId });
+  },
+  getAnalyticsOrders: (
+    storeId: string,
+    params: { from?: string; to?: string; granularity?: AnalyticsGranularity } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.granularity) qs.set('granularity', params.granularity);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AnalyticsOrdersResponse>(`/admin/analytics/orders${suffix}`, { storeId });
+  },
+  getAnalyticsProducts: (
+    storeId: string,
+    params: { from?: string; to?: string; sort?: 'revenue' | 'units'; page?: number; limit?: number } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.sort) qs.set('sort', params.sort);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AnalyticsProductsResponse>(`/admin/analytics/products${suffix}`, { storeId });
+  },
+  getAnalyticsInventory: (
+    storeId: string,
+    params: {
+      low_stock_threshold?: number;
+      filter?: 'all' | 'low_stock' | 'out_of_stock';
+      page?: number;
+      limit?: number;
+    } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.low_stock_threshold) qs.set('low_stock_threshold', String(params.low_stock_threshold));
+    if (params.filter) qs.set('filter', params.filter);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AnalyticsInventoryResponse>(`/admin/analytics/inventory${suffix}`, { storeId });
+  },
+  getAnalyticsRecentActivity: (
+    storeId: string,
+    params: { low_stock_threshold?: number; limit?: number } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.low_stock_threshold) qs.set('low_stock_threshold', String(params.low_stock_threshold));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AnalyticsRecentActivityResponse>(`/admin/analytics/recent-activity${suffix}`, {
+      storeId,
+    });
+  },
 };

@@ -1,118 +1,801 @@
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
+import type { AnalyticsGranularity } from '@/lib/analytics-types';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import {
+  useAnalyticsInventory,
+  useAnalyticsOrders,
+  useAnalyticsOverview,
+  useAnalyticsProducts,
+  useAnalyticsRecentActivity,
+  useAnalyticsRevenue,
+} from '@/components/analytics/useAnalyticsQueries';
+import { StatusBreakdownCard } from '@/components/analytics/StatusBreakdownCard';
+const LazyRevenueTrendChart = lazy(() =>
+  import('@/components/analytics/AnalyticsCharts').then((m) => ({ default: m.RevenueTrendChart })),
+);
+const LazyOrderTrendChart = lazy(() =>
+  import('@/components/analytics/AnalyticsCharts').then((m) => ({ default: m.OrderTrendChart })),
+);
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, InlineBanner, LoadingRows, PageHeader } from '@/components/shared/ui-states';
 
+type RangePreset = '7d' | '30d' | '90d' | 'ytd' | 'custom';
+
+function toLocalISODate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function computePresetRange(preset: Exclude<RangePreset, 'custom'>): { from: string; to: string } {
+  const today = new Date();
+  const to = toLocalISODate(today);
+  if (preset === 'ytd') {
+    return { from: `${today.getFullYear()}-01-01`, to };
+  }
+  const days = preset === '7d' ? 6 : preset === '90d' ? 89 : 29;
+  const start = new Date(today);
+  start.setDate(start.getDate() - days);
+  return { from: toLocalISODate(start), to };
+}
+
+function DeltaLabel({
+  percent,
+  deltaText,
+  previousText,
+  invertTone = false,
+}: {
+  percent: string | null | undefined;
+  deltaText?: string;
+  previousText?: string;
+  invertTone?: boolean;
+}) {
+  if (percent === undefined) return null;
+  if (percent === null) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        No prior-period baseline{previousText ? ` (prev: ${previousText})` : ''}
+      </span>
+    );
+  }
+  const num = Number(percent);
+  const isPositive = num > 0;
+  const isNegative = num < 0;
+  const good = invertTone ? isNegative : isPositive;
+  const bad = invertTone ? isPositive : isNegative;
+  const colorClass = good
+    ? 'text-emerald-700'
+    : bad
+      ? 'text-rose-700'
+      : 'text-muted-foreground';
+  const sign = isPositive ? '+' : '';
+
+  return (
+    <span className={`text-xs font-medium tabular-nums ${colorClass}`}>
+      {sign}
+      {percent}% vs prev{deltaText ? ` (${deltaText})` : ''}
+    </span>
+  );
+}
+
 export function OverviewPage() {
   const { store, canManage } = useStoreSession();
+  const qc = useQueryClient();
 
-  const ordersQuery = useQuery({
-    queryKey: ['store', store.id, 'orders', { page: 1, limit: 10 }],
-    queryFn: () => adminApi.listOrders(store.id, { page: 1, limit: 10 }),
+  const initial30d = useMemo(() => computePresetRange('30d'), []);
+  const [preset, setPreset] = useState<RangePreset>('30d');
+  const [fromDate, setFromDate] = useState<string>(initial30d.from);
+  const [toDate, setToDate] = useState<string>(initial30d.to);
+  const [granularity, setGranularity] = useState<AnalyticsGranularity>('day');
+  const [compare, setCompare] = useState<boolean>(true);
+  const [productSort, setProductSort] = useState<'revenue' | 'units'>('revenue');
+  const [inventoryFilter, setInventoryFilter] = useState<'all' | 'low_stock' | 'out_of_stock'>('all');
+  const [inventoryPage, setInventoryPage] = useState<number>(1);
+  const lowStockThreshold = 5;
+
+  const rangeValid = Boolean(fromDate && toDate && fromDate <= toDate);
+  const analyticsEnabled = canManage && rangeValid;
+
+  const overviewQuery = useAnalyticsOverview(store.id, analyticsEnabled, {
+    from: fromDate,
+    to: toDate,
+    compare,
+    lowStockThreshold,
+  });
+  const revenueQuery = useAnalyticsRevenue(store.id, analyticsEnabled, {
+    from: fromDate,
+    to: toDate,
+    granularity,
+  });
+  const ordersAnalyticsQuery = useAnalyticsOrders(store.id, analyticsEnabled, {
+    from: fromDate,
+    to: toDate,
+    granularity,
+  });
+  const productsQuery = useAnalyticsProducts(store.id, analyticsEnabled, {
+    from: fromDate,
+    to: toDate,
+    sort: productSort,
+    page: 1,
+    limit: 5,
+  });
+  const inventoryQuery = useAnalyticsInventory(store.id, canManage, {
+    lowStockThreshold,
+    filter: inventoryFilter,
+    page: inventoryPage,
+    limit: 8,
+  });
+  const activityQuery = useAnalyticsRecentActivity(store.id, canManage, {
+    lowStockThreshold,
+    limit: 8,
   });
 
-  const productsQuery = useQuery({
-    queryKey: ['store', store.id, 'products', { page: 1, limit: 10 }],
-    queryFn: () => adminApi.listProducts(store.id, { page: 1, limit: 10 }),
+  // Recent orders remain readable for all roles including staff.
+  const recentOrdersQuery = useQuery({
+    queryKey: ['store', store.id, 'orders', { page: 1, limit: 8 }],
+    queryFn: () => adminApi.listOrders(store.id, { page: 1, limit: 8 }),
   });
 
-  const paymentsQuery = useQuery({
-    queryKey: ['store', store.id, 'payments', { page: 1, limit: 10 }],
-    queryFn: () => adminApi.listPayments(store.id, { page: 1, limit: 10 }),
-  });
+  const handlePresetChange = (next: RangePreset) => {
+    setPreset(next);
+    if (next !== 'custom') {
+      const r = computePresetRange(next);
+      setFromDate(r.from);
+      setToDate(r.to);
+      if (next === '90d' || next === 'ytd') {
+        setGranularity('week');
+      } else {
+        setGranularity('day');
+      }
+    }
+  };
 
-  const orders = ordersQuery.data?.orders ?? [];
-  const ordersTotal = ordersQuery.data?.pagination.total ?? 0;
-  const productsTotal = productsQuery.data?.pagination.total ?? 0;
-  const payments = paymentsQuery.data?.payments ?? [];
+  const handleRefresh = () => {
+    void qc.invalidateQueries({ queryKey: ['store', store.id, 'analytics'] });
+    void qc.invalidateQueries({ queryKey: ['store', store.id, 'orders'] });
+  };
 
-  const pendingOrdersCount = orders.filter((o) => o.order_status === 'pending').length;
-  const pendingCODCount = payments.filter((p) => p.status === 'pending' && p.payment_method === 'cod').length;
+  const currency = overviewQuery.data?.currency_code ?? store.currency_code;
+  const tz = overviewQuery.data?.time_zone ?? store.time_zone;
+  const metrics = overviewQuery.data?.metrics;
+  const cmp = overviewQuery.data?.comparisons;
+  const invSummary = overviewQuery.data?.inventory ?? inventoryQuery.data?.summary;
+  const orders = recentOrdersQuery.data?.orders ?? [];
+  const isRefreshing =
+    overviewQuery.isFetching ||
+    revenueQuery.isFetching ||
+    ordersAnalyticsQuery.isFetching ||
+    productsQuery.isFetching ||
+    inventoryQuery.isFetching;
 
-  // Compute sum ONLY over actually fetched non-cancelled recent orders — never claim store-wide revenue.
-  const recentOrderSampleSum = orders
-    .filter((o) => o.order_status !== 'cancelled')
-    .reduce((acc, o) => acc + Number(o.grand_total || 0), 0)
-    .toFixed(2);
+  const invTotal = inventoryQuery.data?.pagination.total ?? 0;
+  const invLimit = inventoryQuery.data?.pagination.limit ?? 8;
+  const invTotalPages = Math.max(1, Math.ceil(invTotal / invLimit));
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Overview"
-        description={`Live operational snapshot for ${store.name}.`}
+        description={`Store-wide analytics for ${store.name} (${tz}).`}
         actions={
-          canManage ? (
-            <Button asChild size="sm">
-              <Link to="/stores/$storeId/products" params={{ storeId: store.id }}>
-                Manage catalog
-              </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
             </Button>
-          ) : null
+            {canManage && (
+              <Button asChild size="sm">
+                <Link to="/stores/$storeId/products" params={{ storeId: store.id }}>
+                  Manage catalog
+                </Link>
+              </Button>
+            )}
+          </div>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader>
-            <CardDescription>Total orders</CardDescription>
-            <CardTitle className="text-2xl font-semibold tabular-nums">
-              {ordersQuery.isLoading ? '…' : ordersTotal}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {pendingOrdersCount} pending in latest 10
-          </CardContent>
-        </Card>
+      {!canManage ? (
+        <InlineBanner
+          tone="info"
+          title="Financial analytics restricted"
+          message="Store-wide revenue, payment, and inventory analytics require owner or admin permissions. Recent orders remain available below."
+        />
+      ) : (
+        <>
+          {/* Filter Toolbar */}
+          <Card>
+            <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {(['7d', '30d', '90d', 'ytd', 'custom'] as const).map((p) => (
+                  <Button
+                    key={p}
+                    type="button"
+                    size="sm"
+                    variant={preset === p ? 'default' : 'outline'}
+                    onClick={() => handlePresetChange(p)}
+                  >
+                    {p === '7d'
+                      ? '7 days'
+                      : p === '30d'
+                        ? '30 days'
+                        : p === '90d'
+                          ? '90 days'
+                          : p === 'ytd'
+                            ? 'YTD'
+                            : 'Custom'}
+                  </Button>
+                ))}
+              </div>
 
-        <Card>
-          <CardHeader>
-            <CardDescription>Catalog products</CardDescription>
-            <CardTitle className="text-2xl font-semibold tabular-nums">
-              {productsQuery.isLoading ? '…' : productsTotal}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Includes draft, active & archived
-          </CardContent>
-        </Card>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="analytics-from" className="text-xs text-muted-foreground">
+                    From
+                  </label>
+                  <Input
+                    id="analytics-from"
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => {
+                      setPreset('custom');
+                      setFromDate(e.target.value);
+                    }}
+                    className="h-8 w-[140px] text-xs"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="analytics-to" className="text-xs text-muted-foreground">
+                    To
+                  </label>
+                  <Input
+                    id="analytics-to"
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => {
+                      setPreset('custom');
+                      setToDate(e.target.value);
+                    }}
+                    className="h-8 w-[140px] text-xs"
+                  />
+                </div>
 
-        <Card>
-          <CardHeader>
-            <CardDescription>Recent 10 orders volume</CardDescription>
-            <CardTitle className="text-2xl font-semibold tabular-nums">
-              {ordersQuery.isLoading ? '…' : formatMoney(recentOrderSampleSum, store.currency_code)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Excludes cancelled orders in page 1
-          </CardContent>
-        </Card>
+                <Select
+                  value={granularity}
+                  onValueChange={(v) => setGranularity(v as AnalyticsGranularity)}
+                >
+                  <SelectTrigger className="h-8 w-[110px] text-xs" aria-label="Time granularity">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="day">Daily</SelectItem>
+                    <SelectItem value="week">Weekly</SelectItem>
+                    <SelectItem value="month">Monthly</SelectItem>
+                    <SelectItem value="hour">Hourly</SelectItem>
+                  </SelectContent>
+                </Select>
 
-        <Card>
-          <CardHeader>
-            <CardDescription>Pending COD payments</CardDescription>
-            <CardTitle className="text-2xl font-semibold tabular-nums">
-              {paymentsQuery.isLoading ? '…' : pendingCODCount}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Requires staff collection confirmation
-          </CardContent>
-        </Card>
-      </div>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+                  <Switch checked={compare} onCheckedChange={setCompare} aria-label="Compare previous period" />
+                  <span>Compare prev</span>
+                </label>
+              </div>
+            </CardContent>
+          </Card>
 
-      <InlineBanner
-        tone="info"
-        title="Backend analytics note"
-        message="Dedicated store-wide revenue aggregation, time-series charts, and store-wide low-stock queries are not yet implemented in the Go API. Figures above reflect live paginated endpoints."
-      />
+          {!rangeValid && (
+            <InlineBanner
+              tone="error"
+              title="Invalid date range"
+              message="The start date must be on or before the end date."
+            />
+          )}
 
+          {overviewQuery.isError && (
+            <InlineBanner
+              tone="error"
+              title="Unable to load store analytics"
+              message={overviewQuery.error instanceof Error ? overviewQuery.error.message : 'Request failed.'}
+            />
+          )}
+
+          {/* KPI Cards — never show 0 while loading or on error */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Net cash retained (cohort)</CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums">
+                  {overviewQuery.isLoading
+                    ? '—'
+                    : overviewQuery.isError || !metrics
+                      ? 'Unavailable'
+                      : formatMoney(metrics.net_cash_retained ?? metrics.collected_revenue, currency)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {metrics
+                    ? `Paid: ${formatMoney(metrics.amount_paid ?? metrics.collected_revenue, currency)} · Refunded: ${formatMoney(metrics.amount_refunded ?? metrics.refunded_amount, currency)}`
+                    : 'Paid cash less refunds (excludes unpaid COD)'}
+                </p>
+                {compare && cmp && (
+                  <DeltaLabel
+                    percent={cmp.collected_revenue.change_percent}
+                    previousText={formatMoney(cmp.collected_revenue.previous, currency)}
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Confirmed sales</CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums">
+                  {overviewQuery.isLoading
+                    ? '—'
+                    : overviewQuery.isError || !metrics
+                      ? 'Unavailable'
+                      : formatMoney(metrics.confirmed_sales, currency)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1">
+                <p className="text-xs text-muted-foreground">
+                  {metrics ? `${metrics.confirmed_orders} confirmed–delivered orders` : 'Excludes pending & cancelled'}
+                </p>
+                {compare && cmp && (
+                  <DeltaLabel
+                    percent={cmp.confirmed_sales.change_percent}
+                    previousText={formatMoney(cmp.confirmed_sales.previous, currency)}
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Pending COD awaiting collection</CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums text-amber-700">
+                  {overviewQuery.isLoading
+                    ? '—'
+                    : overviewQuery.isError || !metrics
+                      ? 'Unavailable'
+                      : formatMoney(metrics.pending_cod_amount, currency)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1">
+                <p className="text-xs text-muted-foreground">Not counted as collected revenue</p>
+                {compare && cmp && (
+                  <DeltaLabel
+                    percent={cmp.pending_cod_amount.change_percent}
+                    invertTone
+                    previousText={formatMoney(cmp.pending_cod_amount.previous, currency)}
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Orders</CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums">
+                  {overviewQuery.isLoading
+                    ? '—'
+                    : overviewQuery.isError || !metrics
+                      ? 'Unavailable'
+                      : metrics.total_orders}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {metrics
+                    ? `${metrics.pending_orders} pending · ${metrics.cancelled_orders} cancelled · ${metrics.units_sold} units`
+                    : 'All statuses in selected window'}
+                </p>
+                {compare && cmp && (
+                  <DeltaLabel
+                    percent={cmp.total_orders.change_percent}
+                    deltaText={`${cmp.total_orders.delta >= 0 ? '+' : ''}${cmp.total_orders.delta}`}
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Average order value</CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums">
+                  {overviewQuery.isLoading
+                    ? '—'
+                    : overviewQuery.isError || !metrics
+                      ? 'Unavailable'
+                      : formatMoney(metrics.average_order_value, currency)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1">
+                <p className="text-xs text-muted-foreground">Across non-cancelled orders</p>
+                {compare && cmp && (
+                  <DeltaLabel
+                    percent={cmp.average_order_value.change_percent}
+                    previousText={formatMoney(cmp.average_order_value.previous, currency)}
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Net merchandise sales</CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums">
+                  {overviewQuery.isLoading
+                    ? '—'
+                    : overviewQuery.isError || !metrics
+                      ? 'Unavailable'
+                      : formatMoney(metrics.net_sales, currency)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {metrics
+                    ? `Discounts: ${formatMoney(metrics.discounts, currency)} · Ship: ${formatMoney(metrics.shipping_charges, currency)}`
+                    : 'Subtotal less discounts'}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Low-stock alerts</CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums">
+                  {overviewQuery.isLoading && !invSummary
+                    ? '—'
+                    : overviewQuery.isError && !invSummary
+                      ? 'Unavailable'
+                      : (invSummary?.low_stock_count ?? 0) + (invSummary?.out_of_stock_count ?? 0)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {invSummary
+                    ? `${invSummary.out_of_stock_count} out of stock · ${invSummary.low_stock_count} low (≤${invSummary.low_stock_threshold})`
+                    : 'Store-wide tracked variants & products'}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Cancelled / refund owed</CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums">
+                  {overviewQuery.isLoading
+                    ? '—'
+                    : overviewQuery.isError || !metrics
+                      ? 'Unavailable'
+                      : formatMoney(metrics.cancelled_value, currency)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {metrics
+                    ? `Refund owed: ${formatMoney(metrics.outstanding_refund_amount ?? '0.00', currency)}`
+                    : 'Excluded from gross sales'}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Main Charts Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <Suspense fallback={<Card className="lg:col-span-2 p-6"><LoadingRows rows={6} /></Card>}>
+              <LazyRevenueTrendChart
+                points={revenueQuery.data?.points ?? []}
+                currency={currency}
+                timeZone={tz}
+                granularity={granularity}
+                isLoading={revenueQuery.isLoading}
+                isError={revenueQuery.isError}
+                onRetry={() => void revenueQuery.refetch()}
+              />
+            </Suspense>
+            <Suspense fallback={<Card className="p-6"><LoadingRows rows={6} /></Card>}>
+              <LazyOrderTrendChart
+                trends={ordersAnalyticsQuery.data?.trends ?? []}
+                timeZone={tz}
+                granularity={granularity}
+                isLoading={ordersAnalyticsQuery.isLoading}
+                isError={ordersAnalyticsQuery.isError}
+              />
+            </Suspense>
+          </div>
+
+          {/* Status & Payment Breakdowns */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <StatusBreakdownCard
+              title="Order status breakdown"
+              description={`Cancellation rate: ${ordersAnalyticsQuery.data?.cancellation_rate ?? '0.00'}%`}
+              buckets={ordersAnalyticsQuery.data?.by_order_status ?? []}
+              currency={currency}
+              total={ordersAnalyticsQuery.data?.total_orders ?? 0}
+              isLoading={ordersAnalyticsQuery.isLoading}
+              isError={ordersAnalyticsQuery.isError}
+            />
+            <StatusBreakdownCard
+              title="Payment status breakdown"
+              description="Tracked separately from fulfillment state"
+              buckets={ordersAnalyticsQuery.data?.by_payment_status ?? []}
+              currency={currency}
+              total={ordersAnalyticsQuery.data?.total_orders ?? 0}
+              isLoading={ordersAnalyticsQuery.isLoading}
+              isError={ordersAnalyticsQuery.isError}
+            />
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle>Payment methods</CardTitle>
+                <CardDescription>COD vs prepaid across non-cancelled orders</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {ordersAnalyticsQuery.isLoading ? (
+                  <LoadingRows rows={3} />
+                ) : ordersAnalyticsQuery.isError ? (
+                  <InlineBanner tone="error" message="Unable to load payment methods." />
+                ) : (ordersAnalyticsQuery.data?.by_payment_method ?? []).length === 0 ? (
+                  <EmptyState title="No payments yet" description="Payment records appear as orders are placed." />
+                ) : (
+                  <div className="space-y-3">
+                    {(ordersAnalyticsQuery.data?.by_payment_method ?? []).map((pm) => (
+                      <div key={pm.payment_method} className="flex items-center justify-between border-b border-border pb-2 last:border-0">
+                        <div>
+                          <div className="text-sm font-medium uppercase">{pm.payment_method}</div>
+                          <div className="text-xs text-muted-foreground tabular-nums">{pm.count} orders</div>
+                        </div>
+                        <div className="text-sm font-semibold tabular-nums">
+                          {formatMoney(pm.amount, currency)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Lower Sections: Top Products & Recent Activity */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <Card className="lg:col-span-2">
+              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+                <div>
+                  <CardTitle>Top-selling products</CardTitle>
+                  <CardDescription>Historical order item snapshots across all qualifying orders</CardDescription>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={productSort === 'revenue' ? 'default' : 'outline'}
+                    onClick={() => setProductSort('revenue')}
+                  >
+                    Revenue
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={productSort === 'units' ? 'default' : 'outline'}
+                    onClick={() => setProductSort('units')}
+                  >
+                    Units
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {productsQuery.isLoading ? (
+                  <LoadingRows rows={5} />
+                ) : productsQuery.isError ? (
+                  <InlineBanner tone="error" message="Unable to load top products." />
+                ) : (productsQuery.data?.items ?? []).length === 0 ? (
+                  <EmptyState title="No sales in this window" description="Top products populate once qualifying orders exist." />
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Product</TableHead>
+                        <TableHead>SKU</TableHead>
+                        <TableHead className="text-right">Units</TableHead>
+                        <TableHead className="text-right">Orders</TableHead>
+                        <TableHead className="text-right">Net sales</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(productsQuery.data?.items ?? []).map((item, idx) => (
+                        <TableRow key={`${item.product_id ?? 'deleted'}-${item.sku}-${idx}`}>
+                          <TableCell>
+                            <div className="font-medium text-sm">{item.product_name}</div>
+                            {item.product_deleted && (
+                              <Badge variant="outline" className="mt-1 text-[10px]">Deleted</Badge>
+                            )}
+                            {!item.product_deleted && item.product_archived && (
+                              <Badge variant="secondary" className="mt-1 text-[10px]">Archived</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground">{item.sku}</TableCell>
+                          <TableCell className="text-right tabular-nums">{item.units_sold}</TableCell>
+                          <TableCell className="text-right tabular-nums">{item.order_count}</TableCell>
+                          <TableCell className="text-right font-medium tabular-nums">
+                            {formatMoney(item.net_item_sales, currency)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle>Recent activity</CardTitle>
+                <CardDescription>Persisted order, payment & stock events</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {activityQuery.isLoading ? (
+                  <LoadingRows rows={5} />
+                ) : activityQuery.isError ? (
+                  <InlineBanner tone="error" message="Unable to load recent activity." />
+                ) : (activityQuery.data?.items ?? []).length === 0 ? (
+                  <EmptyState title="No recent activity" description="New orders and stock alerts appear here." />
+                ) : (
+                  <ul className="space-y-3">
+                    {(activityQuery.data?.items ?? []).map((ev) => (
+                      <li key={`${ev.kind}-${ev.id}`} className="border-b border-border pb-2.5 last:border-0 text-xs space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-foreground truncate">{ev.title}</span>
+                          <Badge
+                            variant={ev.kind === 'out_of_stock' ? 'destructive' : ev.kind === 'low_stock' ? 'outline' : 'secondary'}
+                            className="shrink-0 text-[10px]"
+                          >
+                            {ev.kind.replace(/_/g, ' ')}
+                          </Badge>
+                        </div>
+                        <div className="text-muted-foreground truncate">{ev.detail}</div>
+                        <div className="text-[11px] text-muted-foreground tabular-nums">
+                          {formatDateTime(ev.created_at, tz)}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Store-wide Low-Stock & Out-of-Stock Alerts */}
+          <Card>
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
+              <div>
+                <CardTitle>Low-stock & out-of-stock alerts</CardTitle>
+                <CardDescription>
+                  Store-wide tracked products & variants with available stock ≤ {lowStockThreshold}
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {(['all', 'out_of_stock', 'low_stock'] as const).map((f) => (
+                  <Button
+                    key={f}
+                    type="button"
+                    size="sm"
+                    variant={inventoryFilter === f ? 'default' : 'outline'}
+                    onClick={() => {
+                      setInventoryFilter(f);
+                      setInventoryPage(1);
+                    }}
+                  >
+                    {f === 'all' ? 'All alerts' : f === 'out_of_stock' ? 'Out of stock' : 'Low stock'}
+                  </Button>
+                ))}
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {inventoryQuery.isLoading ? (
+                <LoadingRows rows={4} />
+              ) : inventoryQuery.isError ? (
+                <InlineBanner tone="error" message="Unable to load inventory alerts." />
+              ) : (inventoryQuery.data?.items ?? []).length === 0 ? (
+                <EmptyState
+                  title="Stock levels look healthy"
+                  description="No tracked active products or variants are currently at or below the low-stock threshold."
+                />
+              ) : (
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Product / Variant</TableHead>
+                        <TableHead>SKU</TableHead>
+                        <TableHead>State</TableHead>
+                        <TableHead className="text-right">Stock</TableHead>
+                        <TableHead className="text-right">Reserved</TableHead>
+                        <TableHead className="text-right">Available</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(inventoryQuery.data?.items ?? []).map((item) => (
+                        <TableRow key={item.inventory_item_id}>
+                          <TableCell>
+                            <Link
+                              to="/stores/$storeId/products/$productId"
+                              params={{ storeId: store.id, productId: item.product_id }}
+                              className="font-medium text-primary hover:underline text-sm"
+                            >
+                              {item.product_name}
+                            </Link>
+                            {item.variant_options && (
+                              <div className="text-xs text-muted-foreground">{item.variant_options}</div>
+                            )}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground">{item.sku}</TableCell>
+                          <TableCell>
+                            <Badge variant={item.stock_state === 'out_of_stock' ? 'destructive' : 'outline'}>
+                              {item.stock_state === 'out_of_stock' ? 'Out of stock' : 'Low stock'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{item.stock_quantity}</TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">{item.reserved_quantity}</TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">{item.available_quantity}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+
+                  {invTotalPages > 1 && (
+                    <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
+                      <span className="tabular-nums">
+                        Page {inventoryPage} of {invTotalPages} ({invTotal} alerts)
+                      </span>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={inventoryPage <= 1}
+                          onClick={() => setInventoryPage((p) => Math.max(1, p - 1))}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={inventoryPage >= invTotalPages}
+                          onClick={() => setInventoryPage((p) => Math.min(invTotalPages, p + 1))}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {/* Recent Orders (accessible to staff & owner/admin) */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
@@ -126,9 +809,9 @@ export function OverviewPage() {
           </Button>
         </CardHeader>
         <CardContent>
-          {ordersQuery.isLoading ? (
+          {recentOrdersQuery.isLoading ? (
             <LoadingRows rows={4} />
-          ) : ordersQuery.isError ? (
+          ) : recentOrdersQuery.isError ? (
             <InlineBanner tone="error" message="Unable to load recent orders." />
           ) : orders.length === 0 ? (
             <EmptyState
@@ -179,7 +862,7 @@ export function OverviewPage() {
                       {formatMoney(ord.grand_total, ord.currency_code)}
                     </TableCell>
                     <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
-                      {formatDateTime(ord.created_at, store.time_zone)}
+                      {formatDateTime(ord.created_at, tz)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -188,6 +871,12 @@ export function OverviewPage() {
           )}
         </CardContent>
       </Card>
+
+      {canManage && overviewQuery.data?.metric_cohort_note && (
+        <p className="text-[11px] text-muted-foreground leading-relaxed">
+          {overviewQuery.data.metric_cohort_note} Visitor counts and session conversion rates are intentionally hidden because privacy-safe storefront event tracking is not yet implemented.
+        </p>
+      )}
     </div>
   );
 }
