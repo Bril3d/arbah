@@ -49,14 +49,15 @@ func (r *PostgresRepository) ListTransactions(
 		if err := tx.QueryRow(ctx, `
 			SELECT COUNT(*)
 			FROM public.payment_transactions t
-			WHERE ($1::uuid IS NULL OR t.payment_id = $1::uuid)
-			  AND ($2::uuid IS NULL OR t.order_id = $2::uuid)
-			  AND ($3::text IS NULL OR t.transaction_type = $3)
-			  AND ($4::text IS NULL OR t.status = $4)
-			  AND ($5::text IS NULL OR t.provider = $5)
-			  AND ($6::timestamptz IS NULL OR t.occurred_at >= $6::timestamptz)
-			  AND ($7::timestamptz IS NULL OR t.occurred_at < $7::timestamptz)`,
-			payPtr, ordPtr, typePtr, statusPtr, provPtr, filter.From, filter.To,
+			WHERE t.store_id = $1::uuid
+			  AND ($2::uuid IS NULL OR t.payment_id = $2::uuid)
+			  AND ($3::uuid IS NULL OR t.order_id = $3::uuid)
+			  AND ($4::text IS NULL OR t.transaction_type = $4)
+			  AND ($5::text IS NULL OR t.status = $5)
+			  AND ($6::text IS NULL OR t.provider = $6)
+			  AND ($7::timestamptz IS NULL OR t.occurred_at >= $7::timestamptz)
+			  AND ($8::timestamptz IS NULL OR t.occurred_at < $8::timestamptz)`,
+			sc.StoreID, payPtr, ordPtr, typePtr, statusPtr, provPtr, filter.From, filter.To,
 		).Scan(&total); err != nil {
 			return err
 		}
@@ -65,17 +66,18 @@ func (r *PostgresRepository) ListTransactions(
 		rows, err := tx.Query(ctx, `
 			SELECT `+ledgerTxSelectCols+`
 			FROM public.payment_transactions t
-			INNER JOIN public.orders o ON o.id = t.order_id
-			WHERE ($1::uuid IS NULL OR t.payment_id = $1::uuid)
-			  AND ($2::uuid IS NULL OR t.order_id = $2::uuid)
-			  AND ($3::text IS NULL OR t.transaction_type = $3)
-			  AND ($4::text IS NULL OR t.status = $4)
-			  AND ($5::text IS NULL OR t.provider = $5)
-			  AND ($6::timestamptz IS NULL OR t.occurred_at >= $6::timestamptz)
-			  AND ($7::timestamptz IS NULL OR t.occurred_at < $7::timestamptz)
+			INNER JOIN public.orders o ON o.id = t.order_id AND o.store_id = t.store_id
+			WHERE t.store_id = $1::uuid
+			  AND ($2::uuid IS NULL OR t.payment_id = $2::uuid)
+			  AND ($3::uuid IS NULL OR t.order_id = $3::uuid)
+			  AND ($4::text IS NULL OR t.transaction_type = $4)
+			  AND ($5::text IS NULL OR t.status = $5)
+			  AND ($6::text IS NULL OR t.provider = $6)
+			  AND ($7::timestamptz IS NULL OR t.occurred_at >= $7::timestamptz)
+			  AND ($8::timestamptz IS NULL OR t.occurred_at < $8::timestamptz)
 			ORDER BY t.occurred_at DESC, t.id DESC
-			LIMIT $8 OFFSET $9`,
-			payPtr, ordPtr, typePtr, statusPtr, provPtr, filter.From, filter.To, filter.Limit, offset,
+			LIMIT $9 OFFSET $10`,
+			sc.StoreID, payPtr, ordPtr, typePtr, statusPtr, provPtr, filter.From, filter.To, filter.Limit, offset,
 		)
 		if err != nil {
 			return err

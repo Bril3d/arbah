@@ -256,10 +256,11 @@ func (r *PostgresRepository) ListPayments(ctx context.Context, sc middleware.Sto
 		if err := tx.QueryRow(ctx, `
 			SELECT COUNT(*)
 			FROM public.payments p
-			WHERE ($1::text IS NULL OR p.status = $1)
-			  AND ($2::text IS NULL OR p.provider = $2)
-			  AND ($3::uuid IS NULL OR p.order_id = $3::uuid)`,
-			statusPtr, provPtr, orderPtr,
+			WHERE p.store_id = $1::uuid
+			  AND ($2::text IS NULL OR p.status = $2)
+			  AND ($3::text IS NULL OR p.provider = $3)
+			  AND ($4::uuid IS NULL OR p.order_id = $4::uuid)`,
+			sc.StoreID, statusPtr, provPtr, orderPtr,
 		).Scan(&total); err != nil {
 			return err
 		}
@@ -272,13 +273,14 @@ func (r *PostgresRepository) ListPayments(ctx context.Context, sc middleware.Sto
 			       p.provider_transaction_ref, p.collected_by::text, p.collected_at, p.collection_note,
 			       p.refund_required, p.created_at, p.updated_at
 			FROM public.payments p
-			INNER JOIN public.orders o ON o.id = p.order_id
-			WHERE ($1::text IS NULL OR p.status = $1)
-			  AND ($2::text IS NULL OR p.provider = $2)
-			  AND ($3::uuid IS NULL OR p.order_id = $3::uuid)
+			INNER JOIN public.orders o ON o.id = p.order_id AND o.store_id = p.store_id
+			WHERE p.store_id = $1::uuid
+			  AND ($2::text IS NULL OR p.status = $2)
+			  AND ($3::text IS NULL OR p.provider = $3)
+			  AND ($4::uuid IS NULL OR p.order_id = $4::uuid)
 			ORDER BY p.created_at DESC, p.id DESC
-			LIMIT $4 OFFSET $5`,
-			statusPtr, provPtr, orderPtr, filter.Limit, offset,
+			LIMIT $5 OFFSET $6`,
+			sc.StoreID, statusPtr, provPtr, orderPtr, filter.Limit, offset,
 		)
 		if err != nil {
 			return err

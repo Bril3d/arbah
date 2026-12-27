@@ -493,11 +493,14 @@ func (r *PostgresRepository) GetCashFlow(
 		// 2. Point-in-time pending balances & historical ledger coverage boundary.
 		//    LEDGER-002: subtract succeeded reversals from outstanding_refund_obligations!
 		//    LEDGER-003: align legacy_paid_payments_without_ledger strictly with ReconcileStore!
+		//    Single-pass index-friendly lookups (avoids redundant full-table scan for cov).
+		var earliestCollectionAt *time.Time
 		if err := tx.QueryRow(ctx, `
 			SELECT
 				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'pending' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
 				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'pending' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
-				MIN(occurred_at)
+				MIN(occurred_at),
+				MIN(occurred_at) FILTER (WHERE transaction_type = 'collection' AND status = 'succeeded')
 			FROM public.payment_transactions
 			WHERE store_id = $1::uuid
 			  AND currency_code = $2
@@ -505,6 +508,7 @@ func (r *PostgresRepository) GetCashFlow(
 			&out.Summary.PendingRefundsTotal,
 			&out.Summary.PendingReversalsTotal,
 			&out.Summary.LedgerCoverageStartedAt,
+			&earliestCollectionAt,
 		); err != nil {
 			return err
 		}
@@ -519,13 +523,8 @@ func (r *PostgresRepository) GetCashFlow(
 				FROM public.payment_transactions t
 				WHERE t.store_id = $1::uuid
 				  AND t.currency_code = $2
+				  AND t.transaction_type IN ('collection', 'refund', 'reversal')
 				GROUP BY t.payment_id
-			),
-			cov AS (
-				SELECT MIN(occurred_at) FILTER (WHERE transaction_type = 'collection' AND status = 'succeeded') AS earliest_coll
-				FROM public.payment_transactions
-				WHERE store_id = $1::uuid
-				  AND currency_code = $2
 			)
 			SELECT
 				CAST(ROUND(COALESCE(SUM(CASE WHEN p.status IN ('pending', 'authorized') AND o.order_status <> 'cancelled' THEN p.amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
@@ -541,17 +540,16 @@ func (r *PostgresRepository) GetCashFlow(
 					  AND COALESCE(ra.coll_rows, 0) = 0
 					  AND (
 						COALESCE(ra.legacy_ref_rows, 0) > 0
-						OR cov.earliest_coll IS NULL
-						OR p.created_at < cov.earliest_coll
+						OR $3::timestamptz IS NULL
+						OR p.created_at < $3::timestamptz
 					  )
 				)::bigint
 			FROM public.payments p
 			INNER JOIN public.orders o ON o.id = p.order_id AND o.store_id = p.store_id
 			LEFT JOIN rev_agg ra ON ra.payment_id = p.id
-			CROSS JOIN cov
 			WHERE p.store_id = $1::uuid
 			  AND p.currency_code = $2
-		`, storeID, currency).Scan(
+		`, storeID, currency, earliestCollectionAt).Scan(
 			&out.Summary.PendingCollectionsTotal,
 			&out.Summary.PendingCODTotal,
 			&out.Summary.OutstandingRefundObligations,
