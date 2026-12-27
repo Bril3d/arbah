@@ -188,6 +188,74 @@ export function resolveLocalizedContent(
   return pick(locale) ?? pick(defaultLocale) ?? (original ?? '');
 }
 
+/**
+ * Projects localized merchant copy onto a PublicCategory using
+ * requested -> store default -> original fallback. Never alters slug or IDs.
+ */
+export function localizeCategory<
+  T extends {
+    name: string;
+    description: string;
+    translations?: Record<string, { name?: string; description?: string }>;
+  },
+>(cat: T, locale: SupportedLocale, defaultLocale: SupportedLocale): T {
+  const tr = cat.translations;
+  if (!tr) return cat;
+  const pick = (loc: SupportedLocale, field: 'name' | 'description'): string | null => {
+    const val = tr[loc]?.[field];
+    return typeof val === 'string' && val.trim().length > 0 ? val : null;
+  };
+  return {
+    ...cat,
+    name: pick(locale, 'name') ?? pick(defaultLocale, 'name') ?? cat.name,
+    description: pick(locale, 'description') ?? pick(defaultLocale, 'description') ?? cat.description,
+  };
+}
+
+/**
+ * Projects localized merchant copy onto a PublicProduct using
+ * requested -> store default -> original fallback. Never alters SKU, price, stock, or media.
+ */
+export function localizeProduct<
+  T extends {
+    name: string;
+    description: string;
+    short_description: string;
+    seo_title: string;
+    seo_description: string;
+    translations?: Record<
+      string,
+      {
+        name?: string;
+        description?: string;
+        short_description?: string;
+        seo_title?: string;
+        seo_description?: string;
+      }
+    >;
+  },
+>(prod: T, locale: SupportedLocale, defaultLocale: SupportedLocale): T {
+  const tr = prod.translations;
+  if (!tr) return prod;
+  const pick = (
+    loc: SupportedLocale,
+    field: 'name' | 'description' | 'short_description' | 'seo_title' | 'seo_description',
+  ): string | null => {
+    const val = tr[loc]?.[field];
+    return typeof val === 'string' && val.trim().length > 0 ? val : null;
+  };
+  return {
+    ...prod,
+    name: pick(locale, 'name') ?? pick(defaultLocale, 'name') ?? prod.name,
+    description: pick(locale, 'description') ?? pick(defaultLocale, 'description') ?? prod.description,
+    short_description:
+      pick(locale, 'short_description') ?? pick(defaultLocale, 'short_description') ?? prod.short_description,
+    seo_title: pick(locale, 'seo_title') ?? pick(defaultLocale, 'seo_title') ?? prod.seo_title,
+    seo_description:
+      pick(locale, 'seo_description') ?? pick(defaultLocale, 'seo_description') ?? prod.seo_description,
+  };
+}
+
 export function buildLocaleCookieHeader(locale: SupportedLocale, isHttps: boolean): string {
   const parts = [
     `${STOREFRONT_LOCALE_COOKIE}=${locale}`,

@@ -3,6 +3,7 @@ import {
   buildHreflangLinks,
   buildLocalizedPathname,
   getLocaleDirection,
+  localizeCategory,
   parseLocalizedPathname,
   resolveActiveLocale,
   resolveStoreLocaleConfig,
@@ -212,7 +213,9 @@ export async function loadStorefrontContext(
     hasCartCookie ? fetchPublicCart(host, cookieHeader) : Promise.resolve(null),
   ]);
 
-  const categories = catRes.ok && catRes.data?.categories ? catRes.data.categories : [];
+  const categories = (catRes.ok && catRes.data?.categories ? catRes.data.categories : []).map((c) =>
+    localizeCategory(c, locale, localeConfig.default_locale),
+  );
   const cartItemCount = cartRes?.ok && cartRes.data?.cart ? cartRes.data.cart.item_count : 0;
 
   return {

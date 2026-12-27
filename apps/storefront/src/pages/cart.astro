@@ -35,9 +35,9 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
   >
     <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       {ctx.theme.themeKey === 'pulse' ? (
-        <PulseCartIsland client:load initialCart={initialCart} storeCurrency={ctx.store.currency_code} />
+        <PulseCartIsland client:load initialCart={initialCart} storeCurrency={ctx.store.currency_code} locale={ctx.locale} />
       ) : (
-        <CartIsland client:load initialCart={initialCart} storeCurrency={ctx.store.currency_code} />
+        <CartIsland client:load initialCart={initialCart} storeCurrency={ctx.store.currency_code} locale={ctx.locale} />
       )}
     </section>
   </StoreLayout>

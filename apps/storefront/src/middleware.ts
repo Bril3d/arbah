@@ -52,12 +52,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // Localized URL prefix support (/en/..., /fr/..., /ar/...) without duplicating routes
   // or interfering with Host-based tenant resolution, /api/*, or /preview/*.
-  const parsed = parseLocalizedPathname(url.pathname);
-  locals.urlLocale = parsed.locale;
-  locals.basePathname = parsed.basePathname;
+  // Preserve locals across Astro's internal rewrite pass so /ar -> / does not clear urlLocale.
+  if (locals.urlLocale === undefined) {
+    const parsed = parseLocalizedPathname(url.pathname);
+    locals.urlLocale = parsed.locale;
+    locals.basePathname = parsed.basePathname;
 
-  if (parsed.locale && parsed.basePathname !== url.pathname) {
-    return context.rewrite(`${parsed.basePathname}${url.search}`);
+    if (parsed.locale && parsed.basePathname !== url.pathname) {
+      return context.rewrite(`${parsed.basePathname}${url.search}`);
+    }
   }
 
   return next();

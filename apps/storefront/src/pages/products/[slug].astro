@@ -3,6 +3,7 @@ import ProductPurchaseIsland from '@/components/ProductPurchaseIsland';
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import UnavailableView from '@/components/UnavailableView.astro';
 import StoreLayout from '@/layouts/StoreLayout.astro';
+import { localizeProduct } from '@/i18n/config';
 import { fetchPublicProduct, fetchPublicProducts } from '@/lib/api-server';
 import {
   buildCanonicalUrl,
@@ -26,7 +27,7 @@ let notFound = false;
 if (ctx.ok) {
   const res = await fetchPublicProduct(ctx.host, slug);
   if (res.ok && res.data?.product) {
-    product = res.data.product;
+    product = localizeProduct(res.data.product, ctx.locale, ctx.localeConfig.default_locale);
     if (ctx.theme.themeKey === 'pulse') {
       const primaryCatSlug = product.categories?.[0]?.slug;
       const relRes = await fetchPublicProducts(ctx.host, {
@@ -35,7 +36,10 @@ if (ctx.ok) {
         sort: 'newest',
       });
       if (relRes.ok && relRes.data?.products) {
-        relatedProducts = relRes.data.products.filter((p) => p.id !== product?.id).slice(0, 4);
+        relatedProducts = relRes.data.products
+          .filter((p) => p.id !== product?.id)
+          .slice(0, 4)
+          .map((p) => localizeProduct(p, ctx.locale, ctx.localeConfig.default_locale));
       }
       if (relatedProducts.length < 4 && primaryCatSlug) {
         const moreRes = await fetchPublicProducts(ctx.host, { limit: 8, sort: 'newest' });
@@ -59,7 +63,7 @@ if (ctx.ok) {
 
 const canonical =
   ctx.ok && product
-    ? buildCanonicalUrl(ctx.store.domain, `/products/${encodeURIComponent(product.slug)}`)
+    ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref(`/products/${encodeURIComponent(product.slug)}`))
     : undefined;
 const jsonLd =
   ctx.ok && product && canonical

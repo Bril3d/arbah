@@ -138,7 +138,7 @@ export const en = {
     shop: 'Shop',
     support: 'Support',
     allRightsReserved: 'All rights reserved.',
-    previewBanner: 'Draft preview: {theme} (revision {revision})',
+    previewBanner: 'Draft Preview Mode — {theme} (revision {revision})',
     exitPreview: 'Exit preview',
   },
   errors: {

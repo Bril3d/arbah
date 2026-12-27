@@ -140,7 +140,7 @@ export const ar = {
     shop: 'المتجر',
     support: 'الدعم',
     allRightsReserved: 'جميع الحقوق محفوظة.',
-    previewBanner: 'معاينة المسودة: {theme} (نسخة {revision})',
+    previewBanner: 'وضع معاينة المسودة — {theme} (نسخة {revision})',
     exitPreview: 'إنهاء المعاينة',
   },
   errors: {

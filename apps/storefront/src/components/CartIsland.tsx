@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { formatMoney } from '@/lib/format';
+import { createTranslator } from '@/i18n';
+import type { SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized } from '@/i18n/format';
 import type { ApiErrorPayload, Cart, PublicShippingMethod } from '@/lib/types';
 
 interface Props {
   initialCart: Cart | null;
   storeCurrency: string;
+  locale?: SupportedLocale;
 }
 
 const COMMON_COUNTRIES = [
@@ -26,7 +29,11 @@ function emitCartCount(cart: Cart | null) {
   );
 }
 
-export default function CartIsland({ initialCart, storeCurrency }: Props) {
+export default function CartIsland({ initialCart, storeCurrency, locale = 'en' }: Props) {
+  const t = createTranslator(locale);
+  const formatMoney = (amount: string | null | undefined, currency: string) =>
+    formatMoneyLocalized(amount, currency, locale);
+  void t;
   const [cart, setCart] = useState<Cart | null>(initialCart);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

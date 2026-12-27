@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildHreflangLinks,
   buildLocalizedPathname,
+  localizeCategory,
+  localizeProduct,
   parseLocalizedPathname,
   resolveActiveLocale,
   resolveLocalizedContent,
@@ -121,5 +123,30 @@ describe('Storefront i18n foundation', () => {
     expect(formatMoneyLocalized('149.90', 'TND', 'en')).toContain('149.90');
     expect(formatMoneyLocalized('149.90', 'TND', 'fr')).toContain('149');
     expect(formatTimestampLocalized('2026-06-01T12:00:00Z', 'Africa/Tunis', 'ar').length).toBeGreaterThan(0);
+
+    const cat = localizeCategory(
+      { name: 'Helmets', description: 'Protective gear', slug: 'helmets', translations: { ar: { name: 'خوذات' } } },
+      'ar',
+      'en',
+    );
+    expect(cat.name).toBe('خوذات');
+    expect(cat.description).toBe('Protective gear');
+    expect(cat.slug).toBe('helmets');
+
+    const prod = localizeProduct(
+      {
+        name: 'Carbon Helmet',
+        description: 'Base desc',
+        short_description: 'Short',
+        seo_title: 'SEO Base',
+        seo_description: 'SEO Desc',
+        translations: { fr: { name: 'Casque carbone', seo_title: 'Casque SEO' } },
+      },
+      'ar',
+      'fr',
+    );
+    expect(prod.name).toBe('Casque carbone');
+    expect(prod.seo_title).toBe('Casque SEO');
+    expect(prod.description).toBe('Base desc');
   });
 });

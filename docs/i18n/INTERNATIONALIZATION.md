@@ -102,14 +102,25 @@ apps/storefront/src/i18n/
 
 ---
 
-## 5. Merchant Content Fallback Strategy
+## 5. Merchant Content Localization (`00024_add_catalog_translations.sql`)
 
-Use `resolveLocalizedContent(original, translations, locale, defaultLocale)`:
-1. Requested language translation (when non-blank).
-2. Store default language translation (when non-blank).
-3. Existing original unlocalized column value (`products.name`, `categories.name`, etc.).
+Added optional, forward-only, reversible `translations JSONB NOT NULL DEFAULT '{}'::jsonb` columns (with `CHECK (jsonb_typeof(translations) = 'object')`) to `public.categories` and `public.products`:
+- Zero extra JOINs on storefront catalog queries.
+- Inherits existing `FORCE ROW LEVEL SECURITY` policies automatically.
+- Language-independent fields (`sku`, `price`, `compare_at_price`, `stock`, `weight_grams`, `media`, IDs) are excluded by design.
+- Dedicated endpoints (`services/api/internal/modules/catalog/translations_http.go`):
+  - `GET/PATCH /api/v1/categories/:id/translations`
+  - `GET/PATCH /api/v1/products/:id/translations`
+  - Never modify unrelated base columns; invalidate Redis `product_list`, `categories`, and `product_detail` caches on update.
+- Admin editor: `apps/admin/src/components/catalog/ProductTranslationsCard.tsx` mounted on `ProductDetailPage`.
+- Storefront projection: `localizeCategory()` and `localizeProduct()` run automatically at page boundaries (`store-context.ts`, `index.astro`, `products/index.astro`, `products/[slug].astro`, `categories/[slug].astro`) using deterministic fallback:
+  1. Requested language translation (when non-blank).
+  2. Store default language translation (when non-blank).
+  3. Existing original unlocalized column value.
+- `sitemap.xml.ts` emits URLs for every merchant-enabled locale (excluding disabled locales).
+- Astro 7 middleware preserves `locals.urlLocale` and `locals.basePathname` across `context.rewrite()` passes (`if (locals.urlLocale === undefined)`).
 
-No existing merchant records are overwritten and no external AI translation API is called. A future forward-only migration adding optional `translations JSONB NOT NULL DEFAULT '{}'::jsonb` on `products` and `categories` can plug directly into `resolveLocalizedContent` without breaking existing rows or API clients.
+No existing merchant records are overwritten and no external AI translation API is called.
 
 ---
 

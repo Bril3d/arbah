@@ -1,14 +1,21 @@
 import { COMMON_COUNTRIES, useCartFlow } from '@/components/commerce/useCartFlow';
-import { formatMoney } from '@/lib/format';
+import { createTranslator } from '@/i18n';
+import type { SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized } from '@/i18n/format';
 import type { Cart } from '@/lib/types';
 import { resolvePulseProductImage } from './demo-media';
 
 interface Props {
   initialCart: Cart | null;
   storeCurrency: string;
+  locale?: SupportedLocale;
 }
 
-export default function PulseCartIsland({ initialCart, storeCurrency }: Props) {
+export default function PulseCartIsland({ initialCart, storeCurrency, locale = 'en' }: Props) {
+  const t = createTranslator(locale);
+  const formatMoney = (amount: string | null | undefined, currency: string) =>
+    formatMoneyLocalized(amount, currency, locale);
+  void t;
   const defaultCountry = storeCurrency === 'TND' ? 'TN' : 'US';
   const {
     cart,

@@ -17,6 +17,7 @@ export interface PublicCategory {
   description: string;
   image_url?: string | null;
   sort_order: number;
+  translations?: Record<string, { name?: string; description?: string }>;
 }
 
 export interface PublicVariant {
@@ -81,6 +82,16 @@ export interface PublicProduct {
   weight_grams?: number | null;
   seo_title: string;
   seo_description: string;
+  translations?: Record<
+    string,
+    {
+      name?: string;
+      description?: string;
+      short_description?: string;
+      seo_title?: string;
+      seo_description?: string;
+    }
+  >;
   categories?: PublicCategory[];
   variants?: PublicVariant[];
   compatibility?: PublicVehicleCompatibility[];

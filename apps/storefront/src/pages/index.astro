@@ -1,6 +1,7 @@
 ---
 import UnavailableView from '@/components/UnavailableView.astro';
 import StoreLayout from '@/layouts/StoreLayout.astro';
+import { localizeProduct } from '@/i18n/config';
 import { fetchPublicCategoryProducts, fetchPublicProducts } from '@/lib/api-server';
 import { buildCanonicalUrl } from '@/lib/format';
 import { loadStorefrontContext } from '@/lib/store-context';
@@ -53,14 +54,18 @@ if (ctx.ok) {
   ]);
 
   if (newestRes?.ok && newestRes.data) {
-    newestProducts = newestRes.data.products ?? [];
+    newestProducts = (newestRes.data.products ?? []).map((p) =>
+      localizeProduct(p, ctx.locale, ctx.localeConfig.default_locale),
+    );
     storeHasAnyProducts =
       newestProducts.length > 0 || (newestRes.data.pagination?.total ?? 0) > 0;
   }
 
   for (const entry of catResults) {
     if (entry.res.ok && entry.res.data?.products) {
-      categoryProductsBySlug[entry.slug] = entry.res.data.products;
+      categoryProductsBySlug[entry.slug] = entry.res.data.products.map((p) =>
+        localizeProduct(p, ctx.locale, ctx.localeConfig.default_locale),
+      );
       if (entry.res.data.products.length > 0) {
         storeHasAnyProducts = true;
       }

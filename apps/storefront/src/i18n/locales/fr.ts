@@ -140,7 +140,7 @@ export const fr = {
     shop: 'Boutique',
     support: 'Assistance',
     allRightsReserved: 'Tous droits réservés.',
-    previewBanner: 'Aperçu brouillon : {theme} (révision {revision})',
+    previewBanner: 'Mode aperçu brouillon — {theme} (révision {revision})',
     exitPreview: 'Quitter l’aperçu',
   },
   errors: {

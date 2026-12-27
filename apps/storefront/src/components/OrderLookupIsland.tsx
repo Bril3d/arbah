@@ -1,11 +1,16 @@
 import { useState } from 'react';
+import { createTranslator } from '@/i18n';
+import type { SupportedLocale } from '@/i18n/config';
 import type { ApiErrorPayload, PublicOrder } from '@/lib/types';
 
 interface Props {
   initialOrderNumber?: string;
+  locale?: SupportedLocale;
 }
 
-export default function OrderLookupIsland({ initialOrderNumber = '' }: Props) {
+export default function OrderLookupIsland({ initialOrderNumber = '', locale = 'en' }: Props) {
+  const t = createTranslator(locale);
+  void t;
   const [orderNumber, setOrderNumber] = useState(initialOrderNumber);
   const [accessToken, setAccessToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
