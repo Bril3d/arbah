@@ -270,12 +270,62 @@ type InventoryFilter struct {
 	Limit     int
 }
 
+// CashFlowSummary holds exact ledger-backed money movements inside [from, to) based on occurred_at,
+// alongside clearly separated point-in-time pending/refund obligations.
+type CashFlowSummary struct {
+	CollectionsTotal             string     `json:"collections_total"`
+	RefundsTotal                 string     `json:"refunds_total"`
+	ReversalsTotal               string     `json:"reversals_total"`
+	FeesTotal                    string     `json:"fees_total"`
+	AdjustmentsInflow            string     `json:"adjustments_inflow"`
+	AdjustmentsOutflow           string     `json:"adjustments_outflow"`
+	AdjustmentsNet               string     `json:"adjustments_net"`
+	NetCashRetained              string     `json:"net_cash_retained"`
+	PendingCollectionsTotal      string     `json:"pending_collections_total"`
+	PendingCODTotal              string     `json:"pending_cod_total"`
+	PendingRefundsTotal          string     `json:"pending_refunds_total"`
+	OutstandingRefundObligations string     `json:"outstanding_refund_obligations"`
+	CollectionCount              int64      `json:"collection_count"`
+	RefundCount                  int64      `json:"refund_count"`
+	ReversalCount                int64      `json:"reversal_count"`
+	FeeCount                     int64      `json:"fee_count"`
+	AdjustmentCount              int64      `json:"adjustment_count"`
+	FailedCollectionCount        int64      `json:"failed_collection_count"`
+	LedgerCoverageStartedAt      *time.Time `json:"ledger_coverage_started_at,omitempty"`
+	LegacyPaidPaymentsNoLedger   int64      `json:"legacy_paid_payments_without_ledger"`
+	HasPreLedgerPayments         bool       `json:"has_pre_ledger_payments"`
+}
+
+// CashFlowPoint represents one zero-filled cash-flow bucket anchored to payment_transactions.occurred_at.
+type CashFlowPoint struct {
+	BucketStart      time.Time `json:"bucket_start"`
+	Collections      string    `json:"collections"`
+	Refunds          string    `json:"refunds"`
+	Reversals        string    `json:"reversals"`
+	Fees             string    `json:"fees"`
+	AdjustmentsNet   string    `json:"adjustments_net"`
+	NetCashRetained  string    `json:"net_cash_retained"`
+	TransactionCount int64     `json:"transaction_count"`
+}
+
+// CashFlowResponse is returned by GET /api/v1/admin/analytics/cash-flow.
+type CashFlowResponse struct {
+	CurrencyCode       string          `json:"currency_code"`
+	TimeZone           string          `json:"time_zone"`
+	Granularity        Granularity     `json:"granularity"`
+	Range              DateRange       `json:"range"`
+	Summary            CashFlowSummary `json:"summary"`
+	Points             []CashFlowPoint `json:"points"`
+	HistoricalDataNote string          `json:"historical_data_note"`
+}
+
 // Repository defines tenant-scoped PostgreSQL analytics reads.
 type Repository interface {
 	GetStoreMeta(ctx context.Context, tenantID, userID, storeID string) (StoreMeta, error)
 	GetOverviewMetrics(ctx context.Context, tenantID, userID, storeID string, dr DateRange) (OverviewMetrics, error)
 	GetInventorySummary(ctx context.Context, tenantID, userID, storeID string, threshold int) (InventorySummary, error)
 	GetRevenueSeries(ctx context.Context, tenantID, userID, storeID string, dr DateRange, g Granularity) ([]RevenuePoint, error)
+	GetCashFlow(ctx context.Context, tenantID, userID, storeID string, dr DateRange, g Granularity) (*CashFlowResponse, error)
 	GetOrderAnalytics(ctx context.Context, tenantID, userID, storeID string, dr DateRange, g Granularity) (*OrderAnalyticsResponse, error)
 	GetProductPerformance(ctx context.Context, tenantID, userID, storeID string, f ProductsFilter) ([]ProductPerformanceItem, int64, error)
 	GetInventoryAlerts(ctx context.Context, tenantID, userID, storeID string, f InventoryFilter) ([]InventoryAlertItem, int64, error)

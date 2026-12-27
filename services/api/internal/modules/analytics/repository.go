@@ -354,6 +354,201 @@ func (r *PostgresRepository) GetRevenueSeries(
 var canonicalOrderStatuses = []string{"pending", "confirmed", "processing", "shipped", "delivered", "cancelled"}
 var canonicalPaymentStatuses = []string{"unpaid", "pending", "paid", "failed", "partially_refunded", "refunded"}
 
+func (r *PostgresRepository) GetCashFlow(
+	ctx context.Context,
+	tenantID, userID, storeID string,
+	dr DateRange,
+	g Granularity,
+) (*CashFlowResponse, error) {
+	out := &CashFlowResponse{
+		Granularity: g,
+		Range:       dr,
+		Points:      make([]CashFlowPoint, 0),
+	}
+
+	var truncUnit string
+	switch g {
+	case GranularityWeek:
+		truncUnit = "week"
+	case GranularityMonth:
+		truncUnit = "month"
+	default:
+		truncUnit = "day"
+	}
+
+	seriesQuery := fmt.Sprintf(`
+		WITH buckets AS (
+			SELECT (gs AT TIME ZONE $4) AS bucket_start
+			FROM generate_series(
+				date_trunc('%s', $2::timestamptz AT TIME ZONE $4),
+				date_trunc('%s', ($3::timestamptz - interval '1 microsecond') AT TIME ZONE $4),
+				interval '1 %s'
+			) AS gs
+		),
+		agg AS (
+			SELECT
+				date_trunc('%s', t.occurred_at AT TIME ZONE $4) AT TIME ZONE $4 AS bucket_start,
+				COALESCE(SUM(CASE WHEN t.transaction_type = 'collection' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS collections,
+				COALESCE(SUM(CASE WHEN t.transaction_type = 'refund' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS refunds,
+				COALESCE(SUM(CASE WHEN t.transaction_type = 'reversal' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS reversals,
+				COALESCE(SUM(CASE WHEN t.transaction_type = 'fee' AND t.status = 'succeeded' THEN t.amount ELSE 0 END), 0) AS fees,
+				COALESCE(SUM(CASE
+					WHEN t.transaction_type = 'adjustment' AND t.status = 'succeeded' AND t.direction = 'inflow' THEN t.amount
+					WHEN t.transaction_type = 'adjustment' AND t.status = 'succeeded' AND t.direction = 'outflow' THEN -t.amount
+					ELSE 0
+				END), 0) AS adjustments_net,
+				COUNT(*) FILTER (WHERE t.status = 'succeeded')::bigint AS tx_count
+			FROM public.payment_transactions t
+			WHERE t.store_id = $1::uuid
+			  AND t.occurred_at >= $2::timestamptz
+			  AND t.occurred_at < $3::timestamptz
+			GROUP BY 1
+		)
+		SELECT
+			b.bucket_start,
+			CAST(ROUND(COALESCE(a.collections, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(COALESCE(a.refunds, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(COALESCE(a.reversals, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(COALESCE(a.fees, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(COALESCE(a.adjustments_net, 0), 2) AS NUMERIC(18,2))::text,
+			CAST(ROUND(
+				COALESCE(a.collections, 0) - COALESCE(a.refunds, 0) - COALESCE(a.reversals, 0) - COALESCE(a.fees, 0) + COALESCE(a.adjustments_net, 0),
+				2
+			) AS NUMERIC(18,2))::text,
+			COALESCE(a.tx_count, 0)::bigint
+		FROM buckets b
+		LEFT JOIN agg a ON a.bucket_start = b.bucket_start
+		ORDER BY b.bucket_start ASC
+	`, truncUnit, truncUnit, truncUnit, truncUnit)
+
+	err := r.withTx(ctx, tenantID, userID, storeID, func(ctx context.Context, tx pgx.Tx) error {
+		// 1. Period ledger totals anchored strictly to occurred_at in [from, to).
+		if err := tx.QueryRow(ctx, `
+			SELECT
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'collection' AND status = 'succeeded' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'succeeded' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'succeeded' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'fee' AND status = 'succeeded' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'adjustment' AND status = 'succeeded' AND direction = 'inflow' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'adjustment' AND status = 'succeeded' AND direction = 'outflow' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE
+					WHEN transaction_type = 'adjustment' AND status = 'succeeded' AND direction = 'inflow' THEN amount
+					WHEN transaction_type = 'adjustment' AND status = 'succeeded' AND direction = 'outflow' THEN -amount
+					ELSE 0
+				END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(
+					COALESCE(SUM(CASE WHEN transaction_type = 'collection' AND status = 'succeeded' THEN amount ELSE 0 END), 0)
+					- COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'succeeded' THEN amount ELSE 0 END), 0)
+					- COALESCE(SUM(CASE WHEN transaction_type = 'reversal' AND status = 'succeeded' THEN amount ELSE 0 END), 0)
+					- COALESCE(SUM(CASE WHEN transaction_type = 'fee' AND status = 'succeeded' THEN amount ELSE 0 END), 0)
+					+ COALESCE(SUM(CASE
+						WHEN transaction_type = 'adjustment' AND status = 'succeeded' AND direction = 'inflow' THEN amount
+						WHEN transaction_type = 'adjustment' AND status = 'succeeded' AND direction = 'outflow' THEN -amount
+						ELSE 0
+					END), 0),
+					2
+				) AS NUMERIC(18,2))::text,
+				COUNT(*) FILTER (WHERE transaction_type = 'collection' AND status = 'succeeded')::bigint,
+				COUNT(*) FILTER (WHERE transaction_type = 'refund' AND status = 'succeeded')::bigint,
+				COUNT(*) FILTER (WHERE transaction_type = 'reversal' AND status = 'succeeded')::bigint,
+				COUNT(*) FILTER (WHERE transaction_type = 'fee' AND status = 'succeeded')::bigint,
+				COUNT(*) FILTER (WHERE transaction_type = 'adjustment' AND status = 'succeeded')::bigint,
+				COUNT(*) FILTER (WHERE transaction_type = 'collection' AND status = 'failed')::bigint
+			FROM public.payment_transactions
+			WHERE store_id = $1::uuid
+			  AND occurred_at >= $2::timestamptz
+			  AND occurred_at < $3::timestamptz
+		`, storeID, dr.From, dr.To).Scan(
+			&out.Summary.CollectionsTotal,
+			&out.Summary.RefundsTotal,
+			&out.Summary.ReversalsTotal,
+			&out.Summary.FeesTotal,
+			&out.Summary.AdjustmentsInflow,
+			&out.Summary.AdjustmentsOutflow,
+			&out.Summary.AdjustmentsNet,
+			&out.Summary.NetCashRetained,
+			&out.Summary.CollectionCount,
+			&out.Summary.RefundCount,
+			&out.Summary.ReversalCount,
+			&out.Summary.FeeCount,
+			&out.Summary.AdjustmentCount,
+			&out.Summary.FailedCollectionCount,
+		); err != nil {
+			return err
+		}
+
+		// 2. Point-in-time pending balances & historical ledger coverage boundary.
+		if err := tx.QueryRow(ctx, `
+			SELECT
+				CAST(ROUND(COALESCE(SUM(CASE WHEN p.status IN ('pending', 'authorized') AND o.order_status <> 'cancelled' THEN p.amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE WHEN p.payment_method = 'cod' AND p.status = 'pending' AND o.order_status <> 'cancelled' THEN p.amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				CAST(ROUND(COALESCE(SUM(CASE WHEN p.status IN ('paid', 'partially_refunded') AND (o.order_status = 'cancelled' OR o.refund_required = TRUE OR p.refund_required = TRUE) THEN GREATEST(p.amount - p.refunded_amount, 0) ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				COUNT(*) FILTER (
+					WHERE p.status IN ('paid', 'partially_refunded', 'refunded')
+					  AND NOT EXISTS (
+						SELECT 1 FROM public.payment_transactions t
+						WHERE t.payment_id = p.id
+						  AND t.transaction_type = 'collection'
+						  AND t.status IN ('succeeded', 'reversed')
+					  )
+				)::bigint
+			FROM public.payments p
+			INNER JOIN public.orders o ON o.id = p.order_id AND o.store_id = p.store_id
+			WHERE p.store_id = $1::uuid
+		`, storeID).Scan(
+			&out.Summary.PendingCollectionsTotal,
+			&out.Summary.PendingCODTotal,
+			&out.Summary.OutstandingRefundObligations,
+			&out.Summary.LegacyPaidPaymentsNoLedger,
+		); err != nil {
+			return err
+		}
+
+		if err := tx.QueryRow(ctx, `
+			SELECT
+				CAST(ROUND(COALESCE(SUM(CASE WHEN transaction_type = 'refund' AND status = 'pending' THEN amount ELSE 0 END), 0), 2) AS NUMERIC(18,2))::text,
+				MIN(occurred_at)
+			FROM public.payment_transactions
+			WHERE store_id = $1::uuid
+		`, storeID).Scan(
+			&out.Summary.PendingRefundsTotal,
+			&out.Summary.LedgerCoverageStartedAt,
+		); err != nil {
+			return err
+		}
+		out.Summary.HasPreLedgerPayments = out.Summary.LegacyPaidPaymentsNoLedger > 0
+
+		// 3. Zero-filled cash-flow time series by occurred_at.
+		rows, err := tx.Query(ctx, seriesQuery, storeID, dr.From, dr.To, dr.TimeZone)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var pt CashFlowPoint
+			if err := rows.Scan(
+				&pt.BucketStart,
+				&pt.Collections,
+				&pt.Refunds,
+				&pt.Reversals,
+				&pt.Fees,
+				&pt.AdjustmentsNet,
+				&pt.NetCashRetained,
+				&pt.TransactionCount,
+			); err != nil {
+				return err
+			}
+			pt.BucketStart = pt.BucketStart.UTC()
+			out.Points = append(out.Points, pt)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics: cash flow: %w", err)
+	}
+	return out, nil
+}
+
 func (r *PostgresRepository) GetOrderAnalytics(
 	ctx context.Context,
 	tenantID, userID, storeID string,

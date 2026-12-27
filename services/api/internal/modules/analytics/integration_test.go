@@ -197,9 +197,16 @@ func TestAnalyticsStoreWideIsolationAccuracyAndRLS(t *testing.T) {
 	t.Cleanup(func() {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = env.ownerDB.Pool().Exec(c, `DELETE FROM public.stores WHERE tenant_id IN ($1::uuid,$2::uuid,$3::uuid)`, tenantA, tenantB, emptyTenant)
-		_, _ = env.ownerDB.Pool().Exec(c, `DELETE FROM public.tenants WHERE id IN ($1::uuid,$2::uuid,$3::uuid)`, tenantA, tenantB, emptyTenant)
-		_, _ = env.ownerDB.Pool().Exec(c, `DELETE FROM public.users WHERE id IN ($1::uuid,$2::uuid,$3::uuid,$4::uuid)`, userA, userStaffA, userB, userEmpty)
+		tx, err := env.ownerDB.Pool().Begin(c)
+		if err == nil {
+			_, _ = tx.Exec(c, `ALTER TABLE public.payment_transactions DISABLE TRIGGER trg_payment_transactions_immutability`)
+			_, _ = tx.Exec(c, `DELETE FROM public.payment_transactions WHERE tenant_id IN ($1::uuid,$2::uuid,$3::uuid)`, tenantA, tenantB, emptyTenant)
+			_, _ = tx.Exec(c, `ALTER TABLE public.payment_transactions ENABLE TRIGGER trg_payment_transactions_immutability`)
+			_, _ = tx.Exec(c, `DELETE FROM public.stores WHERE tenant_id IN ($1::uuid,$2::uuid,$3::uuid)`, tenantA, tenantB, emptyTenant)
+			_, _ = tx.Exec(c, `DELETE FROM public.tenants WHERE id IN ($1::uuid,$2::uuid,$3::uuid)`, tenantA, tenantB, emptyTenant)
+			_, _ = tx.Exec(c, `DELETE FROM public.users WHERE id IN ($1::uuid,$2::uuid,$3::uuid,$4::uuid)`, userA, userStaffA, userB, userEmpty)
+			_ = tx.Commit(c)
+		}
 	})
 
 	mustExec(`INSERT INTO public.store_memberships (tenant_id, store_id, user_id, role) VALUES
@@ -210,8 +217,8 @@ func TestAnalyticsStoreWideIsolationAccuracyAndRLS(t *testing.T) {
 		tenantA, storeA, userA, userStaffA, tenantB, storeB, userB, emptyTenant, emptyStore, userEmpty)
 
 	// Sessions
-	tokA, tokStaffA, tokEmpty := "tok-a-"+suf, "tok-staff-"+suf, "tok-empty-"+suf
-	for _, s := range []struct{ uid, tok string }{{userA, tokA}, {userStaffA, tokStaffA}, {userEmpty, tokEmpty}} {
+	tokA, tokStaffA, tokB, tokEmpty := "tok-a-"+suf, "tok-staff-"+suf, "tok-b-"+suf, "tok-empty-"+suf
+	for _, s := range []struct{ uid, tok string }{{userA, tokA}, {userStaffA, tokStaffA}, {userB, tokB}, {userEmpty, tokEmpty}} {
 		mustExec(`INSERT INTO public.sessions (user_id, token_hash, expires_at) VALUES ($1::uuid, $2, NOW() + interval '1 day')`, s.uid, shaHex(s.tok))
 	}
 
@@ -533,5 +540,82 @@ func TestAnalyticsStoreWideIsolationAccuracyAndRLS(t *testing.T) {
 	}
 	if !foundCard {
 		t.Fatalf("expected card payment method bucket, got %+v", ord2.ByPaymentMethod)
+	}
+
+	// Verify Cash-Flow Analytics buckets strictly by occurred_at (NOT order creation date!),
+	// excludes failed/pending entries from cash totals, and honestly flags pre-ledger paid payments.
+	// ORD-A1 was placed Dec 25 (188.00 paid, NO ledger row -> legacy_paid_payments_without_ledger > 0).
+	// Place a new historical order Dec 10 with COD collection on Dec 25 (100.00), refund Dec 27 (30.00),
+	// fee Dec 25 (2.00), reversal Dec 27 (10.00), failed collection Dec 25 (100.00), pending refund Dec 27 (5.00).
+	tunisLoc, _ := time.LoadLocation("Africa/Tunis")
+	dec10 := time.Date(2026, 12, 10, 12, 0, 0, 0, tunisLoc)
+	dec25Pay := time.Date(2026, 12, 25, 14, 0, 0, 0, tunisLoc)
+	dec27Ref := time.Date(2026, 12, 27, 16, 0, 0, 0, tunisLoc)
+	oidCF := insertOrder(tenantA, storeA, "ORD-CF-1", "delivered", "partially_refunded", "cod", "100.00", "0.00", "0.00", "100.00", "30.00", dec10, nil)
+	var pidCF string
+	if err := env.ownerDB.Pool().QueryRow(ctx, `SELECT id::text FROM public.payments WHERE order_id = $1::uuid`, oidCF).Scan(&pidCF); err != nil {
+		t.Fatalf("lookup cf payment failed: %v", err)
+	}
+	var collCFID string
+	if err := env.ownerDB.Pool().QueryRow(ctx, `
+		INSERT INTO public.payment_transactions (
+			tenant_id, store_id, payment_id, order_id, transaction_type, status, direction,
+			amount, currency_code, provider, idempotency_key, occurred_at
+		) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'collection', 'succeeded', 'inflow', 100.00, 'TND', 'cod', 'cf-coll-1', $5)
+		RETURNING id::text`, tenantA, storeA, pidCF, oidCF, dec25Pay).Scan(&collCFID); err != nil {
+		t.Fatalf("insert cf collection failed: %v", err)
+	}
+	mustExec(`
+		INSERT INTO public.payment_transactions (
+			tenant_id, store_id, payment_id, order_id, transaction_type, status, direction,
+			amount, currency_code, provider, idempotency_key, occurred_at
+		) VALUES
+		($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'collection', 'failed', 'inflow', 100.00, 'TND', 'cod', 'cf-fail-1', $5),
+		($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'fee', 'succeeded', 'outflow', 2.00, 'TND', 'cod', 'cf-fee-1', $5),
+		($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'refund', 'succeeded', 'outflow', 30.00, 'TND', 'cod', 'cf-ref-1', $6),
+		($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'refund', 'pending', 'outflow', 5.00, 'TND', 'cod', 'cf-pref-1', $6)`,
+		tenantA, storeA, pidCF, oidCF, dec25Pay, dec27Ref)
+	mustExec(`
+		INSERT INTO public.payment_transactions (
+			tenant_id, store_id, payment_id, order_id, transaction_type, status, direction,
+			amount, currency_code, provider, idempotency_key, related_transaction_id, reason, occurred_at
+		) VALUES
+		($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'reversal', 'succeeded', 'outflow', 10.00, 'TND', 'cod', 'cf-rev-1', $5::uuid, 'chargeback', $6)`,
+		tenantA, storeA, pidCF, oidCF, collCFID, dec27Ref)
+
+	// Query ONLY Dec 25..Dec 27: MUST contain Dec 25 collection (100.00) and Dec 27 refund (30.00) despite order placed Dec 10!
+	cfRec := doGet("/api/v1/admin/analytics/cash-flow?from=2026-12-25&to=2026-12-27&granularity=day", tokA, storeA)
+	if cfRec.Code != http.StatusOK {
+		t.Fatalf("cash-flow analytics failed: %d %s", cfRec.Code, cfRec.Body.String())
+	}
+	var cf analytics.CashFlowResponse
+	if err := json.Unmarshal(cfRec.Body.Bytes(), &cf); err != nil {
+		t.Fatalf("decode cash-flow failed: %v", err)
+	}
+	if cf.Summary.CollectionsTotal != "100.00" ||
+		cf.Summary.RefundsTotal != "30.00" ||
+		cf.Summary.ReversalsTotal != "10.00" ||
+		cf.Summary.FeesTotal != "2.00" ||
+		cf.Summary.NetCashRetained != "58.00" ||
+		cf.Summary.PendingRefundsTotal != "5.00" ||
+		cf.Summary.FailedCollectionCount != 1 ||
+		!cf.Summary.HasPreLedgerPayments ||
+		cf.Summary.LegacyPaidPaymentsNoLedger < 1 ||
+		len(cf.Points) != 3 {
+		t.Fatalf("cash-flow summary mismatch: %+v points=%d", cf.Summary, len(cf.Points))
+	}
+	// Dec 10 alone must have 0.00 collections (collection occurred on Dec 25!).
+	cf10Rec := doGet("/api/v1/admin/analytics/cash-flow?from=2026-12-10&to=2026-12-10&granularity=day", tokA, storeA)
+	var cf10 analytics.CashFlowResponse
+	_ = json.Unmarshal(cf10Rec.Body.Bytes(), &cf10)
+	if cf10.Summary.CollectionsTotal != "0.00" || cf10.Summary.NetCashRetained != "0.00" {
+		t.Fatalf("Dec 10 cash-flow should be 0.00 (money moved Dec 25), got %+v", cf10.Summary)
+	}
+	// Cross-store isolation: Store B must not see Store A cash-flow.
+	cfBRec := doGet("/api/v1/admin/analytics/cash-flow?from=2026-12-25&to=2026-12-27&granularity=day", tokB, storeB)
+	var cfB analytics.CashFlowResponse
+	_ = json.Unmarshal(cfBRec.Body.Bytes(), &cfB)
+	if cfB.Summary.CollectionsTotal != "0.00" || cfB.Summary.NetCashRetained != "0.00" {
+		t.Fatalf("Store B leaked Store A cash-flow: %+v", cfB.Summary)
 	}
 }

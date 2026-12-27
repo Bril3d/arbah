@@ -182,6 +182,26 @@ func (stubRepo) GetInventorySummary(context.Context, string, string, string, int
 func (stubRepo) GetRevenueSeries(context.Context, string, string, string, DateRange, Granularity) ([]RevenuePoint, error) {
 	return []RevenuePoint{}, nil
 }
+func (stubRepo) GetCashFlow(context.Context, string, string, string, DateRange, Granularity) (*CashFlowResponse, error) {
+	return &CashFlowResponse{
+		Summary: CashFlowSummary{
+			CollectionsTotal:             "100.00",
+			RefundsTotal:                 "0.00",
+			ReversalsTotal:               "0.00",
+			FeesTotal:                    "0.00",
+			AdjustmentsInflow:            "0.00",
+			AdjustmentsOutflow:           "0.00",
+			AdjustmentsNet:               "0.00",
+			NetCashRetained:              "100.00",
+			PendingCollectionsTotal:      "0.00",
+			PendingCODTotal:              "0.00",
+			PendingRefundsTotal:          "0.00",
+			OutstandingRefundObligations: "0.00",
+			CollectionCount:              1,
+		},
+		Points: []CashFlowPoint{},
+	}, nil
+}
 func (stubRepo) GetOrderAnalytics(context.Context, string, string, string, DateRange, Granularity) (*OrderAnalyticsResponse, error) {
 	return &OrderAnalyticsResponse{Trends: []OrderTrendPoint{}}, nil
 }

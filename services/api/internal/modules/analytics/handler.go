@@ -55,6 +55,7 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 	{
 		grp.GET("/overview", h.handleOverview)
 		grp.GET("/revenue", h.handleRevenue)
+		grp.GET("/cash-flow", h.handleCashFlow)
 		grp.GET("/orders", h.handleOrders)
 		grp.GET("/products", h.handleProducts)
 		grp.GET("/inventory", h.handleInventory)
@@ -91,6 +92,24 @@ func (h *Handler) handleRevenue(c *gin.Context) {
 		return
 	}
 	res, err := h.svc.GetRevenueSeries(
+		c.Request.Context(),
+		tenantID, userID, storeID,
+		c.Query("from"), c.Query("to"), c.Query("granularity"),
+	)
+	if err != nil {
+		writeAnalyticsError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *Handler) handleCashFlow(c *gin.Context) {
+	tenantID, userID, storeID, ok := extractStoreContext(c)
+	if !ok {
+		return
+	}
+	res, err := h.svc.GetCashFlow(
 		c.Request.Context(),
 		tenantID, userID, storeID,
 		c.Query("from"), c.Query("to"), c.Query("granularity"),

@@ -137,13 +137,15 @@ type UpdatePaymentMethodInput struct {
 
 // ConfirmCODInput holds optional cash collection confirmation details recorded by authorized staff.
 type ConfirmCODInput struct {
-	Note string
+	Note           string
+	IdempotencyKey string
 }
 
 // RefundPaymentInput holds explicit authorized refund parameters (e.g. manual COD refund).
 type RefundPaymentInput struct {
-	Amount string
-	Reason string
+	Amount         string
+	Reason         string
+	IdempotencyKey string
 }
 
 // PaymentFilter holds paginated store payment listing filters.

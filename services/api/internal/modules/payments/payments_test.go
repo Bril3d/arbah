@@ -136,11 +136,29 @@ func (stubRepo) ListPayments(context.Context, middleware.StoreContext, PaymentFi
 func (stubRepo) GetPaymentByID(context.Context, middleware.StoreContext, string) (Payment, error) {
 	return Payment{}, ErrNotFound
 }
-func (stubRepo) ConfirmCODCollection(context.Context, middleware.StoreContext, string, string) (Payment, error) {
+func (stubRepo) ConfirmCODCollection(context.Context, middleware.StoreContext, string, string, string) (Payment, error) {
 	return Payment{}, ErrNotFound
 }
 func (stubRepo) ApplyRefund(context.Context, middleware.StoreContext, string, Provider, RefundRequest, string) (Payment, error) {
 	return Payment{}, ErrNotFound
+}
+func (stubRepo) ListTransactions(context.Context, middleware.StoreContext, TransactionFilter) ([]PaymentTransaction, PageMeta, error) {
+	return nil, PageMeta{}, nil
+}
+func (stubRepo) GetTransactionByID(context.Context, middleware.StoreContext, string) (PaymentTransaction, error) {
+	return PaymentTransaction{}, ErrNotFound
+}
+func (stubRepo) RecordReversal(context.Context, middleware.StoreContext, string, RecordReversalInput) (PaymentTransaction, bool, error) {
+	return PaymentTransaction{}, false, ErrNotFound
+}
+func (stubRepo) RecordFee(context.Context, middleware.StoreContext, string, RecordFeeInput) (PaymentTransaction, bool, error) {
+	return PaymentTransaction{}, false, ErrNotFound
+}
+func (stubRepo) RecordAdjustment(context.Context, middleware.StoreContext, string, RecordAdjustmentInput) (PaymentTransaction, bool, error) {
+	return PaymentTransaction{}, false, ErrNotFound
+}
+func (stubRepo) ReconcileStore(context.Context, middleware.StoreContext) (ReconciliationReport, error) {
+	return ReconciliationReport{}, nil
 }
 func (stubRepo) GetEnabledPaymentMethodInTx(context.Context, pgx.Tx, string, string) (PaymentMethod, error) {
 	return PaymentMethod{}, ErrMethodUnavailable
@@ -263,5 +281,71 @@ func TestWebhookTransitionStateMachine(t *testing.T) {
 		if isValidWebhookTransition(tc.from, tc.to, tc.late) {
 			t.Errorf("expected transition %s -> %s (late=%v) rejected", tc.from, tc.to, tc.late)
 		}
+	}
+}
+
+func TestLedgerValidationAndRefundEligibility(t *testing.T) {
+	caps := NewCODProvider().Capabilities()
+	if !caps.SupportsPartialRefunds || caps.SupportsWebhooks || caps.ReportsProviderFees || caps.RequiresRedirect {
+		t.Fatalf("unexpected COD capabilities: %+v", caps)
+	}
+
+	validCombos := []struct {
+		typ TransactionType
+		st  TransactionStatus
+		dir TransactionDirection
+	}{
+		{TxTypeCollection, TxStatusPending, TxDirectionInflow},
+		{TxTypeCollection, TxStatusSucceeded, TxDirectionInflow},
+		{TxTypeCollection, TxStatusFailed, TxDirectionInflow},
+		{TxTypeRefund, TxStatusPending, TxDirectionOutflow},
+		{TxTypeRefund, TxStatusSucceeded, TxDirectionOutflow},
+		{TxTypeReversal, TxStatusSucceeded, TxDirectionOutflow},
+		{TxTypeFee, TxStatusSucceeded, TxDirectionOutflow},
+		{TxTypeAdjustment, TxStatusSucceeded, TxDirectionInflow},
+		{TxTypeAdjustment, TxStatusSucceeded, TxDirectionOutflow},
+	}
+	for _, tc := range validCombos {
+		if err := ValidateTransactionCombination(tc.typ, tc.st, tc.dir); err != nil {
+			t.Errorf("expected valid combo (%s, %s, %s), got %v", tc.typ, tc.st, tc.dir, err)
+		}
+	}
+
+	invalidCombos := []struct {
+		typ TransactionType
+		st  TransactionStatus
+		dir TransactionDirection
+	}{
+		{TxTypeCollection, TxStatusSucceeded, TxDirectionOutflow},
+		{TxTypeRefund, TxStatusSucceeded, TxDirectionInflow},
+		{TxTypeFee, TxStatusPending, TxDirectionOutflow},
+		{TxTypeAdjustment, TxStatusPending, TxDirectionInflow},
+		{TxTypeReversal, TxStatusReversed, TxDirectionOutflow},
+	}
+	for _, tc := range invalidCombos {
+		if err := ValidateTransactionCombination(tc.typ, tc.st, tc.dir); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("expected ErrInvalidInput for (%s, %s, %s), got %v", tc.typ, tc.st, tc.dir, err)
+		}
+	}
+
+	// Refund eligibility: succeeded(40.00) + pending(30.00) + request(30.01) > collected(100.00) -> ErrConflict.
+	if err := ValidateRefundEligibility(10000, 4000, 3000, 3000); err != nil {
+		t.Fatalf("expected exact remaining refund allowed, got %v", err)
+	}
+	if err := ValidateRefundEligibility(10000, 4000, 3000, 3001); !errors.Is(err, ErrConflict) {
+		t.Fatalf("expected ErrConflict when pending+succeeded+requested > collected, got %v", err)
+	}
+	if err := ValidateRefundEligibility(0, 0, 0, 100); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("expected ErrInvalidTransition when nothing collected, got %v", err)
+	}
+
+	if _, err := NormalizeIdempotencyKey("  "); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected blank idempotency key rejected")
+	}
+	if _, err := NormalizeIdempotencyKey("key with spaces"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected spaced idempotency key rejected")
+	}
+	if k, err := NormalizeIdempotencyKey("cod-ui-123"); err != nil || k != "cod-ui-123" {
+		t.Fatalf("unexpected idempotency key result: %q err=%v", k, err)
 	}
 }
