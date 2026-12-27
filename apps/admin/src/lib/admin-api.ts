@@ -1,5 +1,6 @@
 import { apiRequest } from './api-client';
 import type {
+  AnalyticsCashFlowResponse,
   AnalyticsGranularity,
   AnalyticsInventoryResponse,
   AnalyticsOrdersResponse,
@@ -21,11 +22,13 @@ import type {
   PageMeta,
   Payment,
   PaymentMethodConfig,
+  PaymentTransaction,
   PresignedUpload,
   PreviewSessionCreated,
   Product,
   ProductMedia,
   ProductVariant,
+  ReconciliationReport,
   SessionResponse,
   ShippingMethod,
   ShippingZone,
@@ -401,18 +404,38 @@ export const adminApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return apiRequest<{ payments: Payment[]; pagination: PageMeta }>(`/payments${suffix}`, { storeId });
   },
-  confirmCOD: (storeId: string, paymentId: string, note: string) =>
+  confirmCOD: (storeId: string, paymentId: string, note: string, idempotencyKey?: string) =>
     apiRequest<{ payment: Payment }>(`/payments/${encodeURIComponent(paymentId)}/confirm-cod`, {
       method: 'POST',
       storeId,
-      body: { note },
+      body: idempotencyKey ? { note, idempotency_key: idempotencyKey } : { note },
     }),
-  refundPayment: (storeId: string, paymentId: string, amount: string, reason: string) =>
+  refundPayment: (storeId: string, paymentId: string, amount: string, reason: string, idempotencyKey?: string) =>
     apiRequest<{ payment: Payment }>(`/payments/${encodeURIComponent(paymentId)}/refund`, {
       method: 'POST',
       storeId,
-      body: { amount, reason },
+      body: idempotencyKey
+        ? { amount, reason, idempotency_key: idempotencyKey }
+        : { amount, reason },
     }),
+  listPaymentTransactions: (
+    storeId: string,
+    params: { page?: number; limit?: number; transaction_type?: string; status?: string; payment_id?: string } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.transaction_type) qs.set('transaction_type', params.transaction_type);
+    if (params.status) qs.set('status', params.status);
+    if (params.payment_id) qs.set('payment_id', params.payment_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ transactions: PaymentTransaction[]; pagination: PageMeta }>(
+      `/admin/payments/transactions${suffix}`,
+      { storeId },
+    );
+  },
+  getPaymentReconciliation: (storeId: string) =>
+    apiRequest<{ reconciliation: ReconciliationReport }>('/admin/payments/reconciliation', { storeId }),
 
   // Shipping, Taxes & Discounts
   getPricingSettings: (storeId: string) =>
@@ -580,6 +603,17 @@ export const adminApi = {
     if (params.granularity) qs.set('granularity', params.granularity);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return apiRequest<AnalyticsRevenueResponse>(`/admin/analytics/revenue${suffix}`, { storeId });
+  },
+  getAnalyticsCashFlow: (
+    storeId: string,
+    params: { from?: string; to?: string; granularity?: 'day' | 'week' | 'month' } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.granularity) qs.set('granularity', params.granularity);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AnalyticsCashFlowResponse>(`/admin/analytics/cash-flow${suffix}`, { storeId });
   },
   getAnalyticsOrders: (
     storeId: string,

@@ -58,6 +58,30 @@ export function useAnalyticsRevenue(
   });
 }
 
+export function useAnalyticsCashFlow(
+  storeId: string,
+  enabled: boolean,
+  params: { from: string; to: string; granularity: 'day' | 'week' | 'month' },
+) {
+  return useQuery({
+    queryKey: [
+      'store',
+      storeId,
+      'analytics',
+      'cash-flow',
+      { from: params.from, to: params.to, granularity: params.granularity },
+    ],
+    queryFn: () =>
+      adminApi.getAnalyticsCashFlow(storeId, {
+        from: params.from || undefined,
+        to: params.to || undefined,
+        granularity: params.granularity,
+      }),
+    enabled: enabled && Boolean(storeId),
+    staleTime: ANALYTICS_STALE_MS,
+  });
+}
+
 export function useAnalyticsOrders(
   storeId: string,
   enabled: boolean,

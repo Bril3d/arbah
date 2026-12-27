@@ -7,6 +7,7 @@ import type { AnalyticsGranularity } from '@/lib/analytics-types';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import {
+  useAnalyticsCashFlow,
   useAnalyticsInventory,
   useAnalyticsOrders,
   useAnalyticsOverview,
@@ -20,6 +21,9 @@ const LazyRevenueTrendChart = lazy(() =>
 );
 const LazyOrderTrendChart = lazy(() =>
   import('@/components/analytics/AnalyticsCharts').then((m) => ({ default: m.OrderTrendChart })),
+);
+const LazyCashFlowTrendChart = lazy(() =>
+  import('@/components/analytics/AnalyticsCharts').then((m) => ({ default: m.CashFlowTrendChart })),
 );
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -119,6 +123,13 @@ export function OverviewPage() {
     to: toDate,
     granularity,
   });
+  const cashFlowGranularity: 'day' | 'week' | 'month' =
+    granularity === 'hour' ? 'day' : granularity;
+  const cashFlowQuery = useAnalyticsCashFlow(store.id, analyticsEnabled, {
+    from: fromDate,
+    to: toDate,
+    granularity: cashFlowGranularity,
+  });
   const ordersAnalyticsQuery = useAnalyticsOrders(store.id, analyticsEnabled, {
     from: fromDate,
     to: toDate,
@@ -176,6 +187,7 @@ export function OverviewPage() {
   const isRefreshing =
     overviewQuery.isFetching ||
     revenueQuery.isFetching ||
+    cashFlowQuery.isFetching ||
     ordersAnalyticsQuery.isFetching ||
     productsQuery.isFetching ||
     inventoryQuery.isFetching;
@@ -520,6 +532,168 @@ export function OverviewPage() {
                 granularity={granularity}
                 isLoading={ordersAnalyticsQuery.isLoading}
                 isError={ordersAnalyticsQuery.isError}
+              />
+            </Suspense>
+          </div>
+
+          {/* Cash Flow Section (Ledger — strictly by transaction occurred_at date) */}
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight">Cash flow (by transaction date)</h2>
+                <p className="text-xs text-muted-foreground">
+                  Actual money movements from the immutable financial ledger, independent of order creation dates above.
+                </p>
+              </div>
+              {canManage && (
+                <Link
+                  to="/stores/$storeId/payments"
+                  params={{ storeId: store.id }}
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Open ledger &amp; reconciliation
+                </Link>
+              )}
+            </div>
+
+            {cashFlowQuery.data?.summary.has_pre_ledger_payments && (
+              <InlineBanner
+                tone="info"
+                title="Historical pre-ledger payments detected"
+                message={`${cashFlowQuery.data.summary.legacy_paid_payments_without_ledger} paid/refunded payment(s) predate the financial ledger and are excluded from dated cash-flow buckets rather than assigned fabricated dates.`}
+              />
+            )}
+
+            {cashFlowQuery.isError && (
+              <InlineBanner
+                tone="error"
+                title="Unable to load cash-flow ledger"
+                message={cashFlowQuery.error instanceof Error ? cashFlowQuery.error.message : 'Request failed.'}
+              />
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Money collected</CardDescription>
+                  <CardTitle className="text-xl font-semibold tabular-nums text-emerald-700">
+                    {cashFlowQuery.isLoading
+                      ? '—'
+                      : cashFlowQuery.isError || !cashFlowQuery.data
+                        ? 'Unavailable'
+                        : formatMoney(cashFlowQuery.data.summary.collections_total, currency)}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {cashFlowQuery.data
+                      ? `${cashFlowQuery.data.summary.collection_count} succeeded · ${cashFlowQuery.data.summary.failed_collection_count} failed`
+                      : 'Succeeded collection transactions'}
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Money refunded</CardDescription>
+                  <CardTitle className="text-xl font-semibold tabular-nums text-rose-700">
+                    {cashFlowQuery.isLoading
+                      ? '—'
+                      : cashFlowQuery.isError || !cashFlowQuery.data
+                        ? 'Unavailable'
+                        : formatMoney(cashFlowQuery.data.summary.refunds_total, currency)}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {cashFlowQuery.data
+                      ? `${cashFlowQuery.data.summary.refund_count} executed · Pending: ${formatMoney(cashFlowQuery.data.summary.pending_refunds_total, currency)}`
+                      : 'Succeeded refund transactions'}
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Provider fees</CardDescription>
+                  <CardTitle className="text-xl font-semibold tabular-nums">
+                    {cashFlowQuery.isLoading
+                      ? '—'
+                      : cashFlowQuery.isError || !cashFlowQuery.data
+                        ? 'Unavailable'
+                        : formatMoney(cashFlowQuery.data.summary.fees_total, currency)}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {cashFlowQuery.data
+                      ? `${cashFlowQuery.data.summary.fee_count} fee record(s) · Reversals: ${formatMoney(cashFlowQuery.data.summary.reversals_total, currency)}`
+                      : 'Recorded only when real fee data exists'}
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Net cash retained (ledger)</CardDescription>
+                  <CardTitle className="text-xl font-semibold tabular-nums">
+                    {cashFlowQuery.isLoading
+                      ? '—'
+                      : cashFlowQuery.isError || !cashFlowQuery.data
+                        ? 'Unavailable'
+                        : formatMoney(cashFlowQuery.data.summary.net_cash_retained, currency)}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {cashFlowQuery.data
+                      ? `Adjustments net: ${formatMoney(cashFlowQuery.data.summary.adjustments_net, currency)}`
+                      : 'Collections − refunds − reversals − fees + adjustments'}
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Pending COD collection</CardDescription>
+                  <CardTitle className="text-xl font-semibold tabular-nums text-amber-700">
+                    {cashFlowQuery.isLoading
+                      ? '—'
+                      : cashFlowQuery.isError || !cashFlowQuery.data
+                        ? 'Unavailable'
+                        : formatMoney(cashFlowQuery.data.summary.pending_cod_total, currency)}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground">Current uncollected COD balance</p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Outstanding refunds</CardDescription>
+                  <CardTitle className="text-xl font-semibold tabular-nums">
+                    {cashFlowQuery.isLoading
+                      ? '—'
+                      : cashFlowQuery.isError || !cashFlowQuery.data
+                        ? 'Unavailable'
+                        : formatMoney(cashFlowQuery.data.summary.outstanding_refund_obligations, currency)}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground">Cancelled/flagged paid balances awaiting refund</p>
+                </CardContent>
+              </Card>
+            </div>
+
+            <Suspense fallback={<Card className="p-6"><LoadingRows rows={5} /></Card>}>
+              <LazyCashFlowTrendChart
+                points={cashFlowQuery.data?.points ?? []}
+                currency={currency}
+                timeZone={tz}
+                granularity={cashFlowGranularity}
+                isLoading={cashFlowQuery.isLoading}
+                isError={cashFlowQuery.isError}
               />
             </Suspense>
           </div>

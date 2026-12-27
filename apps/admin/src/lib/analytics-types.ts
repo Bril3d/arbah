@@ -194,3 +194,48 @@ export interface AnalyticsRecentActivityResponse {
   time_zone: string;
   items: ActivityEntry[];
 }
+
+export interface CashFlowSummary {
+  collections_total: string;
+  refunds_total: string;
+  reversals_total: string;
+  fees_total: string;
+  adjustments_inflow: string;
+  adjustments_outflow: string;
+  adjustments_net: string;
+  net_cash_retained: string;
+  pending_collections_total: string;
+  pending_cod_total: string;
+  pending_refunds_total: string;
+  outstanding_refund_obligations: string;
+  collection_count: number;
+  refund_count: number;
+  reversal_count: number;
+  fee_count: number;
+  adjustment_count: number;
+  failed_collection_count: number;
+  ledger_coverage_started_at?: string | null;
+  legacy_paid_payments_without_ledger: number;
+  has_pre_ledger_payments: boolean;
+}
+
+export interface CashFlowPoint {
+  bucket_start: string;
+  collections: string;
+  refunds: string;
+  reversals: string;
+  fees: string;
+  adjustments_net: string;
+  net_cash_retained: string;
+  transaction_count: number;
+}
+
+export interface AnalyticsCashFlowResponse {
+  currency_code: string;
+  time_zone: string;
+  granularity: AnalyticsGranularity;
+  range: AnalyticsDateRange;
+  summary: CashFlowSummary;
+  points: CashFlowPoint[];
+  historical_data_note: string;
+}

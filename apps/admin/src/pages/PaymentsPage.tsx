@@ -30,11 +30,25 @@ export function PaymentsPage() {
     queryFn: () => adminApi.listPayments(store.id, { page: 1, limit: 25 }),
   });
 
+  const transactionsQuery = useQuery({
+    queryKey: ['store', store.id, 'payment-transactions'],
+    queryFn: () => adminApi.listPaymentTransactions(store.id, { page: 1, limit: 25 }),
+    enabled: canManage,
+  });
+
+  const reconciliationQuery = useQuery({
+    queryKey: ['store', store.id, 'payment-reconciliation'],
+    queryFn: () => adminApi.getPaymentReconciliation(store.id),
+    enabled: canManage,
+  });
+
   const [codTarget, setCodTarget] = useState<Payment | null>(null);
   const [codNote, setCodNote] = useState('');
+  const [codIdempKey, setCodIdempKey] = useState('');
   const [refundTarget, setRefundTarget] = useState<Payment | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
+  const [refundIdempKey, setRefundIdempKey] = useState('');
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
 
   const enableCodMutation = useMutation({
@@ -65,30 +79,51 @@ export function PaymentsPage() {
   });
 
   const confirmCodMutation = useMutation({
-    mutationFn: () => adminApi.confirmCOD(store.id, codTarget!.id, codNote.trim()),
+    mutationFn: () => adminApi.confirmCOD(store.id, codTarget!.id, codNote.trim(), codIdempKey || undefined),
     onSuccess: async () => {
       setCodTarget(null);
       setCodNote('');
+      setCodIdempKey('');
       setFeedback({ tone: 'success', msg: 'COD payment marked as collected/paid.' });
-      await qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] }),
+        qc.invalidateQueries({ queryKey: ['store', store.id, 'payment-transactions'] }),
+        qc.invalidateQueries({ queryKey: ['store', store.id, 'payment-reconciliation'] }),
+        qc.invalidateQueries({ queryKey: ['store', store.id, 'analytics'] }),
+      ]);
     },
     onError: (err) => setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'Failed.' }),
   });
 
   const refundMutation = useMutation({
-    mutationFn: () => adminApi.refundPayment(store.id, refundTarget!.id, refundAmount.trim(), refundReason.trim()),
+    mutationFn: () =>
+      adminApi.refundPayment(
+        store.id,
+        refundTarget!.id,
+        refundAmount.trim(),
+        refundReason.trim(),
+        refundIdempKey || undefined,
+      ),
     onSuccess: async () => {
       setRefundTarget(null);
       setRefundAmount('');
       setRefundReason('');
-      setFeedback({ tone: 'success', msg: 'Manual refund recorded.' });
-      await qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] });
+      setRefundIdempKey('');
+      setFeedback({ tone: 'success', msg: 'Manual refund recorded in financial ledger.' });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] }),
+        qc.invalidateQueries({ queryKey: ['store', store.id, 'payment-transactions'] }),
+        qc.invalidateQueries({ queryKey: ['store', store.id, 'payment-reconciliation'] }),
+        qc.invalidateQueries({ queryKey: ['store', store.id, 'analytics'] }),
+      ]);
     },
     onError: (err) => setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'Failed.' }),
   });
 
   const methods = methodsQuery.data?.payment_methods ?? [];
   const payments = paymentsQuery.data?.payments ?? [];
+  const transactions = transactionsQuery.data?.transactions ?? [];
+  const recon = reconciliationQuery.data?.reconciliation;
   const hasCOD = methods.some((m) => m.method_type === 'cod');
 
   return (
@@ -208,7 +243,14 @@ export function PaymentsPage() {
                     </TableCell>
                     <TableCell className="text-right space-x-2">
                       {p.payment_method === 'cod' && p.status === 'pending' && (
-                        <Button size="sm" variant="outline" onClick={() => setCodTarget(p)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setCodTarget(p);
+                            setCodIdempKey(`cod-ui-${p.id}-${Date.now()}`);
+                          }}
+                        >
                           Confirm COD
                         </Button>
                       )}
@@ -219,6 +261,7 @@ export function PaymentsPage() {
                           onClick={() => {
                             setRefundTarget(p);
                             setRefundAmount(p.amount);
+                            setRefundIdempKey(`refund-ui-${p.id}-${Date.now()}`);
                           }}
                         >
                           Record refund
@@ -232,6 +275,135 @@ export function PaymentsPage() {
           )}
         </CardContent>
       </Card>
+
+      {canManage && (
+        <>
+          <Card>
+            <CardHeader>
+              <CardTitle>Reconciliation summary</CardTitle>
+              <CardDescription>
+                Read-only comparison of payment state against immutable ledger transactions. Discrepancies are never silently repaired.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {reconciliationQuery.isLoading ? (
+                <LoadingRows rows={3} />
+              ) : reconciliationQuery.isError || !recon ? (
+                <InlineBanner tone="error" message="Unable to load reconciliation report." />
+              ) : (
+                <>
+                  {recon.summary.historical_data_note && (
+                    <InlineBanner tone="info" message={recon.summary.historical_data_note} />
+                  )}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                    <div className="rounded-md border border-border p-3">
+                      <div className="text-muted-foreground">Collections</div>
+                      <div className="mt-1 text-sm font-semibold tabular-nums">
+                        {formatMoney(recon.summary.total_collections, recon.summary.currency_code)}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-border p-3">
+                      <div className="text-muted-foreground">Refunds / Reversals</div>
+                      <div className="mt-1 text-sm font-semibold tabular-nums">
+                        {formatMoney(recon.summary.total_refunds, recon.summary.currency_code)} /{' '}
+                        {formatMoney(recon.summary.total_reversals, recon.summary.currency_code)}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-border p-3">
+                      <div className="text-muted-foreground">Net cash retained</div>
+                      <div className="mt-1 text-sm font-semibold tabular-nums">
+                        {formatMoney(recon.summary.net_cash_retained, recon.summary.currency_code)}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-border p-3">
+                      <div className="text-muted-foreground">Unreconciled payments</div>
+                      <div className="mt-1 text-sm font-semibold tabular-nums">
+                        {recon.summary.unreconciled_payments_count}
+                      </div>
+                    </div>
+                  </div>
+                  {recon.findings.length === 0 ? (
+                    <EmptyState
+                      title="All payments reconciled"
+                      description="No discrepancies detected between payments and ledger transactions."
+                    />
+                  ) : (
+                    <div className="divide-y divide-border rounded-md border border-border">
+                      {recon.findings.slice(0, 20).map((f, idx) => (
+                        <div key={`${f.anomaly_type}-${f.payment_id ?? idx}`} className="p-3 flex items-start justify-between gap-3 text-xs">
+                          <div className="space-y-0.5">
+                            <div className="font-medium">
+                              {f.order_number ? `${f.order_number} · ` : ''}
+                              {f.anomaly_type.replace(/_/g, ' ')}
+                            </div>
+                            <div className="text-muted-foreground">{f.message}</div>
+                          </div>
+                          <Badge variant={f.severity === 'high' ? 'destructive' : f.severity === 'medium' ? 'outline' : 'secondary'}>
+                            {f.legacy_pre_ledger ? 'legacy' : f.severity}
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Financial transactions</CardTitle>
+              <CardDescription>Append-only ledger of actual money movements ordered by occurred_at.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {transactionsQuery.isLoading ? (
+                <LoadingRows rows={4} />
+              ) : transactions.length === 0 ? (
+                <EmptyState
+                  title="No ledger transactions yet"
+                  description="Collections, refunds, reversals, fees, and adjustments appear here as immutable entries."
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Occurred</TableHead>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead>Reason</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {transactions.map((tx) => (
+                      <TableRow key={tx.id}>
+                        <TableCell className="text-xs text-muted-foreground tabular-nums">
+                          {formatDateTime(tx.occurred_at, store.time_zone)}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{tx.order_number || tx.order_id.slice(0, 8)}</TableCell>
+                        <TableCell className="text-xs capitalize">{tx.transaction_type}</TableCell>
+                        <TableCell>
+                          <Badge variant={tx.status === 'succeeded' ? 'success' : tx.status === 'failed' ? 'destructive' : 'outline'}>
+                            {tx.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right text-xs font-medium tabular-nums">
+                          {tx.direction === 'outflow' ? '-' : '+'}
+                          {formatMoney(tx.amount, tx.currency_code)}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
+                          {tx.reason || '—'}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
 
       <Dialog open={Boolean(codTarget)} onOpenChange={(o) => !o && setCodTarget(null)}>
         <DialogContent>
