@@ -7,6 +7,7 @@ import { formatBytes, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { MediaAsset, ProductMedia, ProductVariant } from '@/lib/types';
 import { MediaPickerDialog } from '@/components/themes/MediaPickerDialog';
+import { ProductTranslationsCard } from '@/components/catalog/ProductTranslationsCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -959,6 +960,8 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         disabledMediaIds={productImages.map((img) => img.media_id)}
         onSelect={(asset: MediaAsset) => attachMediaMutation.mutate(asset.id)}
       />
+
+      <ProductTranslationsCard productId={productId} />
     </div>
   );
 }

@@ -110,18 +110,18 @@ export function LoginPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>{tab === 'login' ? t('common.auth.loginTitle') : 'Create merchant account'}</CardTitle>
+            <CardTitle>{tab === 'login' ? t('common.auth.loginTitle') : t('common.auth.registerTitle')}</CardTitle>
             <CardDescription>
               {tab === 'login'
                 ? t('common.auth.loginSubtitle')
-                : 'Register a platform user to create a new business tenant or accept store membership.'}
+                : t('common.auth.registerSubtitle')}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Tabs dir={dir} value={tab} onValueChange={(v) => setTab(v as 'login' | 'register')}>
               <TabsList className="grid grid-cols-2 w-full mb-4">
                 <TabsTrigger value="login">{t('common.actions.signIn')}</TabsTrigger>
-                <TabsTrigger value="register">Register</TabsTrigger>
+                <TabsTrigger value="register">{t('common.auth.registerTab')}</TabsTrigger>
               </TabsList>
 
               <TabsContent value="login">

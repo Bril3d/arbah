@@ -114,6 +114,9 @@ export const common = {
   auth: {
     loginTitle: 'Sign in to your account',
     loginSubtitle: 'Manage your storefronts, catalog, orders, and finances.',
+    registerTab: 'Register',
+    registerTitle: 'Create merchant account',
+    registerSubtitle: 'Register a platform user to create a new business tenant or accept store membership.',
     email: 'Email',
     emailPlaceholder: 'merchant@example.com',
     password: 'Password',

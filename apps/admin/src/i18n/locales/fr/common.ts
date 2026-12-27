@@ -114,6 +114,9 @@ export const common = {
   auth: {
     loginTitle: 'Connexion à Arbah',
     loginSubtitle: 'Gérez vos boutiques, catalogues, commandes et finances.',
+    registerTab: 'Inscription',
+    registerTitle: 'Créer un compte marchand',
+    registerSubtitle: 'Créez un compte pour lancer une nouvelle boutique ou accepter une invitation.',
     email: 'Adresse e-mail',
     emailPlaceholder: 'marchand@exemple.com',
     password: 'Mot de passe',

@@ -53,6 +53,19 @@ export interface StoreLocaleSettings {
   show_language_switcher: boolean;
 }
 
+export interface CategoryTranslation {
+  name?: string;
+  description?: string;
+}
+
+export interface ProductTranslation {
+  name?: string;
+  description?: string;
+  short_description?: string;
+  seo_title?: string;
+  seo_description?: string;
+}
+
 export interface MembershipSummary {
   id: string;
   tenant_id: string;

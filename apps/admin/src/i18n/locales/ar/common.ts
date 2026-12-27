@@ -114,6 +114,9 @@ export const common = {
   auth: {
     loginTitle: 'تسجيل الدخول إلى أرباح',
     loginSubtitle: 'إدارة متاجرك والمنتجات والطلبات والمعاملات المالية.',
+    registerTab: 'حساب جديد',
+    registerTitle: 'إنشاء حساب تاجر',
+    registerSubtitle: 'سجّل حسابًا لإنشاء متجر جديد أو قبول دعوة للانضمام إلى متجر.',
     email: 'البريد الإلكتروني',
     emailPlaceholder: 'merchant@example.com',
     password: 'كلمة المرور',
