@@ -249,6 +249,7 @@ export interface MediaAsset {
   height?: number | null;
   alt_text: string;
   upload_status: 'pending' | 'processing' | 'ready' | 'failed';
+  processing_job_status?: 'pending' | 'processing' | 'completed' | 'failed' | 'dead_letter' | 'cancelled' | 'missing';
   processing_error?: string;
   processing_attempts?: number;
   processed_at?: string | null;

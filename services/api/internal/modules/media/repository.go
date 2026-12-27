@@ -104,7 +104,11 @@ func (r *PostgresRepository) GetByID(ctx context.Context, sc middleware.StoreCon
 			return err
 		}
 		m.Variants = variants[m.ID]
-		out = m
+		one := []Media{m}
+		if err := attachProcessingJobStates(ctx, tx, sc, one); err != nil {
+			return err
+		}
+		out = one[0]
 		return nil
 	})
 	if err != nil {
@@ -447,12 +451,59 @@ func (r *PostgresRepository) RetryProcessingAndEnqueue(
 			return nil
 		}
 		if current.UploadStatus == UploadStatusProcessing {
+			one := []Media{current}
+			if jErr := attachProcessingJobStates(ctx, tx, sc, one); jErr != nil {
+				return jErr
+			}
+			current = one[0]
+			switch current.ProcessingJobStatus {
+			case jobs.StatusFailed, jobs.StatusDeadLetter, jobs.StatusCancelled, "missing":
+				// Recoverable stuck-processing state: allow explicit retry below.
+			default:
+				out = current
+				return nil
+			}
+		} else if current.UploadStatus != UploadStatusFailed {
+			return fmt.Errorf("%w: upload must be re-uploaded before processing can run", ErrConflict)
+		}
+		if current.PromotionID == "" || len(current.ObjectKey) == 0 ||
+			(len(current.ObjectKey) >= len(StagingKeyPrefix) && current.ObjectKey[:len(StagingKeyPrefix)] == StagingKeyPrefix) {
+			return fmt.Errorf("%w: upload must be re-uploaded before processing can run", ErrConflict)
+		}
+
+		// Never enqueue a duplicate active job for the same media asset.
+		var hasActiveJob bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM public.background_jobs
+				WHERE tenant_id = $1::uuid
+				  AND store_id = $2::uuid
+				  AND job_type = $3
+				  AND payload->>'media_id' = $4
+				  AND status IN ('pending', 'processing')
+			)`,
+			sc.TenantID, sc.StoreID, JobTypeMediaOptimize, current.ID,
+		).Scan(&hasActiveJob); err != nil {
+			return err
+		}
+		if hasActiveJob {
+			current.ProcessingJobStatus = jobs.StatusPending
 			out = current
 			return nil
 		}
-		if current.UploadStatus != UploadStatusFailed || current.PromotionID == "" || len(current.ObjectKey) == 0 ||
-			(len(current.ObjectKey) >= len(StagingKeyPrefix) && current.ObjectKey[:len(StagingKeyPrefix)] == StagingKeyPrefix) {
-			return fmt.Errorf("%w: upload must be re-uploaded before processing can run", ErrConflict)
+
+		var priorJobs int
+		if err := tx.QueryRow(ctx, `
+			SELECT COUNT(*)
+			FROM public.background_jobs
+			WHERE tenant_id = $1::uuid
+			  AND store_id = $2::uuid
+			  AND job_type = $3
+			  AND payload->>'media_id' = $4`,
+			sc.TenantID, sc.StoreID, JobTypeMediaOptimize, current.ID,
+		).Scan(&priorJobs); err != nil {
+			return err
 		}
 
 		updated, err := scanMedia(tx.QueryRow(ctx, `
@@ -463,7 +514,7 @@ func (r *PostgresRepository) RetryProcessingAndEnqueue(
 			WHERE id = $1::uuid
 			  AND tenant_id = $2::uuid
 			  AND store_id = $3::uuid
-			  AND upload_status = 'failed'
+			  AND upload_status IN ('failed', 'processing')
 			RETURNING `+mediaSelectCols,
 			mediaID, sc.TenantID, sc.StoreID,
 		))
@@ -479,10 +530,11 @@ func (r *PostgresRepository) RetryProcessingAndEnqueue(
 				MediaID:     updated.ID,
 				PromotionID: updated.PromotionID,
 			},
-			IdempotencyKey: fmt.Sprintf("media:%s:%s:retry:%d", updated.ID, updated.PromotionID, updated.ProcessingAttempts+1),
+			IdempotencyKey: fmt.Sprintf("media:%s:%s:retry:%d", updated.ID, updated.PromotionID, priorJobs+1),
 		}); err != nil {
 			return err
 		}
+		updated.ProcessingJobStatus = jobs.StatusPending
 
 		out = updated
 		return nil
@@ -702,6 +754,9 @@ func (r *PostgresRepository) List(ctx context.Context, sc middleware.StoreContex
 			for i := range items {
 				items[i].Variants = byMedia[items[i].ID]
 			}
+			if err := attachProcessingJobStates(ctx, tx, sc, items); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -736,7 +791,11 @@ func (r *PostgresRepository) UpdateAltText(ctx context.Context, sc middleware.St
 			return err
 		}
 		m.Variants = variants[m.ID]
-		out = m
+		one := []Media{m}
+		if err := attachProcessingJobStates(ctx, tx, sc, one); err != nil {
+			return err
+		}
+		out = one[0]
 		return nil
 	})
 	if err != nil {
@@ -855,6 +914,88 @@ func loadVariantsByMediaIDs(
 		return nil, err
 	}
 	return out, nil
+}
+
+func attachProcessingJobStates(
+	ctx context.Context,
+	tx pgx.Tx,
+	sc middleware.StoreContext,
+	items []Media,
+) error {
+	var procIDs []string
+	for i := range items {
+		if items[i].UploadStatus == UploadStatusProcessing {
+			procIDs = append(procIDs, items[i].ID)
+		}
+	}
+	if len(procIDs) == 0 {
+		return nil
+	}
+
+	type jobState struct {
+		status    string
+		lastError string
+	}
+	byMedia := make(map[string]jobState, len(procIDs))
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT ON (payload->>'media_id')
+		       payload->>'media_id',
+		       status,
+		       COALESCE(last_error, '')
+		FROM public.background_jobs
+		WHERE tenant_id = $1::uuid
+		  AND store_id = $2::uuid
+		  AND job_type = $3
+		  AND payload->>'media_id' = ANY($4::text[])
+		ORDER BY payload->>'media_id', created_at DESC, id DESC`,
+		sc.TenantID, sc.StoreID, JobTypeMediaOptimize, procIDs,
+	)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var mediaID string
+		var js jobState
+		if err := rows.Scan(&mediaID, &js.status, &js.lastError); err != nil {
+			return err
+		}
+		byMedia[mediaID] = js
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	const missingJobGrace = 30 * time.Second
+	now := time.Now().UTC()
+	for i := range items {
+		if items[i].UploadStatus != UploadStatusProcessing {
+			continue
+		}
+		js, ok := byMedia[items[i].ID]
+		if !ok {
+			if now.Sub(items[i].UpdatedAt) >= missingJobGrace {
+				items[i].ProcessingJobStatus = "missing"
+				if items[i].ProcessingError == "" {
+					items[i].ProcessingError = "background processing job is missing; retry to requeue"
+				}
+			}
+			continue
+		}
+		items[i].ProcessingJobStatus = js.status
+		if items[i].ProcessingError == "" {
+			switch js.status {
+			case jobs.StatusFailed, jobs.StatusDeadLetter, jobs.StatusCancelled:
+				if js.lastError != "" {
+					items[i].ProcessingError = js.lastError
+				} else {
+					items[i].ProcessingError = "background media processing failed"
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func formatInterval(d time.Duration) string {
