@@ -218,18 +218,19 @@ type StoreThemesOverview struct {
 
 // PublicThemeResolution represents the safe storefront theme payload for published or preview rendering.
 type PublicThemeResolution struct {
-	StoreID      string              `json:"store_id"`
-	StoreName    string              `json:"store_name"`
-	StoreSlug    string              `json:"store_slug"`
-	CurrencyCode string              `json:"currency_code"`
-	TimeZone     string              `json:"time_zone"`
-	Domain       string              `json:"domain"`
-	ThemeKey     ThemeKey            `json:"theme_key"`
-	ThemeVersion string              `json:"theme_version"`
-	Revision     int                 `json:"revision"`
-	PublishedAt  *time.Time          `json:"published_at"`
-	IsDraft      bool                `json:"is_draft"`
-	Config       ThemeConfigDocument `json:"config"`
+	StoreID      string                `json:"store_id"`
+	StoreName    string                `json:"store_name"`
+	StoreSlug    string                `json:"store_slug"`
+	CurrencyCode string                `json:"currency_code"`
+	TimeZone     string                `json:"time_zone"`
+	Domain       string                `json:"domain"`
+	ThemeKey     ThemeKey              `json:"theme_key"`
+	ThemeVersion string                `json:"theme_version"`
+	Revision     int                   `json:"revision"`
+	PublishedAt  *time.Time            `json:"published_at"`
+	IsDraft      bool                  `json:"is_draft"`
+	Locale       stores.LocaleSettings `json:"locale"`
+	Config       ThemeConfigDocument   `json:"config"`
 }
 
 // PreviewSessionCreated contains the short-lived single-use code returned to an authorized merchant.

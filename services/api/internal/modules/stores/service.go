@@ -187,6 +187,35 @@ func (s *Service) UpdateStore(ctx context.Context, sc middleware.StoreContext, s
 	return updated, nil
 }
 
+// GetStoreLocaleSettings returns normalized storefront locale preferences for the authorized store.
+func (s *Service) GetStoreLocaleSettings(ctx context.Context, sc middleware.StoreContext, storeID string) (LocaleSettings, error) {
+	normStoreID, ok := NormalizeUUID(storeID)
+	if !ok || normStoreID != sc.StoreID {
+		return LocaleSettings{}, ErrForbidden
+	}
+	return s.repo.GetStoreLocaleSettings(ctx, sc, normStoreID)
+}
+
+// UpdateStoreLocaleSettings validates, persists, and invalidates cached public storefront responses
+// when a merchant updates enabled languages, default locale, or switcher visibility.
+func (s *Service) UpdateStoreLocaleSettings(ctx context.Context, sc middleware.StoreContext, storeID string, input UpdateLocaleSettingsInput) (LocaleSettings, error) {
+	normStoreID, ok := NormalizeUUID(storeID)
+	if !ok || normStoreID != sc.StoreID {
+		return LocaleSettings{}, ErrForbidden
+	}
+	normalized, err := NormalizeLocaleSettings(input)
+	if err != nil {
+		return LocaleSettings{}, err
+	}
+	updated, err := s.repo.UpdateStoreLocaleSettings(ctx, sc, normStoreID, normalized)
+	if err != nil {
+		return LocaleSettings{}, err
+	}
+	s.cache.InvalidateStore(normStoreID)
+	s.bumpPublicCaches(ctx, normStoreID)
+	return updated, nil
+}
+
 // ListMembers returns memberships for the authorized store.
 func (s *Service) ListMembers(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Member, error) {
 	normStoreID, ok := NormalizeUUID(storeID)
