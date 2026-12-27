@@ -162,7 +162,7 @@ const billingAddr = order?.addresses.find((a) => a.address_type === 'billing');
                   <li class="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline/60 pb-2 last:border-b-0">
                     <div>
                       <span class="font-medium text-ink">{ev.order_status}</span>
-                      {ev.reason && <span class="text-xs text-ink-muted ml-2">— {ev.reason}</span>}
+                      {ev.reason && <span class="text-xs text-ink-muted ms-2">— {ev.reason}</span>}
                     </div>
                     <span class="text-xs text-ink-muted tabular-nums">
                       {formatTimestamp(ev.created_at, ctx.store.time_zone)}

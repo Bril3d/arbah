@@ -461,7 +461,7 @@ export default function PulseCheckoutIsland({ initialCart, paymentMethods, store
           </span>
         </div>
 
-        <ul className="divide-y divide-white/10 max-h-80 overflow-y-auto pr-1">
+        <ul className="divide-y divide-white/10 max-h-80 overflow-y-auto pe-1">
           {cart.items.map((item) => (
             <li key={item.id} className="py-3 flex gap-3.5 items-center text-sm">
               <div className="w-12 h-16 shrink-0 bg-white/10 border border-white/15 overflow-hidden flex items-center justify-center">
@@ -514,7 +514,7 @@ export default function PulseCheckoutIsland({ initialCart, paymentMethods, store
               type="button"
               disabled={busyCoupon || !couponInput.trim()}
               onClick={() => void handleApplyDiscount()}
-              className="px-4 h-10 bg-white/15 border border-l-0 border-white/25 text-[11px] font-black uppercase tracking-wider text-header-ink hover:bg-accent hover:text-accent-ink disabled:opacity-40 cursor-pointer transition-colors"
+              className="px-4 h-10 bg-white/15 border border-s-0 border-white/25 text-[11px] font-black uppercase tracking-wider text-header-ink hover:bg-accent hover:text-accent-ink disabled:opacity-40 cursor-pointer transition-colors"
             >
               Apply
             </button>

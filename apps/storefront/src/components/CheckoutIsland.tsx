@@ -729,7 +729,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
           Order review
         </h2>
 
-        <ul className="divide-y divide-hairline max-h-80 overflow-y-auto pr-1">
+        <ul className="divide-y divide-hairline max-h-80 overflow-y-auto pe-1">
           {cart.items.map((item) => (
             <li key={item.id} className="py-3 flex justify-between gap-4 text-sm">
               <div className="min-w-0">

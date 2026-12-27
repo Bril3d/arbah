@@ -206,6 +206,11 @@ export interface PublicThemeResolution {
   revision: number;
   published_at?: string | null;
   is_draft: boolean;
+  locale?: {
+    default_locale: string;
+    enabled_locales: string[];
+    show_language_switcher: boolean;
+  };
   config: ThemeConfigDocument;
 }
 

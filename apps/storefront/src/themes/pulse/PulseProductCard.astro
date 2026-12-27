@@ -57,19 +57,19 @@ const finalAlt = hasMerchantImage ? (product.image_alt || product.name) : demoIm
     )}
 
     {compareAt && (
-      <span class="absolute top-2.5 left-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
+      <span class="absolute top-2.5 start-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
         Sale
       </span>
     )}
 
     {showStockBadge && !product.in_stock && (
-      <span class="absolute bottom-2.5 left-2.5 bg-header text-header-ink px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+      <span class="absolute bottom-2.5 start-2.5 bg-header text-header-ink px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
         Sold out
       </span>
     )}
 
     {showStockBadge && product.in_stock && typeof stockCount === 'number' && stockCount > 0 && stockCount <= 5 && (
-      <span class="absolute bottom-2.5 left-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider tabular-nums">
+      <span class="absolute bottom-2.5 start-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider tabular-nums">
         {stockCount} left
       </span>
     )}

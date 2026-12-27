@@ -372,7 +372,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                       type="button"
                       disabled={busyKey !== null}
                       onClick={() => handleEstimateShipping(undefined, m.id)}
-                      className={`w-full text-left p-2.5 border text-xs flex items-center justify-between control-radius cursor-pointer ${
+                      className={`w-full text-start p-2.5 border text-xs flex items-center justify-between control-radius cursor-pointer ${
                         cart.estimated_shipping_method_id === m.id
                           ? 'border-accent bg-muted font-medium'
                           : 'border-hairline bg-canvas hover:border-ink'

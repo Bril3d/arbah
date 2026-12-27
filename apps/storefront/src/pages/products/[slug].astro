@@ -335,21 +335,21 @@ const verifiedCompatibility =
                 Verified vehicle compatibility
               </h2>
               <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm border-collapse">
+                <table class="w-full text-start text-sm border-collapse">
                   <thead>
                     <tr class="border-b border-hairline text-xs text-ink-muted">
-                      <th class="py-2 pr-4 font-semibold">Make</th>
-                      <th class="py-2 pr-4 font-semibold">Model</th>
-                      <th class="py-2 pr-4 font-semibold">Years</th>
+                      <th class="py-2 pe-4 font-semibold">Make</th>
+                      <th class="py-2 pe-4 font-semibold">Model</th>
+                      <th class="py-2 pe-4 font-semibold">Years</th>
                       <th class="py-2 font-semibold">Notes</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-hairline">
                     {verifiedCompatibility.map((fit) => (
                       <tr>
-                        <td class="py-2.5 pr-4 font-medium text-ink">{fit.make}</td>
-                        <td class="py-2.5 pr-4 text-ink">{fit.model}</td>
-                        <td class="py-2.5 pr-4 tabular-nums text-ink-muted">
+                        <td class="py-2.5 pe-4 font-medium text-ink">{fit.make}</td>
+                        <td class="py-2.5 pe-4 text-ink">{fit.model}</td>
+                        <td class="py-2.5 pe-4 tabular-nums text-ink-muted">
                           {fit.year_start && fit.year_end
                             ? `${fit.year_start}–${fit.year_end}`
                             : fit.year_start ?? fit.year_end ?? '—'}

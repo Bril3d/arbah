@@ -1,5 +1,18 @@
 import type { AstroGlobal } from 'astro';
 import {
+  buildHreflangLinks,
+  buildLocalizedPathname,
+  getLocaleDirection,
+  parseLocalizedPathname,
+  resolveActiveLocale,
+  resolveStoreLocaleConfig,
+  STOREFRONT_LOCALE_COOKIE,
+  type StoreLocaleConfig,
+  type SupportedLocale,
+  type TextDirection,
+} from '@/i18n/config';
+import { createTranslator, type Translator } from '@/i18n';
+import {
   fetchPublicCart,
   fetchPublicCategories,
   fetchPublicTheme,
@@ -27,19 +40,29 @@ export interface StorefrontContext {
   previewRevision: number | null;
   categories: PublicCategory[];
   cartItemCount: number;
+  locale: SupportedLocale;
+  dir: TextDirection;
+  localeConfig: StoreLocaleConfig;
+  basePathname: string;
+  hreflangLinks: Array<{ hreflang: string; href: string }>;
+  localeHref: (path: string) => string;
+  t: Translator;
 }
 
 export interface StorefrontUnavailable {
   ok: false;
   status: number;
   host: string | null;
-  code: 'invalid_host' | 'store_not_found' | 'upstream_unavailable';
+  code: 'invalid_host' | 'store_not_found' | 'upstream_unavailable' | 'locale_disabled';
   title: string;
   message: string;
 }
 
 export async function loadStorefrontContext(
-  Astro: Pick<AstroGlobal, 'request' | 'response'>,
+  Astro: Pick<AstroGlobal, 'request' | 'response'> & {
+    url?: URL;
+    locals?: Partial<App.Locals>;
+  },
 ): Promise<StorefrontContext | StorefrontUnavailable> {
   Astro.response.headers.set('Cache-Control', 'private, no-store');
   Astro.response.headers.set('Vary', 'Host, X-Forwarded-Host, Cookie');
@@ -62,12 +85,18 @@ export async function loadStorefrontContext(
 
   const cookieHeader = Astro.request.headers.get('cookie');
   const previewToken = extractCookieValue(cookieHeader, THEME_PREVIEW_COOKIE);
+  const cookieLocale = extractCookieValue(cookieHeader, STOREFRONT_LOCALE_COOKIE);
   const isHttps = isRequestHttps(Astro.request);
+
+  const reqPath = Astro.locals?.basePathname ?? parseLocalizedPathname(Astro.url?.pathname ?? '/').basePathname;
+  const urlLocale =
+    Astro.locals?.urlLocale ?? parseLocalizedPathname(Astro.url?.pathname ?? '/').locale;
 
   let isPreview = false;
   let previewRevision: number | null = null;
   let store: PublicStoreResolution | null = null;
   let theme: StoreTheme | null = null;
+  let rawLocaleConfig: unknown = null;
 
   if (previewToken) {
     const previewRes = await fetchPublicThemePreview(host, previewToken);
@@ -75,6 +104,7 @@ export async function loadStorefrontContext(
     if (previewResolved) {
       isPreview = true;
       previewRevision = previewResolved.revision;
+      rawLocaleConfig = previewResolved.locale ?? null;
       store = {
         store_id: previewResolved.store_id,
         tenant_id: '',
@@ -83,7 +113,7 @@ export async function loadStorefrontContext(
         currency_code: previewResolved.currency_code,
         time_zone: previewResolved.time_zone,
         domain: previewResolved.domain || host,
-        public_settings: {},
+        public_settings: rawLocaleConfig ? { locale: rawLocaleConfig } : {},
       };
       theme = resolveConfiguredTheme(previewResolved);
     } else if (previewRes.status === 401 || previewRes.status === 403 || previewRes.status === 404) {
@@ -96,6 +126,7 @@ export async function loadStorefrontContext(
     const resolvedThemePayload = themeRes.ok ? unwrapThemeResolution(themeRes.data) : null;
 
     if (resolvedThemePayload) {
+      rawLocaleConfig = resolvedThemePayload.locale ?? null;
       store = {
         store_id: resolvedThemePayload.store_id,
         tenant_id: '',
@@ -104,7 +135,7 @@ export async function loadStorefrontContext(
         currency_code: resolvedThemePayload.currency_code,
         time_zone: resolvedThemePayload.time_zone,
         domain: resolvedThemePayload.domain || host,
-        public_settings: {},
+        public_settings: rawLocaleConfig ? { locale: rawLocaleConfig } : {},
       };
       theme = resolveConfiguredTheme(resolvedThemePayload);
     } else if (themeRes.status === 404) {
@@ -126,6 +157,7 @@ export async function loadStorefrontContext(
         };
       }
       store = storeRes.data.store;
+      rawLocaleConfig = store.public_settings?.['locale'] ?? null;
       theme = resolveStoreTheme(store);
     } else {
       const status = themeRes.status === 503 ? 503 : 404;
@@ -143,6 +175,35 @@ export async function loadStorefrontContext(
       };
     }
   }
+
+  const localeConfig = resolveStoreLocaleConfig(rawLocaleConfig);
+  if (urlLocale && !localeConfig.enabled_locales.includes(urlLocale)) {
+    const tFallback = createTranslator(localeConfig.default_locale);
+    Astro.response.status = 404;
+    return {
+      ok: false,
+      status: 404,
+      host,
+      code: 'locale_disabled',
+      title: tFallback('errors.localeDisabledTitle'),
+      message: tFallback('errors.localeDisabledMessage'),
+    };
+  }
+
+  const locale = resolveActiveLocale({
+    urlLocale,
+    cookieLocale,
+    config: localeConfig,
+  });
+  const dir = getLocaleDirection(locale);
+  const t = createTranslator(locale);
+  const hreflangLinks = buildHreflangLinks({
+    domain: store.domain,
+    basePathname: reqPath,
+    config: localeConfig,
+  });
+  const localeHref = (path: string) =>
+    buildLocalizedPathname(path, locale, localeConfig.default_locale);
 
   const hasCartCookie = Boolean(cookieHeader && cookieHeader.includes('arbah_cart='));
 
@@ -164,5 +225,12 @@ export async function loadStorefrontContext(
     previewRevision,
     categories,
     cartItemCount,
+    locale,
+    dir,
+    localeConfig,
+    basePathname: reqPath,
+    hreflangLinks,
+    localeHref,
+    t,
   };
 }

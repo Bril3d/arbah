@@ -21,7 +21,7 @@ if (ctx.ok) {
   }
 }
 
-const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/cart') : undefined;
+const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/cart')) : undefined;
 ---
 
 {!ctx.ok ? (
@@ -29,8 +29,8 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/cart') : undefi
 ) : (
   <StoreLayout
     ctx={ctx}
-    title={`Shopping cart — ${ctx.theme.brandName}`}
-    description={`Review your shopping cart at ${ctx.theme.brandName}.`}
+    title={`${ctx.theme.themeKey === 'pulse' ? ctx.t('cart.pulseTitle') : ctx.t('cart.title')} — ${ctx.theme.brandName}`}
+    description={ctx.t('cart.emptyDescription')}
     canonicalUrl={canonical}
   >
     <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">

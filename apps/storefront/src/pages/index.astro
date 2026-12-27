@@ -86,7 +86,7 @@ const hasVisibleHomeContent =
     return true;
   });
 
-const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/') : undefined;
+const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/')) : undefined;
 ---
 
 {!ctx.ok ? (
@@ -123,8 +123,8 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/') : undefined;
             </p>
           </div>
 
-          <form method="get" action="/products" role="search" class="max-w-md flex border border-hairline bg-canvas control-radius overflow-hidden">
-            <label for="fallback-search" class="sr-only">Search catalog</label>
+          <form method="get" action={ctx.localeHref('/products')} role="search" class="max-w-md flex border border-hairline bg-canvas control-radius overflow-hidden">
+            <label for="fallback-search" class="sr-only">{ctx.t('common.searchCatalog')}</label>
             <input
               id="fallback-search"
               type="search"
@@ -136,16 +136,16 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/') : undefined;
               type="submit"
               class="px-5 h-11 bg-accent text-accent-ink text-xs font-semibold cursor-pointer"
             >
-              Search
+              {ctx.t('common.search')}
             </button>
           </form>
 
           <div>
             <a
-              href="/products"
+              href={ctx.localeHref('/products')}
               class="inline-flex items-center justify-center bg-accent text-accent-ink px-6 py-3 text-sm font-semibold control-radius hover:opacity-90 transition-opacity"
             >
-              Browse catalog
+              {ctx.t('common.browseCatalog')}
             </a>
           </div>
         </div>

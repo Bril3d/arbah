@@ -368,7 +368,7 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
               General streetwear reference (cm). Oversized cuts fit one size relaxed — pick your usual size for the intended drop silhouette.
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse tabular-nums">
+              <table className="w-full text-xs text-start border-collapse tabular-nums">
                 <thead>
                   <tr className="bg-header text-header-ink uppercase tracking-wider">
                     <th className="py-2 px-3">Size</th>

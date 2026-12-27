@@ -48,7 +48,7 @@ if (ctx.ok) {
 
 const heading = matchedCategory?.name ?? slug;
 const canonical = ctx.ok
-  ? buildCanonicalUrl(ctx.store.domain, `/categories/${encodeURIComponent(slug)}`)
+  ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref(`/categories/${encodeURIComponent(slug)}`))
   : undefined;
 ---
 
@@ -83,7 +83,7 @@ const canonical = ctx.ok
         products={products}
         pagination={pagination}
         categories={ctx.categories}
-        basePath={`/categories/${encodeURIComponent(slug)}`}
+        basePath={ctx.localeHref(`/categories/${encodeURIComponent(slug)}`)}
         activeCategorySlug={slug}
         q={q}
         sort={sort}
@@ -101,7 +101,7 @@ const canonical = ctx.ok
         products={products}
         pagination={pagination}
         categories={ctx.categories}
-        basePath={`/categories/${encodeURIComponent(slug)}`}
+        basePath={ctx.localeHref(`/categories/${encodeURIComponent(slug)}`)}
         activeCategorySlug={slug}
         q={q}
         sort={sort}

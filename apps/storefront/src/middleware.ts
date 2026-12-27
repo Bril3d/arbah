@@ -1,10 +1,13 @@
 import { defineMiddleware } from 'astro:middleware';
+import { parseLocalizedPathname } from '@/i18n/config';
 import { extractValidatedHost, verifyRequestOrigin } from '@/lib/tenant';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-export const onRequest = defineMiddleware(async ({ request }, next) => {
+export const onRequest = defineMiddleware(async (context, next) => {
+  const { request, url, locals } = context;
   const method = request.method.toUpperCase();
+
   if (!SAFE_METHODS.has(method)) {
     const host = extractValidatedHost(request);
     if (!host) {
@@ -43,6 +46,18 @@ export const onRequest = defineMiddleware(async ({ request }, next) => {
         },
       );
     }
+
+    return next();
+  }
+
+  // Localized URL prefix support (/en/..., /fr/..., /ar/...) without duplicating routes
+  // or interfering with Host-based tenant resolution, /api/*, or /preview/*.
+  const parsed = parseLocalizedPathname(url.pathname);
+  locals.urlLocale = parsed.locale;
+  locals.basePathname = parsed.basePathname;
+
+  if (parsed.locale && parsed.basePathname !== url.pathname) {
+    return context.rewrite(`${parsed.basePathname}${url.search}`);
   }
 
   return next();

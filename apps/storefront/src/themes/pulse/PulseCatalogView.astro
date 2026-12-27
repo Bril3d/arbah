@@ -116,7 +116,7 @@ const gridColsClass =
           preferredWidth={1200}
           loading="eager"
           fetchpriority="high"
-          class="absolute inset-y-0 right-0 w-full sm:w-3/5 h-full object-cover object-[50%_24%] opacity-45 sm:opacity-80"
+          class="absolute inset-y-0 end-0 w-full sm:w-3/5 h-full object-cover object-[50%_24%] opacity-45 sm:opacity-80"
         />
       )}
       <div
@@ -157,7 +157,7 @@ const gridColsClass =
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       <!-- Desktop sticky left accordion filter sidebar -->
-      <aside class="hidden lg:block lg:col-span-3 sticky top-24 space-y-5 pr-2" aria-label="Catalog filters">
+      <aside class="hidden lg:block lg:col-span-3 sticky top-24 space-y-5 pe-2" aria-label="Catalog filters">
         <form method="get" action={basePath} class="space-y-4">
           {sort && sort !== 'newest' && <input type="hidden" name="sort" value={sort} />}
 
@@ -612,18 +612,19 @@ const gridColsClass =
     <div id="pulse-filter-backdrop" class="absolute inset-0 bg-black/70 backdrop-blur-xs"></div>
     <aside
       id="pulse-filter-panel"
+      data-hidden-class={ctx.dir === 'rtl' ? 'translate-x-full' : '-translate-x-full'}
       role="dialog"
       aria-modal="true"
-      aria-label="Filter catalog"
-      class="relative z-10 w-[86vw] max-w-sm h-full bg-canvas text-ink border-r-2 border-ink flex flex-col -translate-x-full transition-transform duration-250 ease-out"
+      aria-label={ctx.t('catalog.title')}
+      class={`relative z-10 w-[86vw] max-w-sm h-full bg-canvas text-ink border-e-2 border-ink flex flex-col ${ctx.dir === 'rtl' ? 'translate-x-full' : '-translate-x-full'} transition-transform duration-250 ease-out`}
     >
       <div class="h-14 px-5 border-b border-ink flex items-center justify-between bg-header text-header-ink">
-        <span class="font-display text-xl font-black uppercase tracking-wide">Filters</span>
+        <span class="font-display text-xl font-black uppercase tracking-wide">{ctx.t('catalog.applyFilters')}</span>
         <button
           id="pulse-filter-close"
           type="button"
           class="w-9 h-9 border border-white/25 flex items-center justify-center hover:border-accent hover:text-accent cursor-pointer"
-          aria-label="Close filters"
+          aria-label={ctx.t('common.closeMenu')}
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
             <path d="M18 6 6 18M6 6l12 12" />
@@ -767,11 +768,12 @@ const gridColsClass =
     const panel = document.getElementById('pulse-filter-panel');
     const backdrop = document.getElementById('pulse-filter-backdrop');
     if (openBtn && drawer && panel) {
+      const hiddenClass = panel.getAttribute('data-hidden-class') || '-translate-x-full';
       const setOpen = (open) => {
         drawer.classList.toggle('pointer-events-none', !open);
         drawer.classList.toggle('opacity-0', !open);
         drawer.classList.toggle('opacity-100', open);
-        panel.classList.toggle('-translate-x-full', !open);
+        panel.classList.toggle(hiddenClass, !open);
         panel.classList.toggle('translate-x-0', open);
         drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
         openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');

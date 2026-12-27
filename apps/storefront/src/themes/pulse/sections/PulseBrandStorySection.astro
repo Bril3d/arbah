@@ -107,7 +107,7 @@ const serializedLooks = JSON.stringify(
               data-look-open={modalId}
               data-look-index={idx}
               aria-label={`Preview look ${idx + 1}: ${item.asset.subject}`}
-              class="group relative block aspect-[3/4] w-[58vw] sm:w-[34vw] lg:w-auto shrink-0 lg:shrink snap-start overflow-hidden bg-muted border border-hairline text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+              class="group relative block aspect-[3/4] w-[58vw] sm:w-[34vw] lg:w-auto shrink-0 lg:shrink snap-start overflow-hidden bg-muted border border-hairline text-start cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
             >
               <ResponsiveImage
                 src={item.src}
@@ -120,7 +120,7 @@ const serializedLooks = JSON.stringify(
                 class="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.06]"
               />
               <span
-                class="absolute bottom-2.5 left-2.5 bg-header/90 text-accent px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] group-hover:bg-accent group-hover:text-accent-ink transition-colors"
+                class="absolute bottom-2.5 start-2.5 bg-header/90 text-accent px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] group-hover:bg-accent group-hover:text-accent-ink transition-colors"
               >
                 Preview look
               </span>
@@ -149,7 +149,7 @@ const serializedLooks = JSON.stringify(
           type="button"
           data-look-close
           aria-label="Close lookbook preview"
-          class="absolute top-3 right-3 z-20 w-9 h-9 bg-header/90 border border-white/25 text-header-ink flex items-center justify-center hover:bg-accent hover:text-accent-ink hover:border-accent transition-colors cursor-pointer"
+          class="absolute top-3 end-3 z-20 w-9 h-9 bg-header/90 border border-white/25 text-header-ink flex items-center justify-center hover:bg-accent hover:text-accent-ink hover:border-accent transition-colors cursor-pointer"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
             <path stroke-linecap="square" d="M6 6l12 12M18 6L6 18" />
@@ -166,7 +166,7 @@ const serializedLooks = JSON.stringify(
             type="button"
             data-modal-prev
             aria-label="Previous look"
-            class="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-header/85 border border-white/25 text-header-ink flex items-center justify-center hover:bg-accent hover:text-accent-ink transition-colors cursor-pointer"
+            class="absolute start-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-header/85 border border-white/25 text-header-ink flex items-center justify-center hover:bg-accent hover:text-accent-ink transition-colors cursor-pointer"
           >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
               <path stroke-linecap="square" d="M15 6l-6 6 6 6" />
@@ -176,7 +176,7 @@ const serializedLooks = JSON.stringify(
             type="button"
             data-modal-next
             aria-label="Next look"
-            class="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-header/85 border border-white/25 text-header-ink flex items-center justify-center hover:bg-accent hover:text-accent-ink transition-colors cursor-pointer"
+            class="absolute end-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-header/85 border border-white/25 text-header-ink flex items-center justify-center hover:bg-accent hover:text-accent-ink transition-colors cursor-pointer"
           >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
               <path stroke-linecap="square" d="M9 6l6 6-6 6" />
