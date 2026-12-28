@@ -3,11 +3,15 @@ import {
   findMatchingVariant,
   useProductPurchase,
 } from '@/components/commerce/useProductPurchase';
-import { formatMoney } from '@/lib/format';
+import { createTranslator } from '@/i18n';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized } from '@/i18n/format';
 import type { PublicProduct } from '@/lib/types';
 
 interface Props {
   product: PublicProduct;
+  locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
 }
 
 const COLOR_HEX_MAP: Readonly<Record<string, string>> = {
@@ -59,7 +63,16 @@ function isSizeAxis(axisName: string): boolean {
   return /size/i.test(axisName);
 }
 
-export default function PulseProductPurchaseIsland({ product }: Props) {
+export default function PulseProductPurchaseIsland({
+  product,
+  locale = 'en',
+  defaultLocale = 'en',
+}: Props) {
+  const t = createTranslator(locale);
+  const formatMoney = (amount: string | null | undefined, currency: string) =>
+    formatMoneyLocalized(amount, currency, locale);
+  const href = (path: string) => buildLocalizedPathname(path, locale, defaultLocale);
+
   const {
     variants,
     optionAxes,
@@ -82,7 +95,10 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
     displayWeight,
     handleOptionSelect,
     handleAddToBag,
-  } = useProductPurchase(product);
+  } = useProductPurchase(product, {
+    addError: t('product.addError'),
+    addNetworkError: t('product.addNetworkError'),
+  });
 
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
@@ -114,7 +130,7 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
           )}
           {discountPercent !== null && discountPercent > 0 && (
             <span className="bg-header text-accent px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.12em]">
-              {discountPercent}% off
+              {t('product.percentOff', { percent: discountPercent })}
             </span>
           )}
         </div>
@@ -126,19 +142,21 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
           >
             {isAvailable
               ? typeof availableQty === 'number' && availableQty <= 5
-                ? `Only ${availableQty} left`
+                ? t('product.onlyLeft', { count: availableQty })
                 : typeof availableQty === 'number'
-                  ? `In stock (${availableQty})`
-                  : 'In stock'
+                  ? t('product.inStockCount', { count: availableQty })
+                  : t('common.inStock')
               : product.product_type === 'variable' && !activeVariant
-                ? 'Combination unavailable'
-                : 'Sold out'}
+                ? t('product.combinationUnavailable')
+                : t('product.soldOut')}
           </span>
           {displaySku && (
-            <span className="font-mono-code text-ink-muted">SKU: {displaySku}</span>
+            <span dir="ltr" className="font-mono-code text-ink-muted">
+              {t('product.sku')}: {displaySku}
+            </span>
           )}
           {typeof displayWeight === 'number' && displayWeight > 0 && (
-            <span className="text-ink-muted tabular-nums">{displayWeight}g</span>
+            <span dir="ltr" className="text-ink-muted tabular-nums">{displayWeight}g</span>
           )}
         </div>
       </div>
@@ -168,7 +186,7 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
                       <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                         <path d="M21 7 7 21M16 2l6 6L8 22l-6-6L16 2Z" />
                       </svg>
-                      <span>Size guide</span>
+                      <span>{t('product.sizeGuide')}</span>
                     </button>
                   )}
                 </div>
@@ -233,20 +251,21 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
         </div>
       )}
 
-      {/* Quantity + bold full-width Add to Cart */}
+      {/* Quantity + bold full-width Add to Bag */}
       <div className="flex items-stretch gap-3">
         <div className="flex items-center border border-ink bg-canvas shrink-0">
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
             disabled={!isAvailable || quantity <= 1}
-            aria-label="Decrease quantity"
+            aria-label={t('product.decreaseQty')}
             className="w-10 h-12 flex items-center justify-center text-ink font-bold hover:bg-muted disabled:opacity-35 cursor-pointer"
           >
             −
           </button>
           <input
             type="number"
+            dir="ltr"
             min={1}
             max={maxQty}
             value={quantity}
@@ -256,14 +275,14 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
                 setQuantity(Math.min(n, maxQty));
               }
             }}
-            aria-label="Quantity"
+            aria-label={t('product.quantity')}
             className="w-11 text-center text-sm font-black tabular-nums bg-transparent focus:outline-none"
           />
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
             disabled={!isAvailable || quantity >= maxQty}
-            aria-label="Increase quantity"
+            aria-label={t('product.increaseQty')}
             className="w-10 h-12 flex items-center justify-center text-ink font-bold hover:bg-muted disabled:opacity-35 cursor-pointer"
           >
             +
@@ -280,7 +299,13 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
             <path d="M6 7h12l1 13H5L6 7Z" />
             <path d="M9 7V5a3 3 0 0 1 6 0v2" />
           </svg>
-          <span>{submitting ? 'Adding...' : isAvailable ? 'Add to bag' : 'Sold out'}</span>
+          <span>
+            {submitting
+              ? t('product.adding')
+              : isAvailable
+                ? t('product.addToBag')
+                : t('product.soldOut')}
+          </span>
         </button>
       </div>
 
@@ -292,24 +317,24 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
 
       {addedCart && (
         <div role="status" className="bg-header text-header-ink p-4 space-y-3 border border-ink">
-          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider">
-            <span className="text-accent">Added to bag</span>
+          <div className="flex items-center justify-between gap-3 text-xs font-bold uppercase tracking-wider">
+            <span className="text-accent">{t('product.addedToBag')}</span>
             <span className="tabular-nums">
-              {addedCart.item_count} {addedCart.item_count === 1 ? 'item' : 'items'} · {formatMoney(addedCart.grand_total, addedCart.currency_code)}
+              {addedCart.item_count} {addedCart.item_count === 1 ? t('cart.itemSingular') : t('cart.itemPlural')} · {formatMoney(addedCart.grand_total, addedCart.currency_code)}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <a
-              href="/cart"
+              href={href('/cart')}
               className="text-center border border-white/30 text-header-ink py-2.5 text-[11px] font-black uppercase tracking-[0.12em] hover:border-accent hover:text-accent transition-colors"
             >
-              View bag
+              {t('product.viewBag')}
             </a>
             <a
-              href="/checkout"
+              href={href('/checkout')}
               className="text-center bg-accent text-accent-ink py-2.5 text-[11px] font-black uppercase tracking-[0.12em] hover:opacity-90 transition-opacity"
             >
-              Checkout
+              {t('product.checkout')}
             </a>
           </div>
         </div>
@@ -321,23 +346,23 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
           <svg className="w-4 h-4 mx-auto text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
             <path d="M5 17h14M1 3h4l2.7 10.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6" />
           </svg>
-          <div className="text-[10px] font-black uppercase tracking-wider text-ink">Tracked shipping</div>
-          <div className="text-[10px] text-ink-muted leading-tight">Calculated at checkout</div>
+          <div className="text-[10px] font-black uppercase tracking-wider text-ink">{t('product.trackedShipping')}</div>
+          <div className="text-[10px] text-ink-muted leading-tight">{t('product.calculatedAtCheckout')}</div>
         </div>
         <div className="space-y-1 border-x border-hairline px-1">
           <svg className="w-4 h-4 mx-auto text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
             <path d="M3 3v5h5" />
           </svg>
-          <div className="text-[10px] font-black uppercase tracking-wider text-ink">Easy exchanges</div>
-          <div className="text-[10px] text-ink-muted leading-tight">Clear store guidance</div>
+          <div className="text-[10px] font-black uppercase tracking-wider text-ink">{t('product.easyExchanges')}</div>
+          <div className="text-[10px] text-ink-muted leading-tight">{t('product.clearGuidance')}</div>
         </div>
         <div className="space-y-1">
           <svg className="w-4 h-4 mx-auto text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
           </svg>
-          <div className="text-[10px] font-black uppercase tracking-wider text-ink">Secure order</div>
-          <div className="text-[10px] text-ink-muted leading-tight">Verified stock & totals</div>
+          <div className="text-[10px] font-black uppercase tracking-wider text-ink">{t('product.secureOrder')}</div>
+          <div className="text-[10px] text-ink-muted leading-tight">{t('product.verifiedTotals')}</div>
         </div>
       </div>
 
@@ -346,7 +371,7 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Apparel size guide"
+          aria-label={t('product.sizeGuideLabel')}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setSizeGuideOpen(false);
@@ -354,27 +379,27 @@ export default function PulseProductPurchaseIsland({ product }: Props) {
         >
           <div className="w-full max-w-lg bg-canvas border-2 border-ink p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-hairline pb-3">
-              <h2 className="font-display text-2xl font-black uppercase text-ink">Size Guide</h2>
+              <h2 className="font-display text-2xl font-black uppercase text-ink">{t('product.sizeGuide')}</h2>
               <button
                 type="button"
                 onClick={() => setSizeGuideOpen(false)}
-                aria-label="Close size guide"
+                aria-label={t('product.closeSizeGuide')}
                 className="w-8 h-8 border border-ink flex items-center justify-center text-ink hover:bg-header hover:text-accent cursor-pointer"
               >
                 ×
               </button>
             </div>
             <p className="text-xs text-ink-muted">
-              General streetwear reference (cm). Oversized cuts fit one size relaxed — pick your usual size for the intended drop silhouette.
+              {t('product.sizeGuideNote')}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-start border-collapse tabular-nums">
                 <thead>
                   <tr className="bg-header text-header-ink uppercase tracking-wider">
-                    <th className="py-2 px-3">Size</th>
-                    <th className="py-2 px-3">Chest</th>
-                    <th className="py-2 px-3">Length</th>
-                    <th className="py-2 px-3">Shoulder</th>
+                    <th className="py-2 px-3">{t('product.sizeCol')}</th>
+                    <th className="py-2 px-3">{t('product.chestCol')}</th>
+                    <th className="py-2 px-3">{t('product.lengthCol')}</th>
+                    <th className="py-2 px-3">{t('product.shoulderCol')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline">

@@ -141,17 +141,17 @@ const gridColsClass =
 
   <!-- Breadcrumb + main two-column shop layout -->
   <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-    <nav aria-label="Breadcrumb" class="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted flex flex-wrap items-center gap-2">
-      <a href="/" class="hover:text-ink transition-colors">Home</a>
+    <nav aria-label={ctx.t('product.breadcrumb')} class="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted flex flex-wrap items-center gap-2">
+      <a href={ctx.localeHref('/')} class="hover:text-ink transition-colors">{ctx.t('common.home')}</a>
       <span aria-hidden="true">/</span>
       {activeCategorySlug ? (
         <>
-          <a href="/products" class="hover:text-ink transition-colors">Shop</a>
+          <a href={ctx.localeHref('/products')} class="hover:text-ink transition-colors">{ctx.t('footer.shop')}</a>
           <span aria-hidden="true">/</span>
           <span class="text-ink font-bold">{heading}</span>
         </>
       ) : (
-        <span class="text-ink font-bold">Shop</span>
+        <span class="text-ink font-bold">{ctx.t('footer.shop')}</span>
       )}
     </nav>
 
@@ -164,7 +164,7 @@ const gridColsClass =
           {catalogSettings.show_category_pills && categories.length > 0 && (
             <details open class="border-b border-hairline pb-4 group">
               <summary class="flex items-center justify-between cursor-pointer list-none text-xs font-black uppercase tracking-[0.12em] text-ink py-1">
-                <span>Categories</span>
+                <span>{ctx.t('catalog.categories')}</span>
                 <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
                 </svg>
@@ -172,7 +172,7 @@ const gridColsClass =
               <ul class="pt-3 space-y-1.5 text-sm">
                 <li>
                   <a
-                    href="/products"
+                    href={ctx.localeHref('/products')}
                     class={`flex items-center gap-2.5 py-1 transition-colors ${
                       !activeCategorySlug ? 'font-bold text-ink' : 'text-ink-muted hover:text-ink'
                     }`}
@@ -186,7 +186,7 @@ const gridColsClass =
                         </svg>
                       )}
                     </span>
-                    <span>All drops</span>
+                    <span>{ctx.t('catalog.pulseTitle')}</span>
                   </a>
                 </li>
                 {categories.map((cat) => {
@@ -302,7 +302,7 @@ const gridColsClass =
         <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-hairline">
           <div class="flex items-baseline gap-2.5">
             <h2 class="font-display text-2xl sm:text-3xl font-black uppercase tracking-tight leading-none text-ink">
-              {activeCategory ? activeCategory.name : 'All products'}
+              {activeCategory ? activeCategory.name : ctx.t('catalog.title')}
             </h2>
             <span class="text-sm font-semibold text-ink-muted tabular-nums" data-catalog-summary>
               ({summary.total})
@@ -635,19 +635,19 @@ const gridColsClass =
       <div class="flex-1 overflow-y-auto p-5 space-y-6">
         {categories.length > 0 && (
           <div class="space-y-2.5 border-b border-hairline pb-5">
-            <div class="text-xs font-black uppercase tracking-[0.12em]">Categories</div>
+            <div class="text-xs font-black uppercase tracking-[0.12em]">{ctx.t('catalog.categories')}</div>
             <div class="flex flex-wrap gap-2">
               <a
-                href="/products"
+                href={ctx.localeHref('/products')}
                 class={`px-3 py-1.5 text-xs font-bold border ${
                   !activeCategorySlug ? 'bg-header text-accent border-header' : 'border-hairline text-ink'
                 }`}
               >
-                All drops
+                {ctx.t('catalog.pulseTitle')}
               </a>
               {categories.map((cat) => (
                 <a
-                  href={`/categories/${encodeURIComponent(cat.slug)}`}
+                  href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
                   class={`px-3 py-1.5 text-xs font-bold border ${
                     activeCategorySlug === cat.slug ? 'bg-header text-accent border-header' : 'border-hairline text-ink'
                   }`}

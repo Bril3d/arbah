@@ -200,9 +200,36 @@ export interface ThemePagesConfig {
   };
 }
 
+export interface ThemeGlobalCopyTranslation {
+  tagline?: string;
+  announcement?: string;
+  search_placeholder?: string;
+  support_note?: string;
+}
+
+export interface ThemeSectionCopyPatch {
+  heading?: string;
+  subheading?: string;
+  label?: string;
+  title?: string;
+  description?: string;
+  primary_cta_label?: string;
+  secondary_cta_label?: string;
+  cta_label?: string;
+  body?: string;
+  image_alt?: string;
+  highlights?: string[];
+}
+
+export interface ThemeLocaleTranslation {
+  global_settings?: ThemeGlobalCopyTranslation;
+  sections?: Record<string, ThemeSectionCopyPatch>;
+}
+
 export interface ThemeConfigDocument {
   global_settings: GlobalThemeSettings;
   pages: ThemePagesConfig;
+  translations?: Record<string, ThemeLocaleTranslation>;
 }
 
 export interface PublicThemeResolution {

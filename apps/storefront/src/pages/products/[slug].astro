@@ -3,7 +3,7 @@ import ProductPurchaseIsland from '@/components/ProductPurchaseIsland';
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import UnavailableView from '@/components/UnavailableView.astro';
 import StoreLayout from '@/layouts/StoreLayout.astro';
-import { localizeProduct } from '@/i18n/config';
+import { localizeCategory, localizeProduct } from '@/i18n/config';
 import { fetchPublicProduct, fetchPublicProducts } from '@/lib/api-server';
 import {
   buildCanonicalUrl,
@@ -128,9 +128,9 @@ interface SpecRow {
 }
 
 const specRows: SpecRow[] = [];
-if (product) {
+if (ctx.ok && product) {
   if (product.brand) {
-    specRows.push({ label: 'Brand', value: product.brand });
+    specRows.push({ label: ctx.t('product.brand'), value: product.brand });
   }
   const primarySku =
     product.product_type === 'simple'
@@ -139,11 +139,14 @@ if (product) {
         ? product.variants.map((v) => v.sku).filter(Boolean).join(', ')
         : product.sku;
   if (primarySku) {
-    specRows.push({ label: 'SKU', value: primarySku, mono: true });
+    specRows.push({ label: ctx.t('product.sku'), value: primarySku, mono: true });
   }
   specRows.push({
-    label: 'Configuration',
-    value: product.product_type === 'variable' ? 'Variable options' : 'Standard specification',
+    label: ctx.t('product.configuration'),
+    value:
+      product.product_type === 'variable'
+        ? ctx.t('product.variableOptions')
+        : ctx.t('product.standardSpec'),
   });
   const variantWeights = (product.variants ?? [])
     .map((v) => v.weight_grams)
@@ -155,12 +158,14 @@ if (product) {
         ? `${Array.from(new Set(variantWeights)).join(' / ')} g`
         : null;
   if (productSettings.show_weight && resolvedWeight) {
-    specRows.push({ label: 'Weight', value: resolvedWeight });
+    specRows.push({ label: ctx.t('product.weight'), value: resolvedWeight });
   }
   if (product.categories && product.categories.length > 0) {
     specRows.push({
-      label: 'Categories',
-      value: product.categories.map((c) => c.name).join(', '),
+      label: ctx.t('product.categories'),
+      value: product.categories
+        .map((c) => localizeCategory(c, ctx.locale, ctx.localeConfig.default_locale).name)
+        .join(', '),
     });
   }
   if (product.variants && product.variants.length > 0) {
@@ -183,16 +188,16 @@ const verifiedCompatibility =
 {!ctx.ok ? (
   <UnavailableView title={ctx.title} message={ctx.message} status={ctx.status} />
 ) : notFound || !product ? (
-  <StoreLayout ctx={ctx} title={`Product not found — ${ctx.theme.brandName}`}>
+  <StoreLayout ctx={ctx} title={`${ctx.t('product.notFoundTitle')} — ${ctx.theme.brandName}`}>
     <section class="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
-      <h1 class="font-display text-3xl sm:text-4xl font-bold text-ink">Product not found</h1>
-      <p class="text-sm text-ink-muted">This product is unavailable or no longer active in this storefront.</p>
+      <h1 class="font-display text-3xl sm:text-4xl font-bold text-ink">{ctx.t('product.notFoundTitle')}</h1>
+      <p class="text-sm text-ink-muted">{ctx.t('product.notFoundDescription')}</p>
       <div>
         <a
-          href="/products"
+          href={ctx.localeHref('/products')}
           class="inline-block bg-accent text-accent-ink px-5 py-2.5 text-sm font-semibold control-radius"
         >
-          Browse all products
+          {ctx.t('product.browseAll')}
         </a>
       </div>
     </section>
@@ -217,18 +222,18 @@ const verifiedCompatibility =
     ) : (
     <>
     <article class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      <nav aria-label="Breadcrumb" class="mb-6 text-xs text-ink-muted flex flex-wrap items-center gap-2">
-        <a href="/" class="hover:text-ink">Home</a>
+      <nav aria-label={ctx.t('product.breadcrumb')} class="mb-6 text-xs text-ink-muted flex flex-wrap items-center gap-2">
+        <a href={ctx.localeHref('/')} class="hover:text-ink">{ctx.t('common.home')}</a>
         <span>/</span>
-        <a href="/products" class="hover:text-ink">Products</a>
+        <a href={ctx.localeHref('/products')} class="hover:text-ink">{ctx.t('common.allProducts')}</a>
         {product.categories && product.categories[0] && (
           <>
             <span>/</span>
             <a
-              href={`/categories/${encodeURIComponent(product.categories[0].slug)}`}
+              href={ctx.localeHref(`/categories/${encodeURIComponent(product.categories[0].slug)}`)}
               class="hover:text-ink"
             >
-              {product.categories[0].name}
+              {localizeCategory(product.categories[0], ctx.locale, ctx.localeConfig.default_locale).name}
             </a>
           </>
         )}
@@ -276,7 +281,7 @@ const verifiedCompatibility =
           </div>
 
           {galleryThumbs.length > 1 && (
-            <div class="grid grid-cols-3 gap-3" role="group" aria-label="Product image gallery">
+            <div class="grid grid-cols-3 gap-3" role="group" aria-label={ctx.t('product.galleryLabel')}>
               {galleryThumbs.map((thumb, idx) => (
                 <button
                   type="button"
@@ -307,7 +312,7 @@ const verifiedCompatibility =
           {product.description && (
             <div class="bg-surface border border-hairline p-6 sm:p-8 space-y-3 card-radius">
               <h2 class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
-                Product overview
+                {ctx.t('product.overview')}
               </h2>
               <p class="text-sm sm:text-base text-ink-muted leading-relaxed whitespace-pre-line max-w-[70ch]">
                 {product.description}
@@ -318,13 +323,13 @@ const verifiedCompatibility =
           {productSettings.show_specs_table && specRows.length > 0 && (
             <section class="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius" aria-labelledby="specs-heading">
               <h2 id="specs-heading" class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
-                Technical specifications
+                {ctx.t('product.specs')}
               </h2>
               <dl class="divide-y divide-hairline text-sm">
                 {specRows.map((row) => (
                   <div class="py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
                     <dt class="text-ink-muted font-medium">{row.label}</dt>
-                    <dd class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs sm:text-sm' : ''}`}>
+                    <dd dir={row.mono ? 'ltr' : undefined} class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs sm:text-sm' : ''}`}>
                       {row.value}
                     </dd>
                   </div>
@@ -336,16 +341,16 @@ const verifiedCompatibility =
           {verifiedCompatibility ? (
             <section class="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius" aria-labelledby="compat-heading">
               <h2 id="compat-heading" class="font-display text-lg font-bold text-ink border-b border-hairline pb-2.5">
-                Verified vehicle compatibility
+                {ctx.t('product.verifiedCompatibility')}
               </h2>
               <div class="overflow-x-auto">
                 <table class="w-full text-start text-sm border-collapse">
                   <thead>
                     <tr class="border-b border-hairline text-xs text-ink-muted">
-                      <th class="py-2 pe-4 font-semibold">Make</th>
-                      <th class="py-2 pe-4 font-semibold">Model</th>
-                      <th class="py-2 pe-4 font-semibold">Years</th>
-                      <th class="py-2 font-semibold">Notes</th>
+                      <th class="py-2 pe-4 font-semibold">{ctx.t('product.compatMake')}</th>
+                      <th class="py-2 pe-4 font-semibold">{ctx.t('product.compatModel')}</th>
+                      <th class="py-2 pe-4 font-semibold">{ctx.t('product.compatYears')}</th>
+                      <th class="py-2 font-semibold">{ctx.t('product.compatNotes')}</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-hairline">
@@ -368,10 +373,10 @@ const verifiedCompatibility =
           ) : productSettings.show_compatibility_notice ? (
             <section class="bg-surface border border-hairline p-5 sm:p-6 space-y-1.5 card-radius" aria-labelledby="compat-notice-heading">
               <h2 id="compat-notice-heading" class="font-display text-base font-bold text-ink">
-                Fitment verification
+                {ctx.t('product.fitmentVerification')}
               </h2>
               <p class="text-sm text-ink-muted leading-relaxed">
-                Contact store support with your vehicle model or VIN to verify fitment before ordering.
+                {ctx.t('product.fitmentBody')}
               </p>
             </section>
           ) : null}
@@ -388,16 +393,21 @@ const verifiedCompatibility =
             )}
           </div>
 
-          <ProductPurchaseIsland client:load product={product} />
+          <ProductPurchaseIsland
+            client:load
+            product={product}
+            locale={ctx.locale}
+            defaultLocale={ctx.localeConfig.default_locale}
+          />
 
           {product.categories && product.categories.length > 0 && (
             <div class="pt-4 border-t border-hairline flex flex-wrap gap-2">
               {product.categories.map((cat) => (
                 <a
-                  href={`/categories/${encodeURIComponent(cat.slug)}`}
+                  href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
                   class="px-2.5 py-1 text-xs border border-hairline bg-canvas text-ink-muted hover:text-ink hover:border-ink control-radius"
                 >
-                  {cat.name}
+                  {localizeCategory(cat, ctx.locale, ctx.localeConfig.default_locale).name}
                 </a>
               ))}
             </div>

@@ -96,7 +96,7 @@ export async function loadStorefrontContext(
   let isPreview = false;
   let previewRevision: number | null = null;
   let store: PublicStoreResolution | null = null;
-  let theme: StoreTheme | null = null;
+  let rawThemePayload: import('./types').PublicThemeResolution | null = null;
   let rawLocaleConfig: unknown = null;
 
   if (previewToken) {
@@ -106,6 +106,7 @@ export async function loadStorefrontContext(
       isPreview = true;
       previewRevision = previewResolved.revision;
       rawLocaleConfig = previewResolved.locale ?? null;
+      rawThemePayload = previewResolved;
       store = {
         store_id: previewResolved.store_id,
         tenant_id: '',
@@ -116,18 +117,18 @@ export async function loadStorefrontContext(
         domain: previewResolved.domain || host,
         public_settings: rawLocaleConfig ? { locale: rawLocaleConfig } : {},
       };
-      theme = resolveConfiguredTheme(previewResolved);
     } else if (previewRes.status === 401 || previewRes.status === 403 || previewRes.status === 404) {
       Astro.response.headers.append('Set-Cookie', clearThemePreviewCookie(isHttps));
     }
   }
 
-  if (!store || !theme) {
+  if (!store) {
     const themeRes = await fetchPublicTheme(host);
     const resolvedThemePayload = themeRes.ok ? unwrapThemeResolution(themeRes.data) : null;
 
     if (resolvedThemePayload) {
       rawLocaleConfig = resolvedThemePayload.locale ?? null;
+      rawThemePayload = resolvedThemePayload;
       store = {
         store_id: resolvedThemePayload.store_id,
         tenant_id: '',
@@ -138,7 +139,6 @@ export async function loadStorefrontContext(
         domain: resolvedThemePayload.domain || host,
         public_settings: rawLocaleConfig ? { locale: rawLocaleConfig } : {},
       };
-      theme = resolveConfiguredTheme(resolvedThemePayload);
     } else if (themeRes.status === 404) {
       // Graceful fallback for legacy /public/store-resolution backends & test fixtures.
       const storeRes = await resolvePublicStore(host);
@@ -159,7 +159,6 @@ export async function loadStorefrontContext(
       }
       store = storeRes.data.store;
       rawLocaleConfig = store.public_settings?.['locale'] ?? null;
-      theme = resolveStoreTheme(store);
     } else {
       const status = themeRes.status === 503 ? 503 : 404;
       Astro.response.status = status;
@@ -196,6 +195,9 @@ export async function loadStorefrontContext(
     cookieLocale,
     config: localeConfig,
   });
+  const theme: StoreTheme = rawThemePayload
+    ? resolveConfiguredTheme(rawThemePayload, locale, localeConfig.default_locale)
+    : resolveStoreTheme(store);
   const dir = getLocaleDirection(locale);
   const t = createTranslator(locale);
   const hreflangLinks = buildHreflangLinks({
