@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ConfirmActionDialog, InlineBanner, LoadingRows, PageHeader } from '@/components/shared/ui-states';
+import { OrderDeliveryCard } from '@/components/orders/OrderDeliveryCard';
 
 const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending: ['confirmed', 'processing'],
@@ -421,6 +422,16 @@ export function OrderDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          <OrderDeliveryCard
+            order={ord}
+            codAmountDue={
+              payments.some((p) => p.payment_method === 'cod' && p.status !== 'failed' && p.status !== 'cancelled') &&
+              ord.payment_status !== 'paid'
+                ? ord.grand_total
+                : '0.00'
+            }
+          />
         </div>
       </div>
 

@@ -12,6 +12,8 @@ import type {
 import type {
   Category,
   CategoryTranslation,
+  DeliveryIntegration,
+  DeliveryProviderInfo,
   Discount,
   DomainChallenge,
   InventoryItem,
@@ -32,6 +34,7 @@ import type {
   ProductVariant,
   ReconciliationReport,
   SessionResponse,
+  Shipment,
   ShippingMethod,
   ShippingZone,
   Store,
@@ -713,4 +716,113 @@ export const adminApi = {
       storeId,
     });
   },
+
+  // Multi-Carrier Delivery Integrations & Shipments
+  listDeliveryProviders: (storeId: string) =>
+    apiRequest<{ providers: DeliveryProviderInfo[] }>('/delivery/providers', { storeId }),
+  listDeliveryIntegrations: (storeId: string) =>
+    apiRequest<{ integrations: DeliveryIntegration[] }>('/delivery/integrations', { storeId }),
+  createDeliveryIntegration: (
+    storeId: string,
+    payload: {
+      provider_id: string;
+      name: string;
+      credentials: Record<string, string>;
+      webhook_secret?: string;
+      config?: Record<string, unknown>;
+      enabled?: boolean;
+    },
+  ) =>
+    apiRequest<{ integration: DeliveryIntegration }>('/delivery/integrations', {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  updateDeliveryIntegration: (
+    storeId: string,
+    id: string,
+    payload: {
+      name?: string;
+      credentials?: Record<string, string>;
+      webhook_secret?: string;
+      config?: Record<string, unknown>;
+      enabled?: boolean;
+    },
+  ) =>
+    apiRequest<{ integration: DeliveryIntegration }>(`/delivery/integrations/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  testDeliveryIntegration: (storeId: string, id: string) =>
+    apiRequest<{ integration: DeliveryIntegration; result: { ok: boolean; message: string } }>(
+      `/delivery/integrations/${encodeURIComponent(id)}/test`,
+      { method: 'POST', storeId, body: {} },
+    ),
+  disconnectDeliveryIntegration: (storeId: string, id: string) =>
+    apiRequest<{ integration: DeliveryIntegration }>(
+      `/delivery/integrations/${encodeURIComponent(id)}/disconnect`,
+      { method: 'POST', storeId, body: {} },
+    ),
+  deleteDeliveryIntegration: (storeId: string, id: string) =>
+    apiRequest<{ status: string }>(`/delivery/integrations/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+  listShipments: (
+    storeId: string,
+    params: {
+      q?: string;
+      provider_id?: string;
+      status?: string;
+      cod_status?: string;
+      order_id?: string;
+      from?: string;
+      to?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.provider_id) qs.set('provider_id', params.provider_id);
+    if (params.status) qs.set('status', params.status);
+    if (params.cod_status) qs.set('cod_status', params.cod_status);
+    if (params.order_id) qs.set('order_id', params.order_id);
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ shipments: Shipment[]; pagination: PageMeta }>(`/delivery/shipments${suffix}`, { storeId });
+  },
+  getShipment: (storeId: string, id: string) =>
+    apiRequest<{ shipment: Shipment }>(`/delivery/shipments/${encodeURIComponent(id)}`, { storeId }),
+  createOrderShipment: (
+    storeId: string,
+    orderId: string,
+    payload: { integration_id: string; idempotency_key?: string },
+  ) =>
+    apiRequest<{ shipment: Shipment }>(`/delivery/orders/${encodeURIComponent(orderId)}/shipments`, {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  trackShipment: (storeId: string, id: string) =>
+    apiRequest<{ shipment: Shipment }>(`/delivery/shipments/${encodeURIComponent(id)}/track`, {
+      method: 'POST',
+      storeId,
+      body: {},
+    }),
+  getShipmentLabel: (storeId: string, id: string) =>
+    apiRequest<{ label: { url: string; content_type: string } }>(
+      `/delivery/shipments/${encodeURIComponent(id)}/label`,
+      { storeId },
+    ),
+  cancelShipment: (storeId: string, id: string, reason: string) =>
+    apiRequest<{ shipment: Shipment }>(`/delivery/shipments/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      storeId,
+      body: { reason },
+    }),
 };

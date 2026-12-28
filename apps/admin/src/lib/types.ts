@@ -833,3 +833,108 @@ export interface PreviewSessionCreated {
   expires_at: string;
   preview_domains: string[];
 }
+
+// --- Multi-Carrier Delivery Integration Types ---
+
+export interface DeliveryProviderCapabilities {
+  test_connection: boolean;
+  create_shipment: boolean;
+  get_shipment: boolean;
+  cancel_shipment: boolean;
+  get_label: boolean;
+  track_shipment: boolean;
+  webhooks: boolean;
+  cod_collection_tracking: boolean;
+  cod_remittance_tracking: boolean;
+  idempotency_keys: boolean;
+}
+
+export interface DeliveryCredentialField {
+  key: string;
+  label: string;
+  type: 'secret' | 'text' | 'select' | string;
+  required: boolean;
+  description?: string;
+}
+
+export interface DeliveryProviderInfo {
+  id: string;
+  name: string;
+  country: string;
+  description: string;
+  website_url?: string;
+  docs_url?: string;
+  implemented: boolean;
+  availability_status: 'available' | 'coming_soon' | string;
+  blocked_reason?: string;
+  credential_help?: string;
+  credential_fields?: DeliveryCredentialField[];
+  capabilities: DeliveryProviderCapabilities;
+}
+
+export interface DeliveryIntegration {
+  id: string;
+  tenant_id: string;
+  store_id: string;
+  provider_id: string;
+  name: string;
+  credentials_configured: boolean;
+  credentials_summary: string;
+  config: Record<string, unknown>;
+  enabled: boolean;
+  connection_status: 'untested' | 'connected' | 'failed' | 'disconnected' | string;
+  last_tested_at?: string | null;
+  last_test_succeeded_at?: string | null;
+  last_error?: string;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ShipmentEvent {
+  id: string;
+  tenant_id: string;
+  store_id: string;
+  shipment_id: string;
+  event_type: string;
+  normalized_status?: string | null;
+  provider_status: string;
+  provider_event_id?: string | null;
+  source: string;
+  message?: string;
+  metadata?: Record<string, unknown>;
+  occurred_at: string;
+  created_at: string;
+}
+
+export interface Shipment {
+  id: string;
+  tenant_id: string;
+  store_id: string;
+  order_id: string;
+  order_number?: string;
+  integration_id: string;
+  integration_name?: string;
+  provider_id: string;
+  external_shipment_id?: string | null;
+  tracking_number?: string | null;
+  provider_status: string;
+  status: string;
+  currency_code: string;
+  shipping_fee?: string | null;
+  cod_expected_amount: string;
+  cod_collected_amount?: string | null;
+  cod_remitted_amount?: string | null;
+  cod_status: string;
+  label_url?: string | null;
+  label_content_type?: string | null;
+  attempt_count: number;
+  last_error?: string;
+  last_synced_at?: string | null;
+  shipped_at?: string | null;
+  delivered_at?: string | null;
+  cancelled_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  events?: ShipmentEvent[];
+}

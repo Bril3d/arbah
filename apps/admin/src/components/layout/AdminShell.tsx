@@ -65,6 +65,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       items: [
         { label: t('common.nav.items.overview'), to: `${base}`, icon: LayoutDashboard },
         { label: t('common.nav.items.orders'), to: `${base}/orders`, icon: ShoppingBag },
+        { label: 'Shipments', to: `${base}/shipments`, icon: Truck },
         { label: t('common.nav.items.products'), to: `${base}/products`, icon: Package },
         { label: t('common.nav.items.categories'), to: `${base}/categories`, icon: FolderTree },
         { label: t('common.nav.items.inventory'), to: `${base}/inventory`, icon: Boxes },

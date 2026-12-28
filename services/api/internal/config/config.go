@@ -195,6 +195,12 @@ type WorkerConfig struct {
 	MetricsAddr     string
 }
 
+// DeliveryConfig holds external encryption key configuration for merchant carrier credentials.
+type DeliveryConfig struct {
+	CredentialsKey   string
+	CredentialsKeyID string
+}
+
 // Config holds validated runtime settings for the API server.
 type Config struct {
 	Env                 string
@@ -216,6 +222,7 @@ type Config struct {
 	Redis               RedisConfig
 	Cache               CacheConfig
 	Worker              WorkerConfig
+	Delivery            DeliveryConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -787,6 +794,15 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		if cfg.Storage.SecretAccessKey == "" {
 			errs = append(errs, errors.New("S3_SECRET_ACCESS_KEY is required when object storage is enabled"))
 		}
+	}
+
+	if raw, ok := lookup("DELIVERY_CREDENTIALS_KEY"); ok && strings.TrimSpace(raw) != "" {
+		cfg.Delivery.CredentialsKey = strings.TrimSpace(raw)
+	}
+	if raw, ok := lookup("DELIVERY_CREDENTIALS_KEY_ID"); ok && strings.TrimSpace(raw) != "" {
+		cfg.Delivery.CredentialsKeyID = strings.TrimSpace(raw)
+	} else {
+		cfg.Delivery.CredentialsKeyID = "k1"
 	}
 
 	redisEnabledSet := false

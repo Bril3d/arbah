@@ -20,6 +20,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/analytics"
 	"github.com/Bril3d/arbah/services/api/internal/modules/cart"
 	"github.com/Bril3d/arbah/services/api/internal/modules/catalog"
+	"github.com/Bril3d/arbah/services/api/internal/modules/delivery"
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
 	"github.com/Bril3d/arbah/services/api/internal/modules/inventory"
 	"github.com/Bril3d/arbah/services/api/internal/modules/media"
@@ -30,6 +31,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/tenants"
 	"github.com/Bril3d/arbah/services/api/internal/modules/themes"
 	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
+	"github.com/Bril3d/arbah/services/api/internal/platform/crypto"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/jobs"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
@@ -523,6 +525,48 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 
+		var deliverySealer crypto.Sealer = crypto.UnconfiguredSealer{}
+		if cfg.Delivery.CredentialsKey != "" {
+			enc, eErr := crypto.NewAESGCMEncryptorFromBase64(cfg.Delivery.CredentialsKeyID, cfg.Delivery.CredentialsKey)
+			if eErr != nil {
+				logger.Error("invalid DELIVERY_CREDENTIALS_KEY", slog.Any("error", eErr))
+				return eErr
+			}
+			deliverySealer = enc
+		} else {
+			logger.Warn("DELIVERY_CREDENTIALS_KEY not set; carrier credential encryption will fail closed")
+		}
+		deliveryRepo, err := delivery.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize delivery repository", slog.Any("error", err))
+			return err
+		}
+		deliveryReg, err := delivery.NewRegistry(delivery.DefaultProviders()...)
+		if err != nil {
+			logger.Error("failed to initialize delivery provider registry", slog.Any("error", err))
+			return err
+		}
+		deliverySvc, err := delivery.NewService(deliveryRepo, deliveryReg, deliverySealer)
+		if err != nil {
+			logger.Error("failed to initialize delivery service", slog.Any("error", err))
+			return err
+		}
+		deliverySvc.SetMetricsObserver(metricsReg)
+		deliveryHandler, err := delivery.NewHandler(
+			deliverySvc,
+			identitySvc,
+			identitySvc,
+			csrfMgr,
+			delivery.HandlerConfig{
+				SessionCookieName: cfg.Auth.SessionCookieName,
+				TrustedProxies:    cfg.TrustedProxies,
+			},
+		)
+		if err != nil {
+			logger.Error("failed to initialize delivery handler", slog.Any("error", err))
+			return err
+		}
+
 		serverOpts = append(serverOpts,
 			server.WithV1Routes(authHandler),
 			server.WithV1Routes(tenantsHandler),
@@ -535,6 +579,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			server.WithV1Routes(ordersHandler),
 			server.WithV1Routes(paymentsHandler),
 			server.WithV1Routes(analyticsHandler),
+			server.WithV1Routes(deliveryHandler),
 		)
 
 		if cfg.Storage.IsConfigured() {
