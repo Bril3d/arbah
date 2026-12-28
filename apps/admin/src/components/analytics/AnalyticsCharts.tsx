@@ -12,6 +12,7 @@ import {
 import { formatMoney } from '@/lib/format';
 import type {
   AnalyticsGranularity,
+  CashFlowPoint,
   OrderTrendPoint,
   RevenuePoint,
   StatusBucket,
@@ -249,6 +250,111 @@ export function OrderTrendChart({
             </ResponsiveContainer>
           </div>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function CashFlowTrendChart({
+  points,
+  currency,
+  timeZone,
+  granularity,
+  isLoading,
+  isError,
+}: {
+  points: CashFlowPoint[];
+  currency: string;
+  timeZone: string;
+  granularity: 'day' | 'week' | 'month';
+  isLoading: boolean;
+  isError: boolean;
+}) {
+  const chartData = points.map((p) => ({
+    label: formatBucketLabel(p.bucket_start, timeZone, granularity),
+    collections: Number(p.collections),
+    refunds: Number(p.refunds),
+    reversals: Number(p.reversals),
+    fees: Number(p.fees),
+    netCash: Number(p.net_cash_retained),
+  }));
+  const hasAny = chartData.some(
+    (d) => d.collections !== 0 || d.refunds !== 0 || d.reversals !== 0 || d.fees !== 0 || d.netCash !== 0,
+  );
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle>Cash-flow trend (by transaction date)</CardTitle>
+        <CardDescription>
+          Actual collections, refunds, reversals, fees, and net cash retained by occurred_at ({currency})
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <LoadingRows rows={6} />
+        ) : isError ? (
+          <InlineBanner tone="error" message="Unable to load cash-flow time series." />
+        ) : !hasAny ? (
+          <EmptyState
+            title="No ledger transactions in this period"
+            description="Only recorded immutable ledger transactions appear here. Pre-ledger payments are not assigned fabricated dates."
+          />
+        ) : (
+          <div className="h-[260px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+                  tickLine={false}
+                  axisLine={false}
+                  minTickGap={24}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={56}
+                />
+                <Tooltip
+                  formatter={(value, name) => {
+                    const labelMap: Record<string, string> = {
+                      collections: 'Collected',
+                      refunds: 'Refunded',
+                      reversals: 'Reversed',
+                      fees: 'Fees',
+                      netCash: 'Net cash retained',
+                    };
+                    const key = String(name ?? '');
+                    return [formatMoney(String(value ?? '0'), currency), labelMap[key] ?? key];
+                  }}
+                  contentStyle={{
+                    borderRadius: 6,
+                    border: '1px solid hsl(var(--border))',
+                    backgroundColor: 'hsl(var(--card))',
+                    fontSize: 12,
+                  }}
+                />
+                <Area type="linear" dataKey="collections" stroke="#059669" strokeWidth={2} fill="#059669" fillOpacity={0.12} />
+                <Area type="linear" dataKey="refunds" stroke="#e11d48" strokeWidth={1.75} fill="#e11d48" fillOpacity={0.08} />
+                <Area type="linear" dataKey="netCash" stroke="#0f172a" strokeWidth={2} fill="#0f172a" fillOpacity={0.05} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+        <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> Collected
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-600" /> Refunded
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-slate-900" /> Net cash retained
+          </span>
+        </div>
       </CardContent>
     </Card>
   );

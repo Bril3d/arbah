@@ -478,7 +478,7 @@ export function ThemeSectionsEditor({
               Select an allowlisted section type supported on the {activePage} page.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-1 gap-2.5 max-h-[55vh] overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 gap-2.5 max-h-[55vh] overflow-y-auto pe-1">
             {allowedForPage.map((secType) => {
               const info = SECTION_CATALOG[secType];
               return (
@@ -486,7 +486,7 @@ export function ThemeSectionsEditor({
                   key={secType}
                   type="button"
                   onClick={() => addSection(secType)}
-                  className="text-left rounded-md border border-border bg-card p-3 hover:border-primary hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors cursor-pointer"
+                  className="text-start rounded-md border border-border bg-card p-3 hover:border-primary hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-foreground">

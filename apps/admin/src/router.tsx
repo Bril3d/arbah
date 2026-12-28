@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth-context';
 import { StoreProvider } from '@/lib/store-context';
 import { CategoriesPage } from '@/pages/CategoriesPage';
+import { DeliverySettingsPage } from '@/pages/DeliverySettingsPage';
 import { DiscountsPage } from '@/pages/DiscountsPage';
 import { DomainsPage } from '@/pages/DomainsPage';
 import { InventoryPage } from '@/pages/InventoryPage';
@@ -27,6 +28,7 @@ import { PaymentsPage } from '@/pages/PaymentsPage';
 import { ProductDetailPage } from '@/pages/ProductDetailPage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { ShipmentsPage } from '@/pages/ShipmentsPage';
 import { ShippingPage } from '@/pages/ShippingPage';
 import { StoreSelectorPage } from '@/pages/StoreSelectorPage';
 import { TaxesPage } from '@/pages/TaxesPage';
@@ -256,6 +258,18 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const deliverySettingsRoute = createRoute({
+  getParentRoute: () => storeLayoutRoute,
+  path: '/settings/delivery',
+  component: DeliverySettingsPage,
+});
+
+const shipmentsRoute = createRoute({
+  getParentRoute: () => storeLayoutRoute,
+  path: '/shipments',
+  component: ShipmentsPage,
+});
+
 const themesRoute = createRoute({
   getParentRoute: () => storeLayoutRoute,
   path: '/themes',
@@ -283,6 +297,8 @@ const routeTree = rootRoute.addChildren([
       domainsRoute,
       teamRoute,
       settingsRoute,
+      deliverySettingsRoute,
+      shipmentsRoute,
       themesRoute,
     ]),
   ]),

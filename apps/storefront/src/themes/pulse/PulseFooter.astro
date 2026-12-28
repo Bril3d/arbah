@@ -8,24 +8,25 @@ interface Props {
 const { ctx } = Astro.props;
 const year = new Date().getUTCFullYear();
 const navCategories = ctx.categories.slice(0, 5);
+const { t, localeHref } = ctx;
 ---
 
 <footer class="mt-16 bg-surface text-ink border-t border-hairline">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
     <div class="md:col-span-5 space-y-4">
       <h2 class="font-display text-2xl font-black uppercase tracking-tight text-ink">
-        Stay in the loop
+        {ctx.theme.brandName}
       </h2>
       <p class="text-xs sm:text-sm text-ink-muted max-w-[38ch] leading-relaxed">
         {ctx.theme.tagline}
       </p>
       <form
         method="get"
-        action="/products"
+        action={localeHref('/products')}
         class="flex max-w-sm border border-ink bg-surface"
-        aria-label="Browse new releases"
+        aria-label={t('common.searchCatalog')}
       >
-        <label for="pulse-footer-search" class="sr-only">Search new drops</label>
+        <label for="pulse-footer-search" class="sr-only">{t('common.searchCatalog')}</label>
         <input
           id="pulse-footer-search"
           type="search"
@@ -35,10 +36,10 @@ const navCategories = ctx.categories.slice(0, 5);
         />
         <button
           type="submit"
-          aria-label="Explore drops"
+          aria-label={t('common.search')}
           class="w-11 h-10 bg-accent text-accent-ink flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity cursor-pointer"
         >
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+          <svg class="w-4 h-4 rtl-flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
             <path stroke-linecap="square" d="M5 12h14m-6-6 6 6-6 6" />
           </svg>
         </button>
@@ -49,13 +50,13 @@ const navCategories = ctx.categories.slice(0, 5);
     </div>
 
     <div class="md:col-span-2 space-y-3">
-      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">Shop</h3>
+      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">{t('footer.shop')}</h3>
       <ul class="space-y-2 text-xs text-ink-muted">
-        <li><a href="/products?sort=newest" class="hover:text-ink transition-colors">New In</a></li>
-        <li><a href="/products" class="hover:text-ink transition-colors">All Products</a></li>
+        <li><a href={localeHref('/products?sort=newest')} class="hover:text-ink transition-colors">{t('nav.newIn')}</a></li>
+        <li><a href={localeHref('/products')} class="hover:text-ink transition-colors">{t('common.allProducts')}</a></li>
         {navCategories.slice(0, 4).map((cat) => (
           <li>
-            <a href={`/categories/${encodeURIComponent(cat.slug)}`} class="hover:text-ink transition-colors">
+            <a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="hover:text-ink transition-colors">
               {cat.name}
             </a>
           </li>
@@ -64,34 +65,34 @@ const navCategories = ctx.categories.slice(0, 5);
     </div>
 
     <div class="md:col-span-2 space-y-3">
-      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">Help</h3>
+      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">{t('footer.support')}</h3>
       <ul class="space-y-2 text-xs text-ink-muted">
-        <li><a href="/cart" class="hover:text-ink transition-colors">Shopping Bag</a></li>
-        <li><a href="/checkout" class="hover:text-ink transition-colors">Checkout</a></li>
+        <li><a href={localeHref('/cart')} class="hover:text-ink transition-colors">{t('nav.shoppingBag')}</a></li>
+        <li><a href={localeHref('/checkout')} class="hover:text-ink transition-colors">{t('nav.checkout')}</a></li>
         {ctx.theme.header.show_order_lookup && (
-          <li><a href="/orders/lookup" class="hover:text-ink transition-colors">Track Order</a></li>
+          <li><a href={localeHref('/orders/lookup')} class="hover:text-ink transition-colors">{t('nav.trackOrder')}</a></li>
         )}
       </ul>
     </div>
 
     <div class="md:col-span-3 space-y-3">
-      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">Storefront</h3>
+      <h3 class="text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink">{t('common.currency')}</h3>
       <div class="space-y-2 text-xs text-ink-muted">
         <p class="font-semibold text-ink uppercase tracking-wide">{ctx.theme.brandName}</p>
         {ctx.theme.footer.show_store_meta && (
-          <p class="tabular-nums">
-            Currency: {ctx.store.currency_code} · Region: {ctx.store.time_zone}
+          <p class="tabular-nums" dir="ltr">
+            {ctx.store.currency_code} · {ctx.store.time_zone}
           </p>
         )}
-        <p>Verified stock counts and server-calculated checkout totals.</p>
+        <p>{t('cart.serverCalculatedNote')}</p>
       </div>
     </div>
   </div>
 
   <div class="border-t border-hairline">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-ink-muted">
-      <span>© {year} {ctx.theme.brandName}. All rights reserved.</span>
-      <span class="uppercase tracking-[0.1em]">Powered by Arbah</span>
+      <span>© {year} {ctx.theme.brandName}. {t('footer.allRightsReserved')}</span>
+      <span class="uppercase tracking-[0.1em]">Arbah</span>
     </div>
   </div>
 </footer>

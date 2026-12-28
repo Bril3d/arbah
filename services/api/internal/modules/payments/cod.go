@@ -23,6 +23,17 @@ func (*CODProvider) Name() string {
 	return ProviderCOD
 }
 
+func (*CODProvider) Capabilities() ProviderCapabilities {
+	return ProviderCapabilities{
+		SupportsPartialRefunds: true,
+		SupportsWebhooks:       false,
+		SupportsStatusPolling:  false,
+		SupportsReversals:      true,
+		ReportsProviderFees:    false,
+		RequiresRedirect:       false,
+	}
+}
+
 func (*CODProvider) SupportsMethod(methodType string) bool {
 	return strings.EqualFold(strings.TrimSpace(methodType), MethodTypeCOD)
 }

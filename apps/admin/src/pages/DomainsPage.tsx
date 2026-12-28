@@ -4,6 +4,7 @@ import { CheckCircle2, Copy, RefreshCw, Star, Trash2 } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { formatDateTime } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import type { DomainChallenge, StoreDomain } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ import {
 
 export function DomainsPage() {
   const { store, canManage } = useStoreSession();
+  const { t } = useI18n();
   const qc = useQueryClient();
 
   const [newDomain, setNewDomain] = useState('');
@@ -95,7 +97,7 @@ export function DomainsPage() {
   if (!canManage) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Domains" description="Store owners and admins manage custom storefront domains." />
+        <PageHeader title={t('settings.domains.title')} description={t('settings.domains.subtitle')} />
         <InlineBanner tone="error" message="You do not have store management permission to view or edit custom domains." />
       </div>
     );
@@ -106,8 +108,8 @@ export function DomainsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Custom domains"
-        description="Connect custom hostnames and verify DNS ownership so the public storefront resolves strictly to this store."
+        title={t('settings.domains.title')}
+        description={t('settings.domains.subtitle')}
       />
 
       {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
@@ -199,7 +201,7 @@ export function DomainsPage() {
                 <TableHead>Verification</TableHead>
                 <TableHead>Primary</TableHead>
                 <TableHead>Verified at</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-end">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -229,7 +231,7 @@ export function DomainsPage() {
                   <TableCell className="text-xs text-muted-foreground">
                     {dom.verified_at ? formatDateTime(dom.verified_at, store.time_zone) : 'Pending'}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-end">
                     <div className="inline-flex items-center gap-1.5">
                       {dom.verification_status !== 'verified' && (
                         <>

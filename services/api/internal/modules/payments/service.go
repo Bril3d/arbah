@@ -136,7 +136,8 @@ func (s *Service) GetPayment(ctx context.Context, sc middleware.StoreContext, pa
 	return s.repo.GetPaymentByID(ctx, sc, normID)
 }
 
-// ConfirmCODCollection marks an uncancelled pending COD payment paid once cash is collected by authorized staff.
+// ConfirmCODCollection marks an uncancelled pending COD payment paid once cash is collected by authorized staff,
+// appending an immutable collection transaction to the financial ledger.
 func (s *Service) ConfirmCODCollection(ctx context.Context, sc middleware.StoreContext, paymentID string, input ConfirmCODInput) (Payment, error) {
 	normID, ok := stores.NormalizeUUID(paymentID)
 	if !ok {
@@ -146,10 +147,18 @@ func (s *Service) ConfirmCODCollection(ctx context.Context, sc middleware.StoreC
 	if err != nil {
 		return Payment{}, err
 	}
-	return s.repo.ConfirmCODCollection(ctx, sc, normID, note)
+	var idempKey string
+	if strings.TrimSpace(input.IdempotencyKey) != "" {
+		idempKey, err = NormalizeIdempotencyKey(input.IdempotencyKey)
+		if err != nil {
+			return Payment{}, err
+		}
+	}
+	return s.repo.ConfirmCODCollection(ctx, sc, normID, note, idempKey)
 }
 
-// RefundPayment records an authorized refund (e.g. manual COD refund) when supported by the provider.
+// RefundPayment records an authorized refund (e.g. manual COD refund) when supported by the provider,
+// enforcing pending + succeeded refunds <= eligible collected balance and appending an immutable refund ledger row.
 func (s *Service) RefundPayment(ctx context.Context, sc middleware.StoreContext, paymentID string, input RefundPaymentInput) (Payment, error) {
 	normID, ok := stores.NormalizeUUID(paymentID)
 	if !ok {
@@ -166,6 +175,13 @@ func (s *Service) RefundPayment(ctx context.Context, sc middleware.StoreContext,
 	if err != nil {
 		return Payment{}, err
 	}
+	var idempKey string
+	if strings.TrimSpace(input.IdempotencyKey) != "" {
+		idempKey, err = NormalizeIdempotencyKey(input.IdempotencyKey)
+		if err != nil {
+			return Payment{}, err
+		}
+	}
 
 	pay, err := s.repo.GetPaymentByID(ctx, sc, normID)
 	if err != nil {
@@ -179,7 +195,143 @@ func (s *Service) RefundPayment(ctx context.Context, sc middleware.StoreContext,
 	return s.repo.ApplyRefund(ctx, sc, normID, prov, RefundRequest{
 		Amount: amountStr,
 		Reason: reason,
-	}, reason)
+	}, idempKey)
+}
+
+// ListTransactions returns paginated store-scoped immutable ledger transactions.
+func (s *Service) ListTransactions(ctx context.Context, sc middleware.StoreContext, filter TransactionFilter) ([]PaymentTransaction, PageMeta, error) {
+	norm, err := normalizeTransactionFilter(filter)
+	if err != nil {
+		return nil, PageMeta{}, err
+	}
+	if norm.PaymentID != "" {
+		pid, ok := stores.NormalizeUUID(norm.PaymentID)
+		if !ok {
+			return nil, PageMeta{}, fmt.Errorf("%w: valid payment_id is required", ErrInvalidInput)
+		}
+		norm.PaymentID = pid
+	}
+	if norm.OrderID != "" {
+		oid, ok := stores.NormalizeUUID(norm.OrderID)
+		if !ok {
+			return nil, PageMeta{}, fmt.Errorf("%w: valid order_id is required", ErrInvalidInput)
+		}
+		norm.OrderID = oid
+	}
+	return s.repo.ListTransactions(ctx, sc, norm)
+}
+
+// GetTransaction returns one store-scoped immutable ledger transaction.
+func (s *Service) GetTransaction(ctx context.Context, sc middleware.StoreContext, txID string) (PaymentTransaction, error) {
+	normID, ok := stores.NormalizeUUID(txID)
+	if !ok {
+		return PaymentTransaction{}, fmt.Errorf("%w: valid transaction id is required", ErrInvalidInput)
+	}
+	return s.repo.GetTransactionByID(ctx, sc, normID)
+}
+
+// RecordReversal appends an immutable reversal against a prior succeeded collection transaction.
+func (s *Service) RecordReversal(ctx context.Context, sc middleware.StoreContext, paymentID string, input RecordReversalInput) (PaymentTransaction, bool, error) {
+	normPayID, ok := stores.NormalizeUUID(paymentID)
+	if !ok {
+		return PaymentTransaction{}, false, fmt.Errorf("%w: valid payment id is required", ErrInvalidInput)
+	}
+	normRelID, ok := stores.NormalizeUUID(input.RelatedTransactionID)
+	if !ok {
+		return PaymentTransaction{}, false, fmt.Errorf("%w: valid related_transaction_id is required", ErrInvalidInput)
+	}
+	amountStr, minor, err := catalog.ParseDecimalPrice(input.Amount, "amount")
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	if minor <= 0 {
+		return PaymentTransaction{}, false, fmt.Errorf("%w: reversal amount must be greater than zero", ErrInvalidInput)
+	}
+	reason, err := normalizeNote(input.Reason, "reason", true)
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	idempKey, err := NormalizeIdempotencyKey(input.IdempotencyKey)
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	return s.repo.RecordReversal(ctx, sc, normPayID, RecordReversalInput{
+		RelatedTransactionID: normRelID,
+		Amount:               amountStr,
+		Reason:               reason,
+		ProviderReference:    input.ProviderReference,
+		IdempotencyKey:       idempKey,
+		OccurredAt:           input.OccurredAt,
+	})
+}
+
+// RecordFee appends an actual provider fee transaction when verified fee data is supplied.
+func (s *Service) RecordFee(ctx context.Context, sc middleware.StoreContext, paymentID string, input RecordFeeInput) (PaymentTransaction, bool, error) {
+	normPayID, ok := stores.NormalizeUUID(paymentID)
+	if !ok {
+		return PaymentTransaction{}, false, fmt.Errorf("%w: valid payment id is required", ErrInvalidInput)
+	}
+	amountStr, minor, err := catalog.ParseDecimalPrice(input.Amount, "amount")
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	if minor <= 0 {
+		return PaymentTransaction{}, false, fmt.Errorf("%w: fee amount must be greater than zero", ErrInvalidInput)
+	}
+	note, err := normalizeNote(input.Note, "note", false)
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	idempKey, err := NormalizeIdempotencyKey(input.IdempotencyKey)
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	return s.repo.RecordFee(ctx, sc, normPayID, RecordFeeInput{
+		Amount:            amountStr,
+		ProviderReference: input.ProviderReference,
+		IdempotencyKey:    idempKey,
+		Note:              note,
+		OccurredAt:        input.OccurredAt,
+	})
+}
+
+// RecordAdjustment appends an authorized, reasoned compensating adjustment transaction.
+func (s *Service) RecordAdjustment(ctx context.Context, sc middleware.StoreContext, paymentID string, input RecordAdjustmentInput) (PaymentTransaction, bool, error) {
+	normPayID, ok := stores.NormalizeUUID(paymentID)
+	if !ok {
+		return PaymentTransaction{}, false, fmt.Errorf("%w: valid payment id is required", ErrInvalidInput)
+	}
+	dir, err := NormalizeTransactionDirection(input.Direction)
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	amountStr, minor, err := catalog.ParseDecimalPrice(input.Amount, "amount")
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	if minor <= 0 {
+		return PaymentTransaction{}, false, fmt.Errorf("%w: adjustment amount must be greater than zero", ErrInvalidInput)
+	}
+	reason, err := normalizeNote(input.Reason, "reason", true)
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	idempKey, err := NormalizeIdempotencyKey(input.IdempotencyKey)
+	if err != nil {
+		return PaymentTransaction{}, false, err
+	}
+	return s.repo.RecordAdjustment(ctx, sc, normPayID, RecordAdjustmentInput{
+		Direction:      string(dir),
+		Amount:         amountStr,
+		Reason:         reason,
+		IdempotencyKey: idempKey,
+		OccurredAt:     input.OccurredAt,
+	})
+}
+
+// ReconcileStore returns auditable payment-vs-ledger reconciliation findings for the authorized store.
+func (s *Service) ReconcileStore(ctx context.Context, sc middleware.StoreContext) (ReconciliationReport, error) {
+	return s.repo.ReconcileStore(ctx, sc)
 }
 
 // InitiateCheckoutPaymentInTx implements atomic order-checkout payment initiation inside orders.CreateOrderFromCart.

@@ -189,4 +189,57 @@ describe('resolveConfiguredTheme', () => {
     expect(resolved.tokens.accentPrimaryInk).toBe('#181816');
     expect(resolved.logoUrl).toBeNull();
   });
+
+  it('projects merchant-authored theme copy translations by stable section ID with fallback', () => {
+    const res = makeThemeResolution({
+      config: {
+        ...makeThemeResolution().config,
+        translations: {
+          fr: {
+            global_settings: {
+              tagline: 'Pièces OEM et compétition',
+              announcement: 'Livraison offerte dès 150 TND',
+              search_placeholder: 'Rechercher pièces ou SKU',
+              support_note: 'Support atelier lun–sam',
+            },
+            sections: {
+              'hero-main': {
+                heading: 'Pièces de précision route et piste',
+                subheading: 'Stock vérifié en direct.',
+                primary_cta_label: 'Voir le catalogue',
+                highlights: ['Stock réel', 'SKU vérifié'],
+              },
+            },
+          },
+          ar: {
+            sections: {
+              'hero-main': {
+                heading: 'اكتشف مجموعتنا',
+              },
+            },
+          },
+        },
+      },
+    });
+
+    // Arabic request: uses AR heading, falls back to FR default for untranslated fields
+    const arTheme = resolveConfiguredTheme(res, 'ar', 'fr');
+    expect(arTheme.heroTitle).toBe('اكتشف مجموعتنا');
+    expect(arTheme.heroSubtitle).toBe('Stock vérifié en direct.');
+    expect(arTheme.heroCtaLabel).toBe('Voir le catalogue');
+    expect(arTheme.tagline).toBe('Pièces OEM et compétition');
+    expect(arTheme.announcement).toBe('Livraison offerte dès 150 TND');
+    expect(arTheme.header.search_placeholder).toBe('Rechercher pièces ou SKU');
+    expect(arTheme.footer.support_note).toBe('Support atelier lun–sam');
+
+    // English request with English default falls back to base content unchanged
+    const enTheme = resolveConfiguredTheme(res, 'en', 'en');
+    expect(enTheme.heroTitle).toBe('Precision parts for street and track');
+    expect(enTheme.tagline).toBe('OEM & track-tested components');
+
+    // Reordered / missing section ID never applies translations by array index
+    res.config.pages.home.sections[0]!.id = 'renamed-hero';
+    const renamedTheme = resolveConfiguredTheme(res, 'ar', 'fr');
+    expect(renamedTheme.heroTitle).toBe('Precision parts for street and track');
+  });
 });

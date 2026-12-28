@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -18,8 +19,10 @@ import (
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/config"
+	"github.com/Bril3d/arbah/services/api/internal/modules/delivery"
 	"github.com/Bril3d/arbah/services/api/internal/modules/media"
 	"github.com/Bril3d/arbah/services/api/internal/platform/cache"
+	"github.com/Bril3d/arbah/services/api/internal/platform/crypto"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/jobs"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
@@ -216,6 +219,90 @@ func run(ctx context.Context, out io.Writer) error {
 		logger.Warn("object storage not configured; media.optimize handler not registered")
 	}
 
+	// Register durable delivery tracking sync handler and periodic scheduler.
+	var deliverySchedDone chan struct{}
+	if cfg.Delivery.CredentialsKey != "" {
+		legacyRaw := make(map[string][]byte, len(cfg.Delivery.LegacyKeys))
+		for lid, b64 := range cfg.Delivery.LegacyKeys {
+			rawKey, dErr := crypto.DecodeKeyBase64(b64)
+			if dErr != nil {
+				logger.Error("worker invalid DELIVERY_CREDENTIALS_LEGACY_KEYS entry", slog.String("key_id", lid), slog.Any("error", dErr))
+				return dErr
+			}
+			legacyRaw[lid] = rawKey
+		}
+		primaryRaw, dErr := crypto.DecodeKeyBase64(cfg.Delivery.CredentialsKey)
+		if dErr != nil {
+			logger.Error("worker invalid DELIVERY_CREDENTIALS_KEY", slog.Any("error", dErr))
+			return dErr
+		}
+		sealer, sErr := crypto.NewAESGCMEncryptor(cfg.Delivery.CredentialsKeyID, primaryRaw, legacyRaw)
+		if sErr != nil {
+			logger.Error("worker invalid delivery encryption keyring", slog.Any("error", sErr))
+			return sErr
+		}
+		deliveryRepo, err := delivery.NewPostgresRepository(pgDB)
+		if err != nil {
+			return err
+		}
+		deliveryReg, err := delivery.NewRegistry(delivery.DefaultProviders()...)
+		if err != nil {
+			return err
+		}
+		deliverySvc, err := delivery.NewService(deliveryRepo, deliveryReg, sealer)
+		if err != nil {
+			return err
+		}
+		deliverySvc.SetMetricsObserver(metricsReg)
+		if err := worker.Register(delivery.JobTypeTrackingSync, deliverySvc.ProcessTrackingSyncJob); err != nil {
+			return err
+		}
+		logger.Info("registered background job handler", slog.String("job_type", delivery.JobTypeTrackingSync))
+
+		deliverySchedDone = make(chan struct{})
+		go func() {
+			defer close(deliverySchedDone)
+			enqueueDue := func() {
+				qCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				due, dErr := deliverySvc.ListShipmentsDueForTracking(qCtx, 30*time.Minute, 50)
+				if dErr != nil {
+					logger.Warn("delivery tracking scheduler query failed", slog.String("error", dErr.Error()))
+					return
+				}
+				bucket := time.Now().UTC().Truncate(15 * time.Minute).Format("200601021504")
+				for _, item := range due {
+					payload, _ := json.Marshal(delivery.TrackingSyncJobPayload{
+						TenantID:      item.TenantID,
+						StoreID:       item.StoreID,
+						ShipmentID:    item.ShipmentID,
+						IntegrationID: item.IntegrationID,
+					})
+					_, _, _ = jobsRepo.Enqueue(qCtx, jobs.EnqueueInput{
+						TenantID:       item.TenantID,
+						StoreID:        item.StoreID,
+						Type:           delivery.JobTypeTrackingSync,
+						Payload:        payload,
+						IdempotencyKey: fmt.Sprintf("track:%s:%s", item.ShipmentID, bucket),
+						MaxAttempts:    4,
+					})
+				}
+			}
+			t := time.NewTicker(5 * time.Minute)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					enqueueDue()
+				}
+			}
+		}()
+	} else {
+		logger.Warn("DELIVERY_CREDENTIALS_KEY not set; delivery.tracking_sync handler not registered")
+	}
+
 	queueStats := &cachedJobStats{}
 	metricsReg.SetJobQueueStatsProvider(queueStats)
 	statsDone := make(chan struct{})
@@ -299,6 +386,9 @@ func run(ctx context.Context, out io.Writer) error {
 		return err
 	}
 	<-statsDone
+	if deliverySchedDone != nil {
+		<-deliverySchedDone
+	}
 	logger.Info("background worker stopped cleanly")
 	return nil
 }

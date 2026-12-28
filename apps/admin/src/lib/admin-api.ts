@@ -1,5 +1,6 @@
 import { apiRequest } from './api-client';
 import type {
+  AnalyticsCashFlowResponse,
   AnalyticsGranularity,
   AnalyticsInventoryResponse,
   AnalyticsOrdersResponse,
@@ -10,27 +11,37 @@ import type {
 } from './analytics-types';
 import type {
   Category,
+  CategoryTranslation,
+  DeliveryIntegration,
+  DeliveryProviderInfo,
   Discount,
   DomainChallenge,
   InventoryItem,
   InventoryMovement,
   MediaAsset,
+  PickupBatch,
+  ProviderLocality,
   MembershipSummary,
   Order,
   OrderStatusEvent,
   PageMeta,
   Payment,
   PaymentMethodConfig,
+  PaymentTransaction,
   PresignedUpload,
   PreviewSessionCreated,
   Product,
   ProductMedia,
+  ProductTranslation,
   ProductVariant,
+  ReconciliationReport,
   SessionResponse,
+  Shipment,
   ShippingMethod,
   ShippingZone,
   Store,
   StoreDomain,
+  StoreLocaleSettings,
   StoreMember,
   StorePricingSettings,
   StoreThemeConfig,
@@ -96,6 +107,48 @@ export const adminApi = {
       storeId,
       body: payload,
     }),
+  getStoreLocaleSettings: (storeId: string) =>
+    apiRequest<{ locale: StoreLocaleSettings }>(
+      `/stores/${encodeURIComponent(storeId)}/settings/locale`,
+      { storeId },
+    ),
+  updateStoreLocaleSettings: (storeId: string, payload: StoreLocaleSettings) =>
+    apiRequest<{ locale: StoreLocaleSettings }>(
+      `/stores/${encodeURIComponent(storeId)}/settings/locale`,
+      {
+        method: 'PATCH',
+        storeId,
+        body: payload,
+      },
+    ),
+  getCategoryTranslations: (storeId: string, categoryId: string) =>
+    apiRequest<{ translations: Record<string, CategoryTranslation> }>(
+      `/categories/${encodeURIComponent(categoryId)}/translations`,
+      { storeId },
+    ),
+  updateCategoryTranslations: (
+    storeId: string,
+    categoryId: string,
+    translations: Record<string, CategoryTranslation>,
+  ) =>
+    apiRequest<{ translations: Record<string, CategoryTranslation> }>(
+      `/categories/${encodeURIComponent(categoryId)}/translations`,
+      { method: 'PATCH', storeId, body: { translations } },
+    ),
+  getProductTranslations: (storeId: string, productId: string) =>
+    apiRequest<{ translations: Record<string, ProductTranslation> }>(
+      `/products/${encodeURIComponent(productId)}/translations`,
+      { storeId },
+    ),
+  updateProductTranslations: (
+    storeId: string,
+    productId: string,
+    translations: Record<string, ProductTranslation>,
+  ) =>
+    apiRequest<{ translations: Record<string, ProductTranslation> }>(
+      `/products/${encodeURIComponent(productId)}/translations`,
+      { method: 'PATCH', storeId, body: { translations } },
+    ),
 
   // Memberships
   listMembers: (storeId: string) =>
@@ -401,18 +454,38 @@ export const adminApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return apiRequest<{ payments: Payment[]; pagination: PageMeta }>(`/payments${suffix}`, { storeId });
   },
-  confirmCOD: (storeId: string, paymentId: string, note: string) =>
+  confirmCOD: (storeId: string, paymentId: string, note: string, idempotencyKey?: string) =>
     apiRequest<{ payment: Payment }>(`/payments/${encodeURIComponent(paymentId)}/confirm-cod`, {
       method: 'POST',
       storeId,
-      body: { note },
+      body: idempotencyKey ? { note, idempotency_key: idempotencyKey } : { note },
     }),
-  refundPayment: (storeId: string, paymentId: string, amount: string, reason: string) =>
+  refundPayment: (storeId: string, paymentId: string, amount: string, reason: string, idempotencyKey?: string) =>
     apiRequest<{ payment: Payment }>(`/payments/${encodeURIComponent(paymentId)}/refund`, {
       method: 'POST',
       storeId,
-      body: { amount, reason },
+      body: idempotencyKey
+        ? { amount, reason, idempotency_key: idempotencyKey }
+        : { amount, reason },
     }),
+  listPaymentTransactions: (
+    storeId: string,
+    params: { page?: number; limit?: number; transaction_type?: string; status?: string; payment_id?: string } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.transaction_type) qs.set('transaction_type', params.transaction_type);
+    if (params.status) qs.set('status', params.status);
+    if (params.payment_id) qs.set('payment_id', params.payment_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ transactions: PaymentTransaction[]; pagination: PageMeta }>(
+      `/admin/payments/transactions${suffix}`,
+      { storeId },
+    );
+  },
+  getPaymentReconciliation: (storeId: string) =>
+    apiRequest<{ reconciliation: ReconciliationReport }>('/admin/payments/reconciliation', { storeId }),
 
   // Shipping, Taxes & Discounts
   getPricingSettings: (storeId: string) =>
@@ -581,6 +654,17 @@ export const adminApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return apiRequest<AnalyticsRevenueResponse>(`/admin/analytics/revenue${suffix}`, { storeId });
   },
+  getAnalyticsCashFlow: (
+    storeId: string,
+    params: { from?: string; to?: string; granularity?: 'day' | 'week' | 'month' } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.granularity) qs.set('granularity', params.granularity);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<AnalyticsCashFlowResponse>(`/admin/analytics/cash-flow${suffix}`, { storeId });
+  },
   getAnalyticsOrders: (
     storeId: string,
     params: { from?: string; to?: string; granularity?: AnalyticsGranularity } = {},
@@ -634,4 +718,156 @@ export const adminApi = {
       storeId,
     });
   },
+
+  // Multi-Carrier Delivery Integrations & Shipments
+  listDeliveryProviders: (storeId: string) =>
+    apiRequest<{ providers: DeliveryProviderInfo[] }>('/delivery/providers', { storeId }),
+  listDeliveryIntegrations: (storeId: string) =>
+    apiRequest<{ integrations: DeliveryIntegration[] }>('/delivery/integrations', { storeId }),
+  createDeliveryIntegration: (
+    storeId: string,
+    payload: {
+      provider_id: string;
+      name: string;
+      credentials: Record<string, string>;
+      webhook_secret?: string;
+      config?: Record<string, unknown>;
+      enabled?: boolean;
+    },
+  ) =>
+    apiRequest<{ integration: DeliveryIntegration }>('/delivery/integrations', {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  updateDeliveryIntegration: (
+    storeId: string,
+    id: string,
+    payload: {
+      name?: string;
+      credentials?: Record<string, string>;
+      webhook_secret?: string;
+      config?: Record<string, unknown>;
+      enabled?: boolean;
+    },
+  ) =>
+    apiRequest<{ integration: DeliveryIntegration }>(`/delivery/integrations/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      storeId,
+      body: payload,
+    }),
+  testDeliveryIntegration: (storeId: string, id: string) =>
+    apiRequest<{ integration: DeliveryIntegration; result: { ok: boolean; message: string } }>(
+      `/delivery/integrations/${encodeURIComponent(id)}/test`,
+      { method: 'POST', storeId, body: {} },
+    ),
+  disconnectDeliveryIntegration: (storeId: string, id: string) =>
+    apiRequest<{ integration: DeliveryIntegration }>(
+      `/delivery/integrations/${encodeURIComponent(id)}/disconnect`,
+      { method: 'POST', storeId, body: {} },
+    ),
+  deleteDeliveryIntegration: (storeId: string, id: string) =>
+    apiRequest<{ status: string }>(`/delivery/integrations/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      storeId,
+    }),
+  listShipments: (
+    storeId: string,
+    params: {
+      q?: string;
+      provider_id?: string;
+      status?: string;
+      cod_status?: string;
+      order_id?: string;
+      from?: string;
+      to?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.provider_id) qs.set('provider_id', params.provider_id);
+    if (params.status) qs.set('status', params.status);
+    if (params.cod_status) qs.set('cod_status', params.cod_status);
+    if (params.order_id) qs.set('order_id', params.order_id);
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ shipments: Shipment[]; pagination: PageMeta }>(`/delivery/shipments${suffix}`, { storeId });
+  },
+  getShipment: (storeId: string, id: string) =>
+    apiRequest<{ shipment: Shipment }>(`/delivery/shipments/${encodeURIComponent(id)}`, { storeId }),
+  createOrderShipment: (
+    storeId: string,
+    orderId: string,
+    payload: {
+      integration_id: string;
+      idempotency_key?: string;
+      locality_id?: number;
+      secondary_phone?: string;
+      is_fragile?: boolean;
+      allow_open_package?: boolean;
+      exchange_count?: number;
+      package_notes?: string;
+    },
+  ) =>
+    apiRequest<{ shipment: Shipment }>(`/delivery/orders/${encodeURIComponent(orderId)}/shipments`, {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  listDeliveryLocalities: (
+    storeId: string,
+    providerId: string,
+    params?: { q?: string; governorate?: string; limit?: number },
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set('q', params.q);
+    if (params?.governorate) qs.set('governorate', params.governorate);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ localities: ProviderLocality[]; synced_at?: string | null }>(
+      `/delivery/providers/${encodeURIComponent(providerId)}/localities${suffix}`,
+      { storeId },
+    );
+  },
+  refreshDeliveryLocalities: (storeId: string, providerId: string, integrationId?: string) =>
+    apiRequest<{ synced_count: number; synced_at?: string | null }>(
+      `/delivery/providers/${encodeURIComponent(providerId)}/localities/refresh`,
+      { method: 'POST', storeId, body: integrationId ? { integration_id: integrationId } : {} },
+    ),
+  listPickupBatches: (storeId: string) =>
+    apiRequest<{ pickups: PickupBatch[] }>('/delivery/pickups', { storeId }),
+  createPickupBatch: (storeId: string, payload: { integration_id: string; shipment_ids: string[] }) =>
+    apiRequest<{ pickup: PickupBatch }>('/delivery/pickups', {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  printPickupBatch: (storeId: string, pickupId: string) =>
+    apiRequest<{ receipt_url: string }>(`/delivery/pickups/${encodeURIComponent(pickupId)}/print`, {
+      method: 'POST',
+      storeId,
+      body: {},
+    }),
+  trackShipment: (storeId: string, id: string) =>
+    apiRequest<{ shipment: Shipment }>(`/delivery/shipments/${encodeURIComponent(id)}/track`, {
+      method: 'POST',
+      storeId,
+      body: {},
+    }),
+  getShipmentLabel: (storeId: string, id: string) =>
+    apiRequest<{ label: { url: string; content_type: string } }>(
+      `/delivery/shipments/${encodeURIComponent(id)}/label`,
+      { storeId },
+    ),
+  cancelShipment: (storeId: string, id: string, reason: string) =>
+    apiRequest<{ shipment: Shipment }>(`/delivery/shipments/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      storeId,
+      body: { reason },
+    }),
 };

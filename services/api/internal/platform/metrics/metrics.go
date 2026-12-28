@@ -80,6 +80,10 @@ type Registry struct {
 	jobWaitDuration map[string]*histogramData
 	mediaProcDur    map[string]*histogramData
 	mediaProcFail   map[string]uint64
+	delivShipments  map[jobCounterKey]uint64
+	delivLatency    map[string]*histogramData
+	delivWebhooks   map[jobCounterKey]uint64
+	delivTrackFail  map[string]uint64
 
 	errors4xx        atomic.Uint64
 	errors5xx        atomic.Uint64
@@ -113,6 +117,10 @@ func New() *Registry {
 		jobWaitDuration: make(map[string]*histogramData),
 		mediaProcDur:    make(map[string]*histogramData),
 		mediaProcFail:   make(map[string]uint64),
+		delivShipments:  make(map[jobCounterKey]uint64),
+		delivLatency:    make(map[string]*histogramData),
+		delivWebhooks:   make(map[jobCounterKey]uint64),
+		delivTrackFail:  make(map[string]uint64),
 	}
 }
 
@@ -128,6 +136,57 @@ func (r *Registry) SetJobQueueStatsProvider(p JobQueueStatsProvider) {
 	r.jobsMu.Lock()
 	r.jobStats = p
 	r.jobsMu.Unlock()
+}
+
+// ObserveDeliveryShipment records low-cardinality carrier shipment/test outcomes and API latency.
+func (r *Registry) ObserveDeliveryShipment(providerID, outcome string, dur time.Duration) {
+	if r == nil {
+		return
+	}
+	if providerID == "" {
+		providerID = "unknown"
+	}
+	if outcome == "" {
+		outcome = "unknown"
+	}
+	r.mu.Lock()
+	r.delivShipments[jobCounterKey{jobType: providerID, outcome: outcome}]++
+	h, ok := r.delivLatency[providerID]
+	if !ok {
+		h = &histogramData{counts: make([]uint64, len(durationBuckets))}
+		r.delivLatency[providerID] = h
+	}
+	observeHistogram(h, dur.Seconds())
+	r.mu.Unlock()
+}
+
+// ObserveDeliveryWebhook records delivery webhook processing outcomes by provider.
+func (r *Registry) ObserveDeliveryWebhook(providerID, outcome string) {
+	if r == nil {
+		return
+	}
+	if providerID == "" {
+		providerID = "unknown"
+	}
+	if outcome == "" {
+		outcome = "unknown"
+	}
+	r.mu.Lock()
+	r.delivWebhooks[jobCounterKey{jobType: providerID, outcome: outcome}]++
+	r.mu.Unlock()
+}
+
+// ObserveDeliveryTrackingSyncFailure increments tracking sync failures by provider.
+func (r *Registry) ObserveDeliveryTrackingSyncFailure(providerID string) {
+	if r == nil {
+		return
+	}
+	if providerID == "" {
+		providerID = "unknown"
+	}
+	r.mu.Lock()
+	r.delivTrackFail[providerID]++
+	r.mu.Unlock()
 }
 
 // SetCacheUp sets whether Redis cache connectivity is healthy.
@@ -609,6 +668,74 @@ func (r *Registry) renderExtendedMetrics(b *strings.Builder) {
 		b.WriteString("# TYPE arbah_media_processing_failures_total counter\n")
 		for _, rs := range reasons {
 			fmt.Fprintf(b, "arbah_media_processing_failures_total{reason=%q} %d\n", rs, r.mediaProcFail[rs])
+		}
+	}
+
+	if len(r.delivShipments) > 0 {
+		keys := make([]jobCounterKey, 0, len(r.delivShipments))
+		for k := range r.delivShipments {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			if keys[i].jobType != keys[j].jobType {
+				return keys[i].jobType < keys[j].jobType
+			}
+			return keys[i].outcome < keys[j].outcome
+		})
+		b.WriteString("# HELP arbah_delivery_shipments_total Total delivery shipment operations by provider and outcome.\n")
+		b.WriteString("# TYPE arbah_delivery_shipments_total counter\n")
+		for _, k := range keys {
+			fmt.Fprintf(b, "arbah_delivery_shipments_total{provider=%q,outcome=%q} %d\n", k.jobType, k.outcome, r.delivShipments[k])
+		}
+	}
+
+	if len(r.delivLatency) > 0 {
+		providers := make([]string, 0, len(r.delivLatency))
+		for p := range r.delivLatency {
+			providers = append(providers, p)
+		}
+		sort.Strings(providers)
+		b.WriteString("# HELP arbah_delivery_provider_latency_seconds Delivery carrier API latency histogram.\n")
+		b.WriteString("# TYPE arbah_delivery_provider_latency_seconds histogram\n")
+		for _, p := range providers {
+			h := r.delivLatency[p]
+			for i, bound := range durationBuckets {
+				fmt.Fprintf(b, "arbah_delivery_provider_latency_seconds_bucket{provider=%q,le=\"%g\"} %d\n", p, bound, h.counts[i])
+			}
+			fmt.Fprintf(b, "arbah_delivery_provider_latency_seconds_bucket{provider=%q,le=\"+Inf\"} %d\n", p, h.total)
+			fmt.Fprintf(b, "arbah_delivery_provider_latency_seconds_sum{provider=%q} %.6f\n", p, h.sum)
+			fmt.Fprintf(b, "arbah_delivery_provider_latency_seconds_count{provider=%q} %d\n", p, h.total)
+		}
+	}
+
+	if len(r.delivWebhooks) > 0 {
+		keys := make([]jobCounterKey, 0, len(r.delivWebhooks))
+		for k := range r.delivWebhooks {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			if keys[i].jobType != keys[j].jobType {
+				return keys[i].jobType < keys[j].jobType
+			}
+			return keys[i].outcome < keys[j].outcome
+		})
+		b.WriteString("# HELP arbah_delivery_webhooks_total Total delivery webhook events by provider and outcome.\n")
+		b.WriteString("# TYPE arbah_delivery_webhooks_total counter\n")
+		for _, k := range keys {
+			fmt.Fprintf(b, "arbah_delivery_webhooks_total{provider=%q,outcome=%q} %d\n", k.jobType, k.outcome, r.delivWebhooks[k])
+		}
+	}
+
+	if len(r.delivTrackFail) > 0 {
+		providers := make([]string, 0, len(r.delivTrackFail))
+		for p := range r.delivTrackFail {
+			providers = append(providers, p)
+		}
+		sort.Strings(providers)
+		b.WriteString("# HELP arbah_delivery_tracking_sync_failures_total Total tracking synchronization failures by provider.\n")
+		b.WriteString("# TYPE arbah_delivery_tracking_sync_failures_total counter\n")
+		for _, p := range providers {
+			fmt.Fprintf(b, "arbah_delivery_tracking_sync_failures_total{provider=%q} %d\n", p, r.delivTrackFail[p])
 		}
 	}
 	r.mu.Unlock()

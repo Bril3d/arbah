@@ -1,18 +1,23 @@
 import { useState } from 'react';
-import { formatMoney } from '@/lib/format';
+import { createTranslator } from '@/i18n';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized } from '@/i18n/format';
 import type { ApiErrorPayload, Cart, PublicShippingMethod } from '@/lib/types';
 
 interface Props {
   initialCart: Cart | null;
   storeCurrency: string;
+  locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
 }
 
 const COMMON_COUNTRIES = [
+  { code: 'TN', label: 'Tunisia (TN)' },
+  { code: 'FR', label: 'France (FR)' },
   { code: 'US', label: 'United States (US)' },
   { code: 'CA', label: 'Canada (CA)' },
   { code: 'GB', label: 'United Kingdom (GB)' },
   { code: 'DE', label: 'Germany (DE)' },
-  { code: 'FR', label: 'France (FR)' },
   { code: 'AE', label: 'United Arab Emirates (AE)' },
   { code: 'SA', label: 'Saudi Arabia (SA)' },
   { code: 'AU', label: 'Australia (AU)' },
@@ -26,14 +31,24 @@ function emitCartCount(cart: Cart | null) {
   );
 }
 
-export default function CartIsland({ initialCart, storeCurrency }: Props) {
+export default function CartIsland({
+  initialCart,
+  storeCurrency,
+  locale = 'en',
+  defaultLocale = 'en',
+}: Props) {
+  const t = createTranslator(locale);
+  const formatMoney = (amount: string | null | undefined, currency: string) =>
+    formatMoneyLocalized(amount, currency, locale);
+  const href = (path: string) => buildLocalizedPathname(path, locale, defaultLocale);
+
   const [cart, setCart] = useState<Cart | null>(initialCart);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [couponCode, setCouponCode] = useState('');
   const [countryCode, setCountryCode] = useState(
-    initialCart?.estimated_destination?.country_code ?? 'US',
+    initialCart?.estimated_destination?.country_code ?? (storeCurrency === 'TND' ? 'TN' : 'US'),
   );
   const [regionCode, setRegionCode] = useState(
     initialCart?.estimated_destination?.region_code ?? '',
@@ -68,7 +83,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
       } & ApiErrorPayload;
 
       if (!resp.ok || !data.cart) {
-        setErrorMsg(data.error?.message ?? 'Unable to update your shopping cart.');
+        setErrorMsg(data.error?.message ?? t('cart.updateError'));
         return;
       }
       setCart(data.cart);
@@ -80,7 +95,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
         setShippingMethods(data.shipping_methods);
       }
     } catch {
-      setErrorMsg('Connection issue while updating your cart. Please try again.');
+      setErrorMsg(t('cart.connectionError'));
     } finally {
       setBusyKey(null);
     }
@@ -108,16 +123,16 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
   if (!cart || cart.items.length === 0) {
     return (
       <div className="bg-surface border border-hairline p-10 sm:p-14 text-center space-y-5 card-radius">
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-ink">Your shopping cart is empty</h1>
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-ink">{t('cart.emptyTitle')}</h1>
         <p className="text-sm text-ink-muted max-w-md mx-auto">
-          Add products from the catalog to preview live server-calculated shipping, discounts, and taxes.
+          {t('cart.emptyDescription')}
         </p>
         <div>
           <a
-            href="/products"
+            href={href('/products')}
             className="inline-block bg-accent text-accent-ink px-6 py-3 text-sm font-semibold control-radius hover:opacity-90 transition-opacity"
           >
-            Browse products
+            {t('common.browseCatalog')}
           </a>
         </div>
       </div>
@@ -131,10 +146,10 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
       <div className="border-b border-hairline pb-5 flex flex-wrap items-baseline justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink">
-            Shopping cart
+            {t('cart.title')}
           </h1>
           <p className="text-sm text-ink-muted mt-1 tabular-nums">
-            {cart.item_count} {cart.item_count === 1 ? 'item' : 'items'} · {cur}
+            {cart.item_count} {cart.item_count === 1 ? t('cart.itemSingular') : t('cart.itemPlural')} · {cur}
           </p>
         </div>
 
@@ -144,7 +159,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
           onClick={() => mutateCart('clear', '/api/storefront/public/cart', 'DELETE')}
           className="text-xs font-medium text-ink-muted hover:text-danger underline underline-offset-4 cursor-pointer disabled:opacity-40"
         >
-          Clear cart
+          {t('cart.clearCart')}
         </button>
       </div>
 
@@ -156,7 +171,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
 
       {cart.discount_feedback && (
         <div role="status" className="border border-highlight/40 bg-muted p-4 text-sm text-ink control-radius">
-          Discount notice: {cart.discount_feedback}
+          {t('cart.discountNotice')}: {cart.discount_feedback}
         </div>
       )}
 
@@ -179,30 +194,34 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <a
-                      href={`/products/${encodeURIComponent(item.product_slug)}`}
+                      href={href(`/products/${encodeURIComponent(item.product_slug)}`)}
                       className="font-display text-lg font-semibold text-ink hover:underline underline-offset-4"
                     >
                       {item.name}
                     </a>
-                    <span className="font-mono-code text-xs text-ink-muted">SKU: {item.sku}</span>
+                    <span className="font-mono-code text-xs text-ink-muted">
+                      {t('product.sku')}: <bdi dir="ltr">{item.sku}</bdi>
+                    </span>
                   </div>
 
                   {optionList && <div className="text-xs text-ink-muted">{optionList}</div>}
 
                   <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums pt-1">
                     <span className="font-medium text-ink">
-                      {formatMoney(item.unit_price, item.currency_code)} each
+                      {formatMoney(item.unit_price, item.currency_code)} {t('cart.each')}
                     </span>
                     {item.price_changed && (
                       <span className="px-2 py-0.5 bg-muted border border-hairline text-ink">
-                        Price updated (was {formatMoney(item.added_unit_price, item.currency_code)})
+                        {t('cart.priceUpdated', {
+                          price: formatMoney(item.added_unit_price, item.currency_code),
+                        })}
                       </span>
                     )}
                     {!item.available && (
                       <span className="px-2 py-0.5 bg-danger/10 border border-danger/30 text-danger font-medium">
                         {item.unavailable_reason === 'insufficient_stock'
-                          ? 'Insufficient stock'
-                          : 'Currently unavailable'}
+                          ? t('cart.insufficientStock')
+                          : t('cart.currentlyUnavailable')}
                       </span>
                     )}
                   </div>
@@ -223,7 +242,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                             quantity: item.quantity - 1,
                           })
                         }
-                        aria-label={`Decrease quantity of ${item.name}`}
+                        aria-label={t('cart.decreaseQty', { name: item.name })}
                         className="w-8 h-8 flex items-center justify-center text-ink hover:bg-muted disabled:opacity-40 cursor-pointer"
                       >
                         −
@@ -239,7 +258,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                             quantity: item.quantity + 1,
                           })
                         }
-                        aria-label={`Increase quantity of ${item.name}`}
+                        aria-label={t('cart.increaseQty', { name: item.name })}
                         className="w-8 h-8 flex items-center justify-center text-ink hover:bg-muted disabled:opacity-40 cursor-pointer"
                       >
                         +
@@ -254,7 +273,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                       }
                       className="text-xs text-ink-muted hover:text-danger underline underline-offset-4 cursor-pointer disabled:opacity-40"
                     >
-                      Remove
+                      {t('cart.remove')}
                     </button>
                   </div>
                 </div>
@@ -266,20 +285,21 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
         <aside className="lg:col-span-4 space-y-6">
           <div className="bg-surface border border-hairline p-6 space-y-5 card-radius">
             <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
-              Order summary
+              {t('cart.orderSummary')}
             </h2>
 
             <form onSubmit={handleApplyDiscount} className="space-y-2">
               <label htmlFor="cart-coupon" className="block text-xs font-medium text-ink-muted">
-                Discount code
+                {t('cart.discountCode')}
               </label>
               <div className="flex gap-2">
                 <input
                   id="cart-coupon"
                   type="text"
+                  dir="ltr"
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value)}
-                  placeholder="Enter code"
+                  placeholder={t('cart.enterCode')}
                   className="flex-1 h-10 px-3 bg-canvas border border-hairline text-sm text-ink uppercase control-radius"
                 />
                 <button
@@ -287,13 +307,13 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                   disabled={busyKey !== null || !couponCode.trim()}
                   className="px-4 h-10 border border-ink bg-surface text-xs font-semibold text-ink hover:bg-muted disabled:opacity-40 control-radius cursor-pointer"
                 >
-                  Apply
+                  {t('cart.apply')}
                 </button>
               </div>
               {cart.applied_discount_code && (
                 <div className="flex items-center justify-between text-xs pt-1">
                   <span className="font-medium text-success">
-                    Code active: {cart.applied_discount_code}
+                    {t('cart.codeActive', { code: cart.applied_discount_code })}
                   </span>
                   <button
                     type="button"
@@ -301,17 +321,17 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                     onClick={() => mutateCart('rm-disc', '/api/storefront/public/cart/discounts', 'DELETE')}
                     className="text-ink-muted hover:text-danger underline cursor-pointer"
                   >
-                    Remove
+                    {t('cart.remove')}
                   </button>
                 </div>
               )}
             </form>
 
             <form onSubmit={(e) => handleEstimateShipping(e)} className="space-y-3 pt-3 border-t border-hairline">
-              <div className="text-xs font-medium text-ink-muted">Estimate shipping & tax</div>
+              <div className="text-xs font-medium text-ink-muted">{t('cart.estimateShippingTax')}</div>
               <div className="grid grid-cols-1 gap-2">
                 <select
-                  aria-label="Country"
+                  aria-label={t('cart.country')}
                   value={COMMON_COUNTRIES.some((c) => c.code === countryCode) ? countryCode : 'CUSTOM'}
                   onChange={(e) => {
                     if (e.target.value !== 'CUSTOM') {
@@ -323,32 +343,34 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                   {COMMON_COUNTRIES.map((c) => (
                     <option key={c.code} value={c.code}>{c.label}</option>
                   ))}
-                  <option value="CUSTOM">Other 2-letter ISO code</option>
+                  <option value="CUSTOM">{t('cart.otherCountryCode')}</option>
                 </select>
                 <div className="grid grid-cols-3 gap-2">
                   <input
                     type="text"
                     maxLength={2}
+                    dir="ltr"
                     value={countryCode}
                     onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
-                    aria-label="2-letter country code"
-                    placeholder="ISO (US)"
+                    aria-label={t('cart.countryCodeLabel')}
+                    placeholder="TN"
                     className="h-9 px-2.5 bg-canvas border border-hairline text-xs uppercase text-ink control-radius"
                   />
                   <input
                     type="text"
                     value={regionCode}
                     onChange={(e) => setRegionCode(e.target.value)}
-                    aria-label="State or region"
-                    placeholder="Region"
+                    aria-label={t('cart.regionLabel')}
+                    placeholder={t('cart.regionPlaceholder')}
                     className="h-9 px-2.5 bg-canvas border border-hairline text-xs text-ink control-radius"
                   />
                   <input
                     type="text"
+                    dir="ltr"
                     value={postalCode}
                     onChange={(e) => setPostalCode(e.target.value)}
-                    aria-label="Postal code"
-                    placeholder="Postal"
+                    aria-label={t('cart.postalLabel')}
+                    placeholder={t('cart.postalPlaceholder')}
                     className="h-9 px-2.5 bg-canvas border border-hairline text-xs text-ink control-radius"
                   />
                 </div>
@@ -358,13 +380,13 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                 disabled={busyKey !== null || countryCode.trim().length !== 2}
                 className="w-full h-9 border border-hairline bg-canvas hover:border-ink text-xs font-semibold text-ink control-radius cursor-pointer disabled:opacity-40"
               >
-                {busyKey === 'shipping' ? 'Calculating...' : 'Estimate shipping'}
+                {busyKey === 'shipping' ? t('cart.calculating') : t('cart.estimateShipping')}
               </button>
 
               {shippingMethods.length > 0 && (
                 <div className="space-y-1.5 pt-1">
                   {shippingZoneName && (
-                    <div className="text-xs text-ink-muted">Zone: {shippingZoneName}</div>
+                    <div className="text-xs text-ink-muted">{t('cart.zoneLabel', { zone: shippingZoneName })}</div>
                   )}
                   {shippingMethods.map((m) => (
                     <button
@@ -372,7 +394,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                       type="button"
                       disabled={busyKey !== null}
                       onClick={() => handleEstimateShipping(undefined, m.id)}
-                      className={`w-full text-left p-2.5 border text-xs flex items-center justify-between control-radius cursor-pointer ${
+                      className={`w-full text-start p-2.5 border text-xs flex items-center justify-between control-radius cursor-pointer ${
                         cart.estimated_shipping_method_id === m.id
                           ? 'border-accent bg-muted font-medium'
                           : 'border-hairline bg-canvas hover:border-ink'
@@ -390,39 +412,39 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
 
             <dl className="space-y-2.5 pt-4 border-t border-hairline text-sm tabular-nums">
               <div className="flex justify-between">
-                <dt className="text-ink-muted">Subtotal</dt>
+                <dt className="text-ink-muted">{t('cart.subtotal')}</dt>
                 <dd className="font-medium text-ink">{formatMoney(cart.subtotal, cur)}</dd>
               </div>
               {Number(cart.discount_total) > 0 && (
                 <div className="flex justify-between text-success">
-                  <dt>Discounts</dt>
+                  <dt>{t('cart.discounts')}</dt>
                   <dd>−{formatMoney(cart.discount_total, cur)}</dd>
                 </div>
               )}
               <div className="flex justify-between">
                 <dt className="text-ink-muted">
-                  Shipping{cart.pricing?.shipping_method_name ? ` (${cart.pricing.shipping_method_name})` : ''}
+                  {t('cart.shipping')}{cart.pricing?.shipping_method_name ? ` (${cart.pricing.shipping_method_name})` : ''}
                 </dt>
                 <dd className="text-ink">
                   {cart.estimated_shipping_method_id || Number(cart.shipping_total) > 0
                     ? formatMoney(cart.shipping_total, cur)
-                    : 'Calculated at checkout'}
+                    : t('cart.calculatedAtCheckout')}
                 </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-ink-muted">
-                  {cart.tax_inclusive ? 'Included tax' : 'Estimated tax'}
+                  {cart.tax_inclusive ? t('cart.includedTax') : t('cart.estimatedTax')}
                 </dt>
                 <dd className="text-ink">{formatMoney(cart.tax_total, cur)}</dd>
               </div>
               <div className="flex justify-between pt-3 border-t border-hairline text-base font-semibold text-ink">
-                <dt>Estimated total</dt>
+                <dt>{t('cart.estimatedTotal')}</dt>
                 <dd>{formatMoney(cart.grand_total, cur)}</dd>
               </div>
             </dl>
 
             <a
-              href="/checkout"
+              href={href('/checkout')}
               aria-disabled={hasUnavailableItems}
               className={`block w-full text-center py-3 px-6 text-sm font-semibold control-radius transition-opacity ${
                 hasUnavailableItems
@@ -430,7 +452,7 @@ export default function CartIsland({ initialCart, storeCurrency }: Props) {
                   : 'bg-accent text-accent-ink hover:opacity-90'
               }`}
             >
-              {hasUnavailableItems ? 'Resolve unavailable items first' : 'Proceed to checkout'}
+              {hasUnavailableItems ? t('cart.resolveUnavailable') : t('cart.proceedToCheckout')}
             </a>
           </div>
         </aside>

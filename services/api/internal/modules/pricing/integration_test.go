@@ -637,7 +637,7 @@ func TestPricingShippingTaxDiscountsCartOrderIntegration(t *testing.T) {
 
 	// 5. Place Order via COD (shipping destination CA must fail; US must succeed and consume coupon!).
 	badOrder := guest.do(http.MethodPost, "/api/v1/public/orders", map[string]any{
-		"customer_name": "Jane Doe", "customer_email": "jane@pricing.test", "payment_method": "cod",
+		"customer_name": "Jane Doe", "customer_email": "jane@pricing.test", "customer_phone": "+1-555-0101", "payment_method": "cod",
 		"shipping_address": map[string]any{"full_name": "Jane Doe", "line1": "1 Main", "city": "Toronto", "country_code": "CA"},
 	}, false, hostA)
 	if badOrder.Code != http.StatusUnprocessableEntity {
@@ -645,7 +645,7 @@ func TestPricingShippingTaxDiscountsCartOrderIntegration(t *testing.T) {
 	}
 
 	goodOrder := guest.do(http.MethodPost, "/api/v1/public/orders", map[string]any{
-		"customer_name": "Jane Doe", "customer_email": "jane@pricing.test", "payment_method": "cod",
+		"customer_name": "Jane Doe", "customer_email": "jane@pricing.test", "customer_phone": "+1-555-0101", "payment_method": "cod",
 		"shipping_address": map[string]any{"full_name": "Jane Doe", "line1": "100 Main St", "city": "Austin", "state_region": "TX", "postal_code": "78701", "country_code": "US"},
 	}, false, hostA)
 	if goodOrder.Code != http.StatusCreated {
@@ -746,6 +746,7 @@ func TestPricingShippingTaxDiscountsCartOrderIntegration(t *testing.T) {
 			<-start
 			r := carts[idx].do(http.MethodPost, "/api/v1/public/orders", map[string]any{
 				"customer_name": fmt.Sprintf("Buyer %d", idx), "customer_email": fmt.Sprintf("buyer%d@pricing.test", idx),
+				"customer_phone": fmt.Sprintf("+1-555-01%02d", idx),
 				"payment_method": "cod", "shipping_method_id": mFlat.ID, "discount_code": "LIMITED2",
 				"shipping_address": map[string]any{"full_name": "Buyer", "line1": "10 Oak", "city": "NYC", "country_code": "US"},
 			}, false, hostA)
@@ -896,7 +897,7 @@ func TestTaxInclusivePerCustomerAndAntiStackingIntegration(t *testing.T) {
 	g1 := newAPIClient(t, env.srv)
 	_ = g1.do(http.MethodPost, "/api/v1/public/cart/items", map[string]any{"product_id": pOut.Product.ID, "quantity": 1}, false, host)
 	o1 := g1.do(http.MethodPost, "/api/v1/public/orders", map[string]any{
-		"customer_name": "Hans", "customer_email": "hans@pricing.test",
+		"customer_name": "Hans", "customer_email": "hans@pricing.test", "customer_phone": "+49-30-123456",
 		"shipping_method_id": mOut.Method.ID, "discount_code": "ONCE10",
 		"shipping_address": map[string]any{"full_name": "Hans", "line1": "1 Berlin Str", "city": "Berlin", "country_code": "DE"},
 	}, false, host)
@@ -915,7 +916,7 @@ func TestTaxInclusivePerCustomerAndAntiStackingIntegration(t *testing.T) {
 	g2 := newAPIClient(t, env.srv)
 	_ = g2.do(http.MethodPost, "/api/v1/public/cart/items", map[string]any{"product_id": pOut.Product.ID, "quantity": 1}, false, host)
 	o2 := g2.do(http.MethodPost, "/api/v1/public/orders", map[string]any{
-		"customer_name": "Hans", "customer_email": "hans@pricing.test",
+		"customer_name": "Hans", "customer_email": "hans@pricing.test", "customer_phone": "+49-30-123456",
 		"shipping_method_id": mOut.Method.ID, "discount_code": "ONCE10",
 		"shipping_address": map[string]any{"full_name": "Hans", "line1": "1 Berlin Str", "city": "Berlin", "country_code": "DE"},
 	}, false, host)
@@ -926,7 +927,7 @@ func TestTaxInclusivePerCustomerAndAntiStackingIntegration(t *testing.T) {
 	// AUD-017: Symmetric anti-stacking — stackable FREEDEL code must NOT stack with non-stackable Auto (€5).
 	// FREEDEL zeroes €12 shipping and grand_total stays €120.00 (Auto is not stacked).
 	o3 := g2.do(http.MethodPost, "/api/v1/public/orders", map[string]any{
-		"customer_name": "Hans", "customer_email": "hans@pricing.test",
+		"customer_name": "Hans", "customer_email": "hans@pricing.test", "customer_phone": "+49-30-123456",
 		"shipping_method_id": mOut.Method.ID, "discount_code": "FREEDEL",
 		"shipping_address": map[string]any{"full_name": "Hans", "line1": "1 Berlin Str", "city": "Berlin", "country_code": "DE"},
 	}, false, host)

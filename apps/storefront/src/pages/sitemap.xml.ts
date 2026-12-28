@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { buildLocalizedPathname, resolveStoreLocaleConfig } from '@/i18n/config';
 import {
   fetchPublicCategories,
   fetchPublicProducts,
@@ -40,24 +41,30 @@ export const GET: APIRoute = async ({ request }) => {
   }
 
   const domain = storeRes.data.store.domain;
+  const localeConfig = resolveStoreLocaleConfig(storeRes.data.store.public_settings?.['locale']);
   const [catRes, prodRes] = await Promise.all([
     fetchPublicCategories(host),
     fetchPublicProducts(host, { limit: 100 }),
   ]);
 
-  const urls: string[] = [
-    buildCanonicalUrl(domain, '/'),
-    buildCanonicalUrl(domain, '/products'),
-  ];
-
+  const basePaths: string[] = ['/', '/products'];
   if (catRes.ok && catRes.data?.categories) {
     for (const c of catRes.data.categories) {
-      urls.push(buildCanonicalUrl(domain, `/categories/${encodeURIComponent(c.slug)}`));
+      basePaths.push(`/categories/${encodeURIComponent(c.slug)}`);
     }
   }
   if (prodRes.ok && prodRes.data?.products) {
     for (const p of prodRes.data.products) {
-      urls.push(buildCanonicalUrl(domain, `/products/${encodeURIComponent(p.slug)}`));
+      basePaths.push(`/products/${encodeURIComponent(p.slug)}`);
+    }
+  }
+
+  const urls: string[] = [];
+  for (const basePath of basePaths) {
+    for (const loc of localeConfig.enabled_locales) {
+      urls.push(
+        buildCanonicalUrl(domain, buildLocalizedPathname(basePath, loc, localeConfig.default_locale)),
+      );
     }
   }
 

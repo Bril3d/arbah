@@ -185,6 +185,8 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		cats.GET("", readStore, h.handleListCategories)
 		cats.GET("/:id", readStore, h.handleGetCategory)
 		cats.PATCH("/:id", csrfRequired, manageStore, h.handleUpdateCategory)
+		cats.GET("/:id/translations", readStore, h.handleGetCategoryTranslations)
+		cats.PATCH("/:id/translations", csrfRequired, manageStore, h.handleUpdateCategoryTranslations)
 		cats.DELETE("/:id", csrfRequired, manageStore, h.handleDeleteCategory)
 	}
 
@@ -194,6 +196,8 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		prods.GET("", readStore, h.handleListProducts)
 		prods.GET("/:id", readStore, h.handleGetProduct)
 		prods.PATCH("/:id", csrfRequired, manageStore, h.handleUpdateProduct)
+		prods.GET("/:id/translations", readStore, h.handleGetProductTranslations)
+		prods.PATCH("/:id/translations", csrfRequired, manageStore, h.handleUpdateProductTranslations)
 		prods.DELETE("/:id", csrfRequired, manageStore, h.handleDeleteProduct)
 
 		prods.POST("/:id/variants", csrfRequired, manageStore, h.handleCreateVariant)

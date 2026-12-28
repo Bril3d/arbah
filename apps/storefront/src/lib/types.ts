@@ -17,6 +17,7 @@ export interface PublicCategory {
   description: string;
   image_url?: string | null;
   sort_order: number;
+  translations?: Record<string, { name?: string; description?: string }>;
 }
 
 export interface PublicVariant {
@@ -81,6 +82,16 @@ export interface PublicProduct {
   weight_grams?: number | null;
   seo_title: string;
   seo_description: string;
+  translations?: Record<
+    string,
+    {
+      name?: string;
+      description?: string;
+      short_description?: string;
+      seo_title?: string;
+      seo_description?: string;
+    }
+  >;
   categories?: PublicCategory[];
   variants?: PublicVariant[];
   compatibility?: PublicVehicleCompatibility[];
@@ -189,9 +200,36 @@ export interface ThemePagesConfig {
   };
 }
 
+export interface ThemeGlobalCopyTranslation {
+  tagline?: string;
+  announcement?: string;
+  search_placeholder?: string;
+  support_note?: string;
+}
+
+export interface ThemeSectionCopyPatch {
+  heading?: string;
+  subheading?: string;
+  label?: string;
+  title?: string;
+  description?: string;
+  primary_cta_label?: string;
+  secondary_cta_label?: string;
+  cta_label?: string;
+  body?: string;
+  image_alt?: string;
+  highlights?: string[];
+}
+
+export interface ThemeLocaleTranslation {
+  global_settings?: ThemeGlobalCopyTranslation;
+  sections?: Record<string, ThemeSectionCopyPatch>;
+}
+
 export interface ThemeConfigDocument {
   global_settings: GlobalThemeSettings;
   pages: ThemePagesConfig;
+  translations?: Record<string, ThemeLocaleTranslation>;
 }
 
 export interface PublicThemeResolution {
@@ -206,6 +244,11 @@ export interface PublicThemeResolution {
   revision: number;
   published_at?: string | null;
   is_draft: boolean;
+  locale?: {
+    default_locale: string;
+    enabled_locales: string[];
+    show_language_switcher: boolean;
+  };
   config: ThemeConfigDocument;
 }
 

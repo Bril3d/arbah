@@ -20,12 +20,16 @@ type Repository interface {
 	GetCategory(ctx context.Context, sc middleware.StoreContext, categoryID string) (Category, error)
 	UpdateCategory(ctx context.Context, sc middleware.StoreContext, categoryID string, input UpdateCategoryInput) (Category, error)
 	ArchiveCategory(ctx context.Context, sc middleware.StoreContext, categoryID string) error
+	GetCategoryTranslations(ctx context.Context, sc middleware.StoreContext, categoryID string) (map[string]CategoryTranslation, error)
+	UpdateCategoryTranslations(ctx context.Context, sc middleware.StoreContext, categoryID string, translations map[string]CategoryTranslation) (map[string]CategoryTranslation, error)
 
 	CreateProduct(ctx context.Context, sc middleware.StoreContext, input CreateProductInput) (Product, error)
 	ListProducts(ctx context.Context, sc middleware.StoreContext, filter ProductFilter) ([]Product, PageMeta, error)
 	GetProduct(ctx context.Context, sc middleware.StoreContext, productID string) (Product, error)
 	UpdateProduct(ctx context.Context, sc middleware.StoreContext, productID string, input UpdateProductInput) (Product, error)
 	ArchiveProduct(ctx context.Context, sc middleware.StoreContext, productID string) error
+	GetProductTranslations(ctx context.Context, sc middleware.StoreContext, productID string) (map[string]ProductTranslation, error)
+	UpdateProductTranslations(ctx context.Context, sc middleware.StoreContext, productID string, translations map[string]ProductTranslation) (map[string]ProductTranslation, error)
 
 	CreateVariant(ctx context.Context, sc middleware.StoreContext, productID string, input CreateVariantInput, optionsJSON []byte, optionSig string) (ProductVariant, error)
 	ListVariants(ctx context.Context, sc middleware.StoreContext, productID string) ([]ProductVariant, error)
@@ -454,6 +458,18 @@ func (r *PostgresRepository) ListProducts(ctx context.Context, sc middleware.Sto
 		}
 		if len(items) > 0 {
 			ids := make([]string, len(items))
+			for i := range items {
+				ids[i] = items[i].ID
+			}
+			trMap, err := loadProductTranslationsMap(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			for i := range items {
+				if tr, ok := trMap[items[i].ID]; ok {
+					items[i].Translations = tr
+				}
+			}
 			for i := range items {
 				ids[i] = items[i].ID
 			}
@@ -1061,6 +1077,18 @@ func (r *PostgresRepository) ListPublicProducts(ctx context.Context, tc database
 			for i := range items {
 				ids[i] = items[i].ID
 			}
+			trMap, err := loadProductTranslationsMap(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			for i := range items {
+				if tr, ok := trMap[items[i].ID]; ok {
+					items[i].Translations = tr
+				}
+			}
+			for i := range items {
+				ids[i] = items[i].ID
+			}
 			byProd, err := loadProductMediaByProductIDs(ctx, tx, ids)
 			if err != nil {
 				return err
@@ -1134,6 +1162,11 @@ func (r *PostgresRepository) GetPublicProductBySlug(ctx context.Context, tc data
 			return err
 		}
 		applyPublicProductMedia(&p, byProd[p.ID])
+		if trMap, err := loadProductTranslationsMap(ctx, tx, []string{p.ID}); err == nil {
+			if tr, ok := trMap[p.ID]; ok {
+				p.Translations = tr
+			}
+		}
 		out = p
 		return nil
 	})
@@ -1164,7 +1197,25 @@ func (r *PostgresRepository) ListPublicCategories(ctx context.Context, tc databa
 			}
 			cats = append(cats, c)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(cats) > 0 {
+			ids := make([]string, len(cats))
+			for i := range cats {
+				ids[i] = cats[i].ID
+			}
+			trMap, err := loadCategoryTranslationsMap(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			for i := range cats {
+				if tr, ok := trMap[cats[i].ID]; ok {
+					cats[i].Translations = tr
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("catalog: list public categories: %w", err)

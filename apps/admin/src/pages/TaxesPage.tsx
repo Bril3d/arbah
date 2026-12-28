@@ -229,10 +229,10 @@ export function TaxesPage() {
                 <TableHead>Rule</TableHead>
                 <TableHead>Jurisdiction</TableHead>
                 <TableHead>Scope</TableHead>
-                <TableHead className="text-right">Rate</TableHead>
+                <TableHead className="text-end">Rate</TableHead>
                 <TableHead>Shipping</TableHead>
                 <TableHead>Status</TableHead>
-                {canManage && <TableHead className="text-right">Actions</TableHead>}
+                {canManage && <TableHead className="text-end">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -243,7 +243,7 @@ export function TaxesPage() {
                     {[r.country_code, r.region_code, r.postal_pattern].filter(Boolean).join(' · ')}
                   </TableCell>
                   <TableCell className="text-xs capitalize text-muted-foreground">{r.applies_to}</TableCell>
-                  <TableCell className="text-right tabular-nums font-medium">{r.rate_percent}%</TableCell>
+                  <TableCell className="text-end tabular-nums font-medium">{r.rate_percent}%</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     {r.apply_to_shipping ? 'Taxed' : 'Excluded'}
                   </TableCell>
@@ -251,7 +251,7 @@ export function TaxesPage() {
                     <Badge variant={r.enabled ? 'success' : 'outline'}>{r.enabled ? 'Enabled' : 'Disabled'}</Badge>
                   </TableCell>
                   {canManage && (
-                    <TableCell className="text-right">
+                    <TableCell className="text-end">
                       <div className="inline-flex items-center gap-1">
                         <Button size="sm" variant="ghost" onClick={() => openEdit(r)}>
                           Edit

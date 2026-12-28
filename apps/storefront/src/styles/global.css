@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Space Grotesk", "Inter", system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Space Grotesk", "Noto Sans Arabic", "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Noto Sans Arabic", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-arabic: "Noto Sans Arabic", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --color-canvas: var(--arbah-bg-canvas, #F4F5F6);
   --color-surface: var(--arbah-bg-surface, #FFFFFF);
@@ -44,6 +45,21 @@ html {
   font-family: var(--arbah-font-body, var(--font-sans));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+html[lang="ar"] {
+  font-family: "Noto Sans Arabic", var(--arbah-font-body, var(--font-sans));
+  line-height: 1.65;
+}
+
+html[lang="ar"] .font-display,
+html[lang="ar"] .font-editorial {
+  font-family: "Noto Sans Arabic", var(--arbah-font-display, var(--font-display));
+  letter-spacing: 0 !important;
+}
+
+[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
 }
 
 .font-editorial,

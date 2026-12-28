@@ -245,7 +245,7 @@ export function DiscountsPage() {
                 <TableHead>Usage</TableHead>
                 <TableHead>Window</TableHead>
                 <TableHead>Status</TableHead>
-                {canManage && <TableHead className="text-right">Actions</TableHead>}
+                {canManage && <TableHead className="text-end">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -284,7 +284,7 @@ export function DiscountsPage() {
                       </Badge>
                     </TableCell>
                     {canManage && (
-                      <TableCell className="text-right">
+                      <TableCell className="text-end">
                         <div className="inline-flex items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openEdit(d)}>
                             Edit

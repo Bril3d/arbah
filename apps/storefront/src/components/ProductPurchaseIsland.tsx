@@ -1,9 +1,14 @@
 import { useMemo, useState } from 'react';
-import { extractOptionAxes, formatMoney } from '@/lib/format';
+import { createTranslator } from '@/i18n';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized } from '@/i18n/format';
+import { extractOptionAxes } from '@/lib/format';
 import type { ApiErrorPayload, Cart, PublicProduct, PublicVariant } from '@/lib/types';
 
 interface Props {
   product: PublicProduct;
+  locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
 }
 
 function findMatchingVariant(
@@ -17,7 +22,16 @@ function findMatchingVariant(
   );
 }
 
-export default function ProductPurchaseIsland({ product }: Props) {
+export default function ProductPurchaseIsland({
+  product,
+  locale = 'en',
+  defaultLocale = 'en',
+}: Props) {
+  const t = createTranslator(locale);
+  const formatMoney = (amount: string | null | undefined, currency: string) =>
+    formatMoneyLocalized(amount, currency, locale);
+  const href = (path: string) => buildLocalizedPathname(path, locale, defaultLocale);
+
   const variants = product.variants ?? [];
   const optionAxes = useMemo(() => extractOptionAxes(variants), [variants]);
 
@@ -106,7 +120,7 @@ export default function ProductPurchaseIsland({ product }: Props) {
 
       const body = (await resp.json().catch(() => ({}))) as { cart?: Cart } & ApiErrorPayload;
       if (!resp.ok || !body.cart) {
-        setErrorMsg(body.error?.message ?? 'Unable to add this item to your cart.');
+        setErrorMsg(body.error?.message ?? t('product.addError'));
         return;
       }
 
@@ -117,7 +131,7 @@ export default function ProductPurchaseIsland({ product }: Props) {
         }),
       );
     } catch {
-      setErrorMsg('Network error while adding to your cart. Please try again.');
+      setErrorMsg(t('product.addNetworkError'));
     } finally {
       setSubmitting(false);
     }
@@ -141,19 +155,19 @@ export default function ProductPurchaseIsland({ product }: Props) {
           <span aria-live="polite" className={isAvailable ? 'text-success font-medium' : 'text-danger font-medium'}>
             {isAvailable
               ? typeof availableQty === 'number'
-                ? `${availableQty} available`
-                : 'In stock'
+                ? t('product.availableCount', { count: availableQty })
+                : t('common.inStock')
               : product.product_type === 'variable' && !activeVariant
-                ? 'Combination unavailable'
-                : 'Out of stock'}
+                ? t('product.combinationUnavailable')
+                : t('common.outOfStock')}
           </span>
           {displaySku && (
             <span className="font-mono-code bg-muted px-2 py-0.5 border border-hairline text-ink">
-              SKU: {displaySku}
+              {t('product.sku')}: <bdi dir="ltr">{displaySku}</bdi>
             </span>
           )}
           {typeof displayWeight === 'number' && displayWeight > 0 && (
-            <span className="tabular-nums">{displayWeight}g</span>
+            <bdi dir="ltr" className="tabular-nums">{displayWeight}g</bdi>
           )}
         </div>
       </div>
@@ -203,13 +217,14 @@ export default function ProductPurchaseIsland({ product }: Props) {
             type="button"
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
             disabled={!isAvailable || quantity <= 1}
-            aria-label="Decrease quantity"
+            aria-label={t('product.decreaseQty')}
             className="w-10 h-11 flex items-center justify-center text-ink hover:bg-muted disabled:opacity-40 cursor-pointer"
           >
             −
           </button>
           <input
             type="number"
+            dir="ltr"
             min={1}
             max={maxQty}
             value={quantity}
@@ -219,14 +234,14 @@ export default function ProductPurchaseIsland({ product }: Props) {
                 setQuantity(Math.min(n, maxQty));
               }
             }}
-            aria-label="Quantity"
+            aria-label={t('product.quantity')}
             className="w-12 text-center text-sm font-medium tabular-nums bg-transparent focus:outline-none"
           />
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
             disabled={!isAvailable || quantity >= maxQty}
-            aria-label="Increase quantity"
+            aria-label={t('product.increaseQty')}
             className="w-10 h-11 flex items-center justify-center text-ink hover:bg-muted disabled:opacity-40 cursor-pointer"
           >
             +
@@ -239,7 +254,11 @@ export default function ProductPurchaseIsland({ product }: Props) {
           disabled={!isAvailable || submitting}
           className="flex-1 bg-accent text-accent-ink px-6 py-3 text-sm font-semibold control-radius transition-opacity hover:opacity-90 disabled:opacity-40 cursor-pointer"
         >
-          {submitting ? 'Adding to cart...' : isAvailable ? 'Add to cart' : 'Out of stock'}
+          {submitting
+            ? t('product.addingToCart')
+            : isAvailable
+              ? t('product.addToCart')
+              : t('common.outOfStock')}
         </button>
       </div>
 
@@ -254,24 +273,24 @@ export default function ProductPurchaseIsland({ product }: Props) {
           role="status"
           className="border border-hairline bg-muted/60 p-4 control-radius space-y-3"
         >
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium text-ink">Added to your cart</span>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="font-medium text-ink">{t('product.added')}</span>
             <span className="tabular-nums text-ink-muted">
-              {addedCart.item_count} {addedCart.item_count === 1 ? 'item' : 'items'} · {formatMoney(addedCart.grand_total, addedCart.currency_code)}
+              {addedCart.item_count} {addedCart.item_count === 1 ? t('cart.itemSingular') : t('cart.itemPlural')} · {formatMoney(addedCart.grand_total, addedCart.currency_code)}
             </span>
           </div>
           <div className="flex gap-3">
             <a
-              href="/cart"
+              href={href('/cart')}
               className="flex-1 text-center border border-ink bg-surface text-ink py-2 text-xs font-semibold control-radius hover:bg-muted transition-colors"
             >
-              View cart
+              {t('product.viewCart')}
             </a>
             <a
-              href="/checkout"
+              href={href('/checkout')}
               className="flex-1 text-center bg-accent text-accent-ink py-2 text-xs font-semibold control-radius hover:opacity-90 transition-opacity"
             >
-              Proceed to checkout
+              {t('product.proceedToCheckout')}
             </a>
           </div>
         </div>

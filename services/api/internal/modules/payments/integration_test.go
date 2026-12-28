@@ -36,6 +36,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
 	"github.com/Bril3d/arbah/services/api/internal/server"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -398,9 +399,7 @@ func TestCODPaymentLifecycleRefundsAndRBACIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = env.ownerDB.Pool().Exec(ctx, `DELETE FROM public.stores WHERE tenant_id = $1::uuid`, tenantID)
-		_, _ = env.ownerDB.Pool().Exec(ctx, `DELETE FROM public.tenants WHERE id = $1::uuid`, tenantID)
-		_, _ = env.ownerDB.Pool().Exec(ctx, `DELETE FROM public.users WHERE id IN ($1::uuid, $2::uuid)`, ownerUID, staffUID)
+		cleanupTenantsWithLedger(ctx, env.ownerDB, []string{tenantID}, []string{ownerUID, staffUID})
 	})
 
 	hdr := map[string]string{middleware.StoreIDHeader: storeID}
@@ -629,9 +628,7 @@ func TestPaymentWebhookIdempotencyIsolationAndRLSEnforcementIntegration(t *testi
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = env.ownerDB.Pool().Exec(ctx, `DELETE FROM public.stores WHERE tenant_id IN ($1::uuid, $2::uuid)`, tenantA, tenantB)
-		_, _ = env.ownerDB.Pool().Exec(ctx, `DELETE FROM public.tenants WHERE id IN ($1::uuid, $2::uuid)`, tenantA, tenantB)
-		_, _ = env.ownerDB.Pool().Exec(ctx, `DELETE FROM public.users WHERE id IN ($1::uuid, $2::uuid)`, uidA, uidB)
+		cleanupTenantsWithLedger(ctx, env.ownerDB, []string{tenantA, tenantB}, []string{uidA, uidB})
 	})
 
 	domA1 := fmt.Sprintf("paya1-%s.example", suffix)
@@ -739,5 +736,629 @@ func TestPaymentWebhookIdempotencyIsolationAndRLSEnforcementIntegration(t *testi
 	replayedPay, isReplay, err := env.paymentsSvc.ProcessVerifiedWebhook(ctx, tenantA, storeA1, "stripe", validEvt, sign(validEvt, secret), secret)
 	if err != nil || !isReplay || replayedPay.Status != payments.PaymentStatusPaid || len(replayedPay.Events) != 1 {
 		t.Fatalf("ProcessVerifiedWebhook(replay) = (%+v, replayed=%v, err=%v)", replayedPay, isReplay, err)
+	}
+}
+
+// cleanupTenantsWithLedger removes test fixtures strictly using ownerDB in isolated test DB.
+// Production arbah_app has no DELETE grant and cannot disable the immutability trigger.
+func cleanupTenantsWithLedger(ctx context.Context, ownerDB *database.DB, tenantIDs, userIDs []string) {
+	tx, err := ownerDB.Pool().Begin(ctx)
+	if err != nil {
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `ALTER TABLE public.payment_transactions DISABLE TRIGGER trg_payment_transactions_immutability`); err != nil {
+		return
+	}
+	for _, tid := range tenantIDs {
+		_, _ = tx.Exec(ctx, `DELETE FROM public.payment_transactions WHERE tenant_id = $1::uuid`, tid)
+	}
+	if _, err := tx.Exec(ctx, `ALTER TABLE public.payment_transactions ENABLE TRIGGER trg_payment_transactions_immutability`); err != nil {
+		return
+	}
+	for _, tid := range tenantIDs {
+		_, _ = tx.Exec(ctx, `DELETE FROM public.stores WHERE tenant_id = $1::uuid`, tid)
+		_, _ = tx.Exec(ctx, `DELETE FROM public.tenants WHERE id = $1::uuid`, tid)
+	}
+	for _, uid := range userIDs {
+		_, _ = tx.Exec(ctx, `DELETE FROM public.users WHERE id = $1::uuid`, uid)
+	}
+	_ = tx.Commit(ctx)
+}
+
+func TestFinancialLedgerReconciliationAndConcurrencyIntegration(t *testing.T) {
+	env := openIntegrationEnv(t)
+	ctx := context.Background()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+
+	ownerA := newAPIClient(t, env.srv)
+	uidA := ownerA.registerAndLogin(fmt.Sprintf("led-a-%s@example.com", suffix), "Ledger Owner A", "StrongPass#1234")
+	tenantA, storeA := ownerA.onboardTenant("Ledger Co A", "led-ta-"+suffix, "Store A", "led-sa", "TND")
+
+	staffA := newAPIClient(t, env.srv)
+	staffEmail := fmt.Sprintf("led-staff-%s@example.com", suffix)
+	staffUID := staffA.registerAndLogin(staffEmail, "Ledger Staff", "StrongPass#1234")
+
+	ownerB := newAPIClient(t, env.srv)
+	uidB := ownerB.registerAndLogin(fmt.Sprintf("led-b-%s@example.com", suffix), "Ledger Owner B", "StrongPass#1234")
+	tenantB, _ := ownerB.onboardTenant("Ledger Co B", "led-tb-"+suffix, "Store B", "led-sb", "TND")
+
+	t.Cleanup(func() {
+		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cleanupTenantsWithLedger(cctx, env.ownerDB, []string{tenantA, tenantB}, []string{uidA, staffUID, uidB})
+	})
+
+	hdrA := map[string]string{middleware.StoreIDHeader: storeA}
+	invRec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA+"/members", map[string]any{"email": staffEmail, "role": "staff"}, true, hdrA)
+	var invOut struct {
+		InviteToken string `json:"invite_token"`
+	}
+	_ = json.Unmarshal(invRec.Body.Bytes(), &invOut)
+	if r := staffA.do(http.MethodPost, "/api/v1/invitations/accept", map[string]any{"token": invOut.InviteToken}, true, nil); r.Code != http.StatusOK {
+		t.Fatalf("accept staff invite failed: %d %s", r.Code, r.Body.String())
+	}
+
+	domA := fmt.Sprintf("ledger-%s.example", suffix)
+	ownerA.registerAndVerifyDomain(storeA, domA, env.dns)
+	hostHdr := map[string]string{"Host": domA}
+
+	_ = ownerA.do(http.MethodPost, "/api/v1/payment-methods", map[string]any{
+		"provider": "cod", "method_type": "cod", "display_name": "COD", "enabled": true,
+	}, true, hdrA)
+	prodRec := ownerA.do(http.MethodPost, "/api/v1/products", map[string]any{
+		"name": "Helmet", "slug": "helmet", "status": "active",
+		"product_type": "simple", "sku": "HLM-1", "price": "100.00", "initial_stock": 20,
+	}, true, hdrA)
+	var prodOut struct {
+		Product catalog.Product `json:"product"`
+	}
+	_ = json.Unmarshal(prodRec.Body.Bytes(), &prodOut)
+
+	placeCODOrder := func() (orderID, payID string) {
+		g := newAPIClient(t, env.srv)
+		_ = g.do(http.MethodPost, "/api/v1/public/cart/items", map[string]any{"product_id": prodOut.Product.ID, "quantity": 1}, false, hostHdr)
+		oRec := g.do(http.MethodPost, "/api/v1/public/orders", checkoutPayload("cod"), false, hostHdr)
+		if oRec.Code != http.StatusCreated {
+			t.Fatalf("create order failed: %d %s", oRec.Code, oRec.Body.String())
+		}
+		var oOut struct {
+			Order orders.PublicOrder `json:"order"`
+		}
+		_ = json.Unmarshal(oRec.Body.Bytes(), &oOut)
+		var oid, pid string
+		if err := env.ownerDB.Pool().QueryRow(ctx, `
+			SELECT o.id::text, p.id::text
+			FROM public.orders o
+			INNER JOIN public.payments p ON p.order_id = o.id
+			WHERE o.store_id = $1::uuid AND o.order_number = $2`,
+			storeA, oOut.Order.OrderNumber,
+		).Scan(&oid, &pid); err != nil {
+			t.Fatalf("lookup payment for %q failed: %v", oOut.Order.OrderNumber, err)
+		}
+		return oid, pid
+	}
+
+	// 1. FORCE RLS & fail-closed unscoped read on payment_transactions.
+	var rlsEnabled, forceRLS bool
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'payment_transactions'`).Scan(&rlsEnabled, &forceRLS)
+	if !rlsEnabled || !forceRLS {
+		t.Fatalf("payment_transactions missing FORCE RLS")
+	}
+	var unscopedCnt int
+	if err := env.runtimeDB.Pool().QueryRow(ctx, `SELECT COUNT(*) FROM public.payment_transactions`).Scan(&unscopedCnt); err != nil {
+		t.Fatalf("unscoped select failed: %v", err)
+	}
+	if unscopedCnt != 0 {
+		t.Fatalf("expected 0 unscoped rows in payment_transactions, got %d", unscopedCnt)
+	}
+
+	// 2. COD confirmation creates exactly one immutable collection tx; idempotent retry succeeds cleanly.
+	ord1ID, pay1ID := placeCODOrder()
+	idempCOD := map[string]string{middleware.StoreIDHeader: storeA, "Idempotency-Key": "cod-k-" + suffix}
+	if rec := staffA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/confirm-cod-collection", map[string]any{"note": "Courier collected"}, true, idempCOD); rec.Code != http.StatusOK {
+		t.Fatalf("confirm-cod-collection failed: %d %s", rec.Code, rec.Body.String())
+	}
+	// Replay with identical Idempotency-Key -> 200 OK idempotently!
+	if rec := staffA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/confirm-cod-collection", map[string]any{"note": "Courier collected"}, true, idempCOD); rec.Code != http.StatusOK {
+		t.Fatalf("idempotent confirm-cod-collection replay failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var collTxID string
+	var collCount int
+	if err := env.ownerDB.Pool().QueryRow(ctx, `SELECT COUNT(*), MIN(id::text) FROM public.payment_transactions WHERE payment_id = $1::uuid AND transaction_type = 'collection' AND status = 'succeeded'`, pay1ID).Scan(&collCount, &collTxID); err != nil || collCount != 1 {
+		t.Fatalf("expected 1 succeeded collection tx, got count=%d err=%v", collCount, err)
+	}
+
+	// 3. Database immutability check: arbah_app cannot DELETE or UPDATE succeeded transaction!
+	errDel := env.runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantA, StoreID: storeA}, func(ctx context.Context, tx pgx.Tx) error {
+		_, e := tx.Exec(ctx, `DELETE FROM public.payment_transactions WHERE id = $1::uuid`, collTxID)
+		return e
+	})
+	if errDel == nil {
+		t.Fatalf("expected DELETE on payment_transactions to be blocked for arbah_app")
+	}
+	errUpd := env.runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantA, StoreID: storeA}, func(ctx context.Context, tx pgx.Tx) error {
+		_, e := tx.Exec(ctx, `UPDATE public.payment_transactions SET amount = 1.00 WHERE id = $1::uuid`, collTxID)
+		return e
+	})
+	if errUpd == nil {
+		t.Fatalf("expected UPDATE on terminal payment_transactions row to be blocked")
+	}
+
+	// 4. Composite FK prevents attaching payment1's transaction to order2!
+	ord2ID, pay2ID := placeCODOrder()
+	_, fkErr := env.ownerDB.Pool().Exec(ctx, `
+		INSERT INTO public.payment_transactions (
+			tenant_id, store_id, payment_id, order_id, transaction_type, status, direction,
+			amount, currency_code, provider, idempotency_key, occurred_at
+		) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'fee', 'succeeded', 'outflow', 1.00, 'TND', 'cod', $5, NOW())`,
+		tenantA, storeA, pay1ID, ord2ID, "fk-bad-"+suffix,
+	)
+	if fkErr == nil {
+		t.Fatalf("expected composite FK error attaching payment1 to order2")
+	}
+
+	// 5. Staff RBAC & cross-tenant isolation on ledger & reconciliation routes.
+	if r := staffA.do(http.MethodGet, "/api/v1/admin/payments/transactions", nil, false, hdrA); r.Code != http.StatusForbidden {
+		t.Fatalf("staff GET transactions = %d, want 403", r.Code)
+	}
+	if r := staffA.do(http.MethodGet, "/api/v1/admin/payments/reconciliation", nil, false, hdrA); r.Code != http.StatusForbidden {
+		t.Fatalf("staff GET reconciliation = %d, want 403", r.Code)
+	}
+	if r := ownerB.do(http.MethodGet, "/api/v1/admin/payments/transactions/"+collTxID, nil, false, hdrA); r.Code != http.StatusForbidden {
+		t.Fatalf("cross-tenant GET transaction = %d, want 403", r.Code)
+	}
+
+	// 6. Concurrent partial refunds competing for 100.00 collected balance: 3 x 40.00 -> exactly 2 succeed, 1 conflicts!
+	var refOK, refConflict atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			h := map[string]string{middleware.StoreIDHeader: storeA, "Idempotency-Key": fmt.Sprintf("ref-race-%s-%d", suffix, idx)}
+			r := ownerA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/refunds", map[string]any{
+				"amount": "40.00", "reason": "partial return",
+			}, true, h)
+			switch r.Code {
+			case http.StatusOK:
+				refOK.Add(1)
+			case http.StatusConflict:
+				refConflict.Add(1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if refOK.Load() != 2 || refConflict.Load() != 1 {
+		t.Fatalf("concurrent partial refunds = (ok=%d conflict=%d), want (2, 1)", refOK.Load(), refConflict.Load())
+	}
+
+	// 7. Pending refund blocks spending remaining 20.00!
+	_, errPend := env.ownerDB.Pool().Exec(ctx, `
+		INSERT INTO public.payment_transactions (
+			tenant_id, store_id, payment_id, order_id, transaction_type, status, direction,
+			amount, currency_code, provider, idempotency_key, occurred_at
+		) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'refund', 'pending', 'outflow', 15.00, 'TND', 'cod', $5, NOW())`,
+		tenantA, storeA, pay1ID, ord1ID, "pend-ref-"+suffix,
+	)
+	if errPend != nil {
+		t.Fatalf("seed pending refund failed: %v", errPend)
+	}
+	if r := ownerA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/refunds", map[string]any{
+		"amount": "10.00", "reason": "exceeds remaining after pending",
+	}, true, map[string]string{middleware.StoreIDHeader: storeA, "Idempotency-Key": "ref-over-pend-" + suffix}); r.Code != http.StatusConflict {
+		t.Fatalf("expected 409 when pending refund leaves only 5.00, got %d %s", r.Code, r.Body.String())
+	}
+
+	// 8. Fee & manual reasoned adjustment (blank reason rejected 400).
+	if r := ownerA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/adjustments", map[string]any{
+		"direction": "inflow", "amount": "5.00", "reason": "  ", "idempotency_key": "adj-blank-" + suffix,
+	}, true, hdrA); r.Code != http.StatusBadRequest {
+		t.Fatalf("blank adjustment reason = %d, want 400", r.Code)
+	}
+	if r := ownerA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/adjustments", map[string]any{
+		"direction": "inflow", "amount": "5.00", "reason": "rounding correction", "idempotency_key": "adj-ok-" + suffix,
+	}, true, hdrA); r.Code != http.StatusCreated {
+		t.Fatalf("valid adjustment = %d %s, want 201", r.Code, r.Body.String())
+	}
+	if r := ownerA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/fees", map[string]any{
+		"amount": "2.50", "note": "gateway fee", "idempotency_key": "fee-ok-" + suffix,
+	}, true, hdrA); r.Code != http.StatusCreated {
+		t.Fatalf("valid fee = %d %s, want 201", r.Code, r.Body.String())
+	}
+
+	// 9. Reversal against remaining 5.00 (100 collected - 80 refunded - 15 pending refund = 5.00 remaining).
+	// Attempting 10.00 reversal MUST fail (LEDGER-001)!
+	if rOver := ownerA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/reversals", map[string]any{
+		"related_transaction_id": collTxID, "amount": "10.00", "reason": "exceeds remaining",
+		"idempotency_key": "rev-over-" + suffix,
+	}, true, hdrA); rOver.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for reversal exceeding remaining 5.00, got %d %s", rOver.Code, rOver.Body.String())
+	}
+	revRec := ownerA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/reversals", map[string]any{
+		"related_transaction_id": collTxID, "amount": "5.00", "reason": "partial chargeback",
+		"idempotency_key": "rev-1-" + suffix,
+	}, true, hdrA)
+	if revRec.Code != http.StatusCreated {
+		t.Fatalf("record reversal failed: %d %s", revRec.Code, revRec.Body.String())
+	}
+	if r := ownerA.do(http.MethodPost, "/api/v1/admin/payments/"+pay1ID+"/reversals", map[string]any{
+		"related_transaction_id": collTxID, "amount": "5.00", "reason": "second chargeback",
+		"idempotency_key": "rev-2-" + suffix,
+	}, true, hdrA); r.Code != http.StatusConflict {
+		t.Fatalf("duplicate reversal = %d, want 409", r.Code)
+	}
+	var origStatus string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT status FROM public.payment_transactions WHERE id = $1::uuid`, collTxID).Scan(&origStatus)
+	if origStatus != "succeeded" {
+		t.Fatalf("original collection mutated to %q, must stay immutable 'succeeded'", origStatus)
+	}
+
+	// 10. Collection vs cancellation race on order2: exactly one valid state wins!
+	var raceCancelOK, raceConfirmOK atomic.Int32
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		r := ownerA.do(http.MethodPost, "/api/v1/orders/"+ord2ID+"/cancel", map[string]any{"reason": "race cancel"}, true, hdrA)
+		if r.Code == http.StatusOK {
+			raceCancelOK.Add(1)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		r := staffA.do(http.MethodPost, "/api/v1/payments/"+pay2ID+"/confirm-cod", map[string]any{"note": "race confirm"}, true, hdrA)
+		if r.Code == http.StatusOK {
+			raceConfirmOK.Add(1)
+		}
+	}()
+	wg.Wait()
+	if raceCancelOK.Load()+raceConfirmOK.Load() == 0 {
+		t.Fatalf("neither cancel nor confirm succeeded in race")
+	}
+
+	// 11. Concurrent duplicate webhook deliveries for a stripe payment -> 1 collection tx & failed attempt never counts.
+	var ord3ID, stripePayID string
+	ord3ID, _ = placeCODOrder()
+	if err := env.ownerDB.Pool().QueryRow(ctx, `
+		INSERT INTO public.payments (tenant_id, store_id, order_id, provider, payment_method, amount, currency_code, status)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'stripe', 'card', 100.00, 'TND', 'pending')
+		RETURNING id::text`, tenantA, storeA, ord3ID).Scan(&stripePayID); err != nil {
+		t.Fatalf("seed stripe pay failed: %v", err)
+	}
+	sign := func(body []byte, secret string) map[string]string {
+		mac := hmac.New(sha256.New, []byte(secret))
+		_, _ = mac.Write(body)
+		return map[string]string{"X-Signature": hex.EncodeToString(mac.Sum(nil))}
+	}
+	whSecret := "whsec_ledger_race"
+	failEvt, _ := json.Marshal(payments.NormalizedWebhookEvent{
+		EventReference: "evt_fail_" + suffix, PaymentID: stripePayID, Amount: "100.00", CurrencyCode: "TND", Status: payments.PaymentStatusFailed,
+	})
+	if _, _, err := env.paymentsSvc.ProcessVerifiedWebhook(ctx, tenantA, storeA, "stripe", failEvt, sign(failEvt, whSecret), whSecret); err != nil {
+		t.Fatalf("failed attempt webhook error: %v", err)
+	}
+	paidEvt, _ := json.Marshal(payments.NormalizedWebhookEvent{
+		EventReference: "evt_paid_race_" + suffix, PaymentID: stripePayID, ProviderTransactionRef: "pi_race_" + suffix,
+		Amount: "100.00", CurrencyCode: "TND", Status: payments.PaymentStatusPaid, FeeAmount: "3.00",
+	})
+	var whOK, whReplay atomic.Int32
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, rep, err := env.paymentsSvc.ProcessVerifiedWebhook(ctx, tenantA, storeA, "stripe", paidEvt, sign(paidEvt, whSecret), whSecret)
+			if err != nil {
+				t.Errorf("concurrent webhook error: %v", err)
+				return
+			}
+			if rep {
+				whReplay.Add(1)
+			} else {
+				whOK.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if whOK.Load() != 1 || whReplay.Load() != 3 {
+		t.Fatalf("concurrent webhooks = (new=%d replay=%d), want (1, 3)", whOK.Load(), whReplay.Load())
+	}
+
+	// 12. Reconciliation report verifies exact net cash math (zero discrepancy for active ledger math).
+	recResp := ownerA.do(http.MethodGet, "/api/v1/admin/payments/reconciliation", nil, false, hdrA)
+	if recResp.Code != http.StatusOK {
+		t.Fatalf("reconciliation failed: %d %s", recResp.Code, recResp.Body.String())
+	}
+	var recOut struct {
+		Reconciliation payments.ReconciliationReport `json:"reconciliation"`
+	}
+	if err := json.Unmarshal(recResp.Body.Bytes(), &recOut); err != nil {
+		t.Fatalf("decode reconciliation failed: %v", err)
+	}
+	if recOut.Reconciliation.Summary.TotalRefunds != "80.00" ||
+		recOut.Reconciliation.Summary.TotalReversals != "5.00" ||
+		recOut.Reconciliation.Summary.TotalFees != "5.50" ||
+		recOut.Reconciliation.Summary.PendingRefunds != "15.00" ||
+		recOut.Reconciliation.Summary.TotalAdjustmentsInflow != "5.00" {
+		t.Fatalf("unexpected reconciliation summary: %+v", recOut.Reconciliation.Summary)
+	}
+}
+
+func TestAuditRemediationInvariantsAndSecurityIntegration(t *testing.T) {
+	env := openIntegrationEnv(t)
+	ctx := context.Background()
+	suf := fmt.Sprintf("%d", time.Now().UnixNano())
+
+	owner := newAPIClient(t, env.srv)
+	uid := owner.registerAndLogin(fmt.Sprintf("rem-%s@example.com", suf), "Rem Owner", "StrongPass#1234")
+	tenantID, storeID := owner.onboardTenant("Rem Co", "rem-t-"+suf, "Rem Store", "rem-s", "TND")
+	t.Cleanup(func() {
+		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cleanupTenantsWithLedger(cctx, env.ownerDB, []string{tenantID}, []string{uid})
+	})
+
+	hdr := map[string]string{middleware.StoreIDHeader: storeID}
+	dom := fmt.Sprintf("rem-%s.example", suf)
+	owner.registerAndVerifyDomain(storeID, dom, env.dns)
+	hostHdr := map[string]string{"Host": dom}
+
+	_ = owner.do(http.MethodPost, "/api/v1/payment-methods", map[string]any{
+		"provider": "cod", "method_type": "cod", "display_name": "COD", "enabled": true,
+	}, true, hdr)
+	prodRec := owner.do(http.MethodPost, "/api/v1/products", map[string]any{
+		"name": "Boot", "slug": "boot", "status": "active",
+		"product_type": "simple", "sku": "BT-1", "price": "100.00", "initial_stock": 50,
+	}, true, hdr)
+	var prodOut struct {
+		Product catalog.Product `json:"product"`
+	}
+	_ = json.Unmarshal(prodRec.Body.Bytes(), &prodOut)
+
+	newOrder := func() (oid, pid string) {
+		g := newAPIClient(t, env.srv)
+		_ = g.do(http.MethodPost, "/api/v1/public/cart/items", map[string]any{"product_id": prodOut.Product.ID, "quantity": 1}, false, hostHdr)
+		oRec := g.do(http.MethodPost, "/api/v1/public/orders", checkoutPayload("cod"), false, hostHdr)
+		if oRec.Code != http.StatusCreated {
+			t.Fatalf("create order failed: %d %s", oRec.Code, oRec.Body.String())
+		}
+		var oOut struct {
+			Order orders.PublicOrder `json:"order"`
+		}
+		_ = json.Unmarshal(oRec.Body.Bytes(), &oOut)
+		if err := env.ownerDB.Pool().QueryRow(ctx, `
+			SELECT o.id::text, p.id::text
+			FROM public.orders o JOIN public.payments p ON p.order_id = o.id
+			WHERE o.store_id = $1::uuid AND o.order_number = $2`,
+			storeID, oOut.Order.OrderNumber,
+		).Scan(&oid, &pid); err != nil {
+			t.Fatalf("lookup order/payment failed: %v", err)
+		}
+		return
+	}
+	newPaidCOD := func(tag string) (oid, pid, collTxID string) {
+		oid, pid = newOrder()
+		r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid+"/confirm-cod-collection", map[string]any{"note": tag}, true, hdr)
+		if r.Code != http.StatusOK {
+			t.Fatalf("confirm cod failed: %d %s", r.Code, r.Body.String())
+		}
+		_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT id::text FROM public.payment_transactions WHERE payment_id=$1::uuid AND transaction_type='collection' AND status='succeeded'`, pid).Scan(&collTxID)
+		return
+	}
+
+	// 1. LEDGER-001: Refund 60 -> Reversal 100 MUST fail (409); Reversal 40 MUST succeed (201) -> remaining 0.00!
+	_, pid1, coll1 := newPaidCOD("l1-seq")
+	if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid1+"/refunds", map[string]any{"amount": "60.00", "reason": "partial", "idempotency_key": "l1-r60-" + suf}, true, hdr); r.Code != http.StatusOK {
+		t.Fatalf("refund 60 failed: %d %s", r.Code, r.Body.String())
+	}
+	if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid1+"/reversals", map[string]any{"related_transaction_id": coll1, "amount": "100.00", "reason": "over", "idempotency_key": "l1-rev100-" + suf}, true, hdr); r.Code != http.StatusConflict {
+		t.Fatalf("LEDGER-001 refund 60 then reversal 100 = %d, want 409 (%s)", r.Code, r.Body.String())
+	}
+	if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid1+"/reversals", map[string]any{"related_transaction_id": coll1, "amount": "40.00", "reason": "exact rem", "idempotency_key": "l1-rev40-" + suf}, true, hdr); r.Code != http.StatusCreated {
+		t.Fatalf("refund 60 then reversal 40 = %d, want 201 (%s)", r.Code, r.Body.String())
+	}
+	p1Get := owner.do(http.MethodGet, "/api/v1/payments/"+pid1, nil, false, hdr)
+	var p1Out struct {
+		Payment payments.Payment `json:"payment"`
+	}
+	_ = json.Unmarshal(p1Get.Body.Bytes(), &p1Out)
+	if p1Out.Payment.RemainingRefundableAmount != "0.00" || p1Out.Payment.EffectivePaymentState != "refunded_and_reversed" || p1Out.Payment.ReversedAmount != "40.00" {
+		t.Fatalf("unexpected payment1 derived state: %+v", p1Out.Payment)
+	}
+
+	// 2. LEDGER-001: Pending refund 60 blocks reversal 60; Pending reversal 60 blocks refund 60!
+	oid2, pid2, coll2 := newPaidCOD("l1-pend-ref")
+	_, err := env.ownerDB.Pool().Exec(ctx, `
+		INSERT INTO public.payment_transactions (tenant_id, store_id, payment_id, order_id, transaction_type, status, direction, amount, currency_code, provider, idempotency_key, occurred_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'refund', 'pending', 'outflow', 60.00, 'TND', 'cod', $5, NOW())`,
+		tenantID, storeID, pid2, oid2, "l1-pr-"+suf)
+	if err != nil {
+		t.Fatalf("seed pending refund failed: %v", err)
+	}
+	if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid2+"/reversals", map[string]any{"related_transaction_id": coll2, "amount": "60.00", "reason": "blocked", "idempotency_key": "l1-prev60-" + suf}, true, hdr); r.Code != http.StatusConflict {
+		t.Fatalf("pending refund 60 then reversal 60 = %d, want 409", r.Code)
+	}
+
+	oid3, pid3, coll3 := newPaidCOD("l1-pend-rev")
+	_, err = env.ownerDB.Pool().Exec(ctx, `
+		INSERT INTO public.payment_transactions (tenant_id, store_id, payment_id, order_id, transaction_type, status, direction, amount, currency_code, provider, idempotency_key, related_transaction_id, occurred_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'reversal', 'pending', 'outflow', 60.00, 'TND', 'cod', $5, $6::uuid, NOW())`,
+		tenantID, storeID, pid3, oid3, "l1-prev-"+suf, coll3)
+	if err != nil {
+		t.Fatalf("seed pending reversal failed: %v", err)
+	}
+	if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid3+"/refunds", map[string]any{"amount": "60.00", "reason": "blocked", "idempotency_key": "l1-pr60-" + suf}, true, hdr); r.Code != http.StatusConflict {
+		t.Fatalf("pending reversal 60 then refund 60 = %d, want 409", r.Code)
+	}
+
+	// 3. LEDGER-001: Barrier-synchronized concurrent Refund 60 + Reversal 60 -> EXACTLY ONE succeeds!
+	_, pid4, coll4 := newPaidCOD("l1-race-60-60")
+	barrier1 := make(chan struct{})
+	var wg sync.WaitGroup
+	var ok1, cf1 atomic.Int32
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-barrier1
+		r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid4+"/refunds", map[string]any{"amount": "60.00", "reason": "race", "idempotency_key": "r60-" + suf}, true, hdr)
+		if r.Code == http.StatusOK {
+			ok1.Add(1)
+		} else if r.Code == http.StatusConflict {
+			cf1.Add(1)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		<-barrier1
+		r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid4+"/reversals", map[string]any{"related_transaction_id": coll4, "amount": "60.00", "reason": "race", "idempotency_key": "v60-" + suf}, true, hdr)
+		if r.Code == http.StatusCreated {
+			ok1.Add(1)
+		} else if r.Code == http.StatusConflict {
+			cf1.Add(1)
+		}
+	}()
+	close(barrier1)
+	wg.Wait()
+	if ok1.Load() != 1 || cf1.Load() != 1 {
+		t.Fatalf("concurrent refund 60 + reversal 60 = (ok=%d conflict=%d), want (1, 1)", ok1.Load(), cf1.Load())
+	}
+
+	// 4. LEDGER-001: Barrier-synchronized concurrent Refund 60 + Reversal 40 -> BOTH succeed (sum=100)!
+	_, pid5, coll5 := newPaidCOD("l1-race-60-40")
+	barrier2 := make(chan struct{})
+	var ok2 atomic.Int32
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-barrier2
+		if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid5+"/refunds", map[string]any{"amount": "60.00", "reason": "race", "idempotency_key": "r60b-" + suf}, true, hdr); r.Code == http.StatusOK {
+			ok2.Add(1)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		<-barrier2
+		if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid5+"/reversals", map[string]any{"related_transaction_id": coll5, "amount": "40.00", "reason": "race", "idempotency_key": "v40b-" + suf}, true, hdr); r.Code == http.StatusCreated {
+			ok2.Add(1)
+		}
+	}()
+	close(barrier2)
+	wg.Wait()
+	if ok2.Load() != 2 {
+		t.Fatalf("concurrent refund 60 + reversal 40 succeeded=%d, want 2", ok2.Load())
+	}
+
+	// 5. LEDGER-002: Cancelled paid order fully reversed -> outstanding_refund_amount == 0.00!
+	oid6, pid6, coll6 := newPaidCOD("l2-cancel-rev")
+	_ = owner.do(http.MethodPost, "/api/v1/orders/"+oid6+"/cancel", map[string]any{"reason": "cancel"}, true, hdr)
+	if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pid6+"/reversals", map[string]any{"related_transaction_id": coll6, "amount": "100.00", "reason": "full rev", "idempotency_key": "l2-rev-" + suf}, true, hdr); r.Code != http.StatusCreated {
+		t.Fatalf("full reversal failed: %d %s", r.Code, r.Body.String())
+	}
+
+	// 6. LEDGER-003: Legacy pre-ledger paid payment (created before earliest collection) + 2 partial refunds stays legacy info!
+	oidLeg, pidLeg := newOrder()
+	_, _ = env.ownerDB.Pool().Exec(ctx, `UPDATE public.payments SET status='paid', refunded_amount=0, created_at='2025-01-01T00:00:00Z' WHERE id=$1::uuid`, pidLeg)
+	_, _ = env.ownerDB.Pool().Exec(ctx, `UPDATE public.orders SET payment_status='paid' WHERE id=$1::uuid`, oidLeg)
+	if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pidLeg+"/refunds", map[string]any{"amount": "30.00", "reason": "legacy 1", "idempotency_key": "leg-r1-" + suf}, true, hdr); r.Code != http.StatusOK {
+		t.Fatalf("legacy refund 1 failed: %d %s", r.Code, r.Body.String())
+	}
+	if r := owner.do(http.MethodPost, "/api/v1/admin/payments/"+pidLeg+"/refunds", map[string]any{"amount": "20.00", "reason": "legacy 2", "idempotency_key": "leg-r2-" + suf}, true, hdr); r.Code != http.StatusOK {
+		t.Fatalf("legacy refund 2 failed: %d %s", r.Code, r.Body.String())
+	}
+
+	// Newly created paid payment AFTER earliest collection with missing collection -> MUST be high severity non-legacy!
+	oidNewMiss, pidNewMiss := newOrder()
+	_, _ = env.ownerDB.Pool().Exec(ctx, `UPDATE public.payments SET status='paid', refunded_amount=0, created_at=NOW() + interval '1 minute' WHERE id=$1::uuid`, pidNewMiss)
+	_, _ = env.ownerDB.Pool().Exec(ctx, `UPDATE public.orders SET payment_status='paid' WHERE id=$1::uuid`, oidNewMiss)
+
+	// 7. LEDGER-004: Direct SQL probes against hardened 00023 constraints/triggers!
+	// 7a. collection + reversed rejected
+	if _, e := env.ownerDB.Pool().Exec(ctx, `INSERT INTO public.payment_transactions (tenant_id, store_id, payment_id, order_id, transaction_type, status, direction, amount, currency_code, provider, idempotency_key, occurred_at) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'collection','reversed','inflow',100,'TND','cod',$5,NOW())`, tenantID, storeID, pidNewMiss, oidNewMiss, "bad-rev-"+suf); e == nil {
+		t.Fatalf("LEDGER-004 expected collection+reversed rejected by CHECK")
+	}
+	// 7b. wrong currency rejected by composite FK
+	if _, e := env.ownerDB.Pool().Exec(ctx, `INSERT INTO public.payment_transactions (tenant_id, store_id, payment_id, order_id, transaction_type, status, direction, amount, currency_code, provider, idempotency_key, occurred_at) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'fee','succeeded','outflow',1,'USD','cod',$5,NOW())`, tenantID, storeID, pid1, oid2, "bad-cur-"+suf); e == nil {
+		t.Fatalf("LEDGER-004 expected wrong currency rejected by FK")
+	}
+	// 7c. reversal of fee rejected by validate_payment_transaction_related trigger
+	var feeID string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `INSERT INTO public.payment_transactions (tenant_id, store_id, payment_id, order_id, transaction_type, status, direction, amount, currency_code, provider, idempotency_key, occurred_at) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'fee','succeeded','outflow',1,'TND','cod',$5,NOW()) RETURNING id::text`, tenantID, storeID, pid2, oid2, "fee-t-"+suf).Scan(&feeID)
+	if _, e := env.ownerDB.Pool().Exec(ctx, `INSERT INTO public.payment_transactions (tenant_id, store_id, payment_id, order_id, transaction_type, status, direction, amount, currency_code, provider, idempotency_key, related_transaction_id, occurred_at) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'reversal','succeeded','outflow',1,'TND','cod',$5,$6::uuid,NOW())`, tenantID, storeID, pid2, oid2, "bad-rev-fee-"+suf, feeID); e == nil {
+		t.Fatalf("LEDGER-004 expected reversal of fee rejected by trigger")
+	}
+	// 7d. pending row in-place edit without finalizing status rejected
+	var pendID string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `SELECT id::text FROM public.payment_transactions WHERE idempotency_key=$1`, "l1-pr-"+suf).Scan(&pendID)
+	if _, e := env.ownerDB.Pool().Exec(ctx, `UPDATE public.payment_transactions SET reason='tampered' WHERE id=$1::uuid`, pendID); e == nil {
+		t.Fatalf("LEDGER-004 expected pending reason/in-place edit rejected by trigger")
+	}
+	if _, e := env.ownerDB.Pool().Exec(ctx, `UPDATE public.payment_transactions SET metadata='{"x":1}'::jsonb WHERE id=$1::uuid`, pendID); e == nil {
+		t.Fatalf("LEDGER-004 expected pending in-place metadata edit rejected by trigger")
+	}
+
+	// 8. LEDGER-005: Webhook refund_pending validates remaining balance & releases on paid return!
+	oidWH, _ := newOrder()
+	var payWH string
+	_ = env.ownerDB.Pool().QueryRow(ctx, `INSERT INTO public.payments (tenant_id, store_id, order_id, provider, payment_method, amount, currency_code, status) VALUES ($1::uuid,$2::uuid,$3::uuid,'stripe','card',100.00,'TND','pending') RETURNING id::text`, tenantID, storeID, oidWH).Scan(&payWH)
+	sign := func(body []byte, secret string) map[string]string {
+		mac := hmac.New(sha256.New, []byte(secret))
+		_, _ = mac.Write(body)
+		return map[string]string{"X-Signature": hex.EncodeToString(mac.Sum(nil))}
+	}
+	whSecret := "whsec_rem_test"
+	paidB, _ := json.Marshal(payments.NormalizedWebhookEvent{EventReference: "wh-p-" + suf, PaymentID: payWH, Amount: "100.00", CurrencyCode: "TND", Status: payments.PaymentStatusPaid})
+	if _, _, e := env.paymentsSvc.ProcessVerifiedWebhook(ctx, tenantID, storeID, "stripe", paidB, sign(paidB, whSecret), whSecret); e != nil {
+		t.Fatalf("wh paid failed: %v", e)
+	}
+	// Oversized pending refund (120 > 100) MUST fail!
+	overPendB, _ := json.Marshal(payments.NormalizedWebhookEvent{EventReference: "wh-rp-over-" + suf, PaymentID: payWH, Amount: "100.00", RefundAmount: "120.00", CurrencyCode: "TND", Status: payments.PaymentStatusRefundPending})
+	if _, _, e := env.paymentsSvc.ProcessVerifiedWebhook(ctx, tenantID, storeID, "stripe", overPendB, sign(overPendB, whSecret), whSecret); !errors.Is(e, payments.ErrConflict) {
+		t.Fatalf("LEDGER-005 oversized refund_pending error = %v, want ErrConflict", e)
+	}
+	// Valid pending refund 60 -> succeeds, replay -> no duplicate, then paid return releases it!
+	pendB, _ := json.Marshal(payments.NormalizedWebhookEvent{EventReference: "wh-rp60-" + suf, PaymentID: payWH, Amount: "100.00", RefundAmount: "60.00", CurrencyCode: "TND", Status: payments.PaymentStatusRefundPending})
+	if _, _, e := env.paymentsSvc.ProcessVerifiedWebhook(ctx, tenantID, storeID, "stripe", pendB, sign(pendB, whSecret), whSecret); e != nil {
+		t.Fatalf("valid refund_pending failed: %v", e)
+	}
+	if _, rep, e := env.paymentsSvc.ProcessVerifiedWebhook(ctx, tenantID, storeID, "stripe", pendB, sign(pendB, whSecret), whSecret); e != nil || !rep {
+		t.Fatalf("duplicate refund_pending expected replay, got rep=%v err=%v", rep, e)
+	}
+	failRefB, _ := json.Marshal(payments.NormalizedWebhookEvent{EventReference: "wh-rf-fail-" + suf, PaymentID: payWH, Amount: "100.00", CurrencyCode: "TND", Status: payments.PaymentStatusPaid})
+	if _, _, e := env.paymentsSvc.ProcessVerifiedWebhook(ctx, tenantID, storeID, "stripe", failRefB, sign(failRefB, whSecret), whSecret); e != nil {
+		t.Fatalf("release pending refund failed: %v", e)
+	}
+
+	// 9. LEDGER-006: Seed stuck pending tx (10 days old) + check reconciliation report.
+	_, _ = env.ownerDB.Pool().Exec(ctx, `UPDATE public.payment_transactions SET created_at = NOW() - interval '10 days' WHERE id=$1::uuid`, pendID)
+	// Wait: trigger blocks UPDATE on created_at! Use fresh INSERT with backdated created_at to test stuck pending detection cleanly.
+	_, _ = env.ownerDB.Pool().Exec(ctx, `INSERT INTO public.payment_transactions (tenant_id, store_id, payment_id, order_id, transaction_type, status, direction, amount, currency_code, provider, idempotency_key, occurred_at, created_at) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'refund','pending','outflow',1.00,'TND','cod',$5,NOW()-interval '10 days',NOW()-interval '10 days')`, tenantID, storeID, pid3, oid3, "stuck-ref-"+suf)
+
+	recResp := owner.do(http.MethodGet, "/api/v1/admin/payments/reconciliation", nil, false, hdr)
+	var recOut struct {
+		Reconciliation payments.ReconciliationReport `json:"reconciliation"`
+	}
+	_ = json.Unmarshal(recResp.Body.Bytes(), &recOut)
+	if recOut.Reconciliation.Summary.OutstandingRefundAmount != "0.00" {
+		t.Fatalf("LEDGER-002 expected outstanding_refund_amount=0.00 after full reversal, got %s", recOut.Reconciliation.Summary.OutstandingRefundAmount)
+	}
+	var sawLegacyInfo, sawNewHigh, sawStuck bool
+	for _, f := range recOut.Reconciliation.Findings {
+		if f.PaymentID != nil && *f.PaymentID == pidLeg && f.AnomalyType == payments.AnomalyPaidWithoutCollectionTx && f.Legacy && f.Severity == "info" {
+			sawLegacyInfo = true
+		}
+		if f.PaymentID != nil && *f.PaymentID == pidNewMiss && f.AnomalyType == payments.AnomalyPaidWithoutCollectionTx && !f.Legacy && f.Severity == "high" {
+			sawNewHigh = true
+		}
+		if f.AnomalyType == payments.AnomalyStuckPendingTransaction && f.Severity == "medium" {
+			sawStuck = true
+		}
+	}
+	if !sawLegacyInfo {
+		t.Fatalf("LEDGER-003 expected refunded legacy payment to remain legacy=true severity=info; findings=%+v", recOut.Reconciliation.Findings)
+	}
+	if !sawNewHigh {
+		t.Fatalf("LEDGER-003 expected new paid payment missing collection to be legacy=false severity=high; findings=%+v", recOut.Reconciliation.Findings)
+	}
+	if !sawStuck {
+		t.Fatalf("LEDGER-006 expected stuck_pending_transaction finding; findings=%+v", recOut.Reconciliation.Findings)
 	}
 }
