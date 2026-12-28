@@ -336,8 +336,8 @@ const statusBadge = !product.in_stock
               {specRows.map((row) => (
                 <div class="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
                   <dt class="text-xs font-bold uppercase tracking-wider text-ink-muted">{row.label}</dt>
-                  <dd dir={row.mono ? 'ltr' : undefined} class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs' : 'font-medium'}`}>
-                    {row.value}
+                  <dd class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs' : 'font-medium'}`}>
+                    {row.mono ? <bdi dir="ltr">{row.value}</bdi> : row.value}
                   </dd>
                 </div>
               ))}

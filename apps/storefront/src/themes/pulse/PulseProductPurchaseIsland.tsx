@@ -151,12 +151,12 @@ export default function PulseProductPurchaseIsland({
                 : t('product.soldOut')}
           </span>
           {displaySku && (
-            <span dir="ltr" className="font-mono-code text-ink-muted">
-              {t('product.sku')}: {displaySku}
+            <span className="font-mono-code text-ink-muted">
+              {t('product.sku')}: <bdi dir="ltr">{displaySku}</bdi>
             </span>
           )}
           {typeof displayWeight === 'number' && displayWeight > 0 && (
-            <span dir="ltr" className="text-ink-muted tabular-nums">{displayWeight}g</span>
+            <bdi dir="ltr" className="text-ink-muted tabular-nums">{displayWeight}g</bdi>
           )}
         </div>
       </div>

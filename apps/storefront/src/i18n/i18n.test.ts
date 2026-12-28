@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildHreflangLinks,
@@ -148,5 +150,20 @@ describe('Storefront i18n foundation', () => {
     expect(prod.name).toBe('Casque carbone');
     expect(prod.seo_title).toBe('Casque SEO');
     expect(prod.description).toBe('Base desc');
+  });
+
+  it('isolates only merchant SKU values as LTR via <bdi dir="ltr"> (I18N-005 regression)', () => {
+    const files = [
+      '../components/ProductPurchaseIsland.tsx',
+      '../themes/pulse/PulseProductPurchaseIsland.tsx',
+      '../components/CartIsland.tsx',
+    ];
+    for (const rel of files) {
+      const src = readFileSync(resolve(import.meta.dirname, rel), 'utf8');
+      expect(src, `${rel} must isolate SKU with <bdi dir="ltr">`).toContain('<bdi dir="ltr">');
+      expect(src, `${rel} must not wrap translated SKU label in dir="ltr"`).not.toMatch(
+        /<span[^>]*dir="ltr"[^>]*>\s*\{t\('product\.sku'\)\}/,
+      );
+    }
   });
 });

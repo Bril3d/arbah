@@ -179,7 +179,7 @@ export default function PulseCartIsland({
                         </div>
                       )}
                       <div className="flex flex-wrap items-center gap-2 text-[11px] pt-0.5">
-                        <span className="font-mono-code text-ink-muted">{item.sku}</span>
+                        <span className="font-mono-code text-ink-muted"><bdi dir="ltr">{item.sku}</bdi></span>
                         <span className="text-ink-muted">·</span>
                         <span className="font-semibold text-ink tabular-nums">
                           {formatMoney(item.unit_price, item.currency_code)} {t('cart.eachShort')}

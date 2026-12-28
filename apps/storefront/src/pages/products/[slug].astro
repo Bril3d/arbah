@@ -329,8 +329,8 @@ const verifiedCompatibility =
                 {specRows.map((row) => (
                   <div class="py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
                     <dt class="text-ink-muted font-medium">{row.label}</dt>
-                    <dd dir={row.mono ? 'ltr' : undefined} class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs sm:text-sm' : ''}`}>
-                      {row.value}
+                    <dd class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs sm:text-sm' : ''}`}>
+                      {row.mono ? <bdi dir="ltr">{row.value}</bdi> : row.value}
                     </dd>
                   </div>
                 ))}

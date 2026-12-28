@@ -162,12 +162,12 @@ export default function ProductPurchaseIsland({
                 : t('common.outOfStock')}
           </span>
           {displaySku && (
-            <span dir="ltr" className="font-mono-code bg-muted px-2 py-0.5 border border-hairline text-ink">
-              {t('product.sku')}: {displaySku}
+            <span className="font-mono-code bg-muted px-2 py-0.5 border border-hairline text-ink">
+              {t('product.sku')}: <bdi dir="ltr">{displaySku}</bdi>
             </span>
           )}
           {typeof displayWeight === 'number' && displayWeight > 0 && (
-            <span dir="ltr" className="tabular-nums">{displayWeight}g</span>
+            <bdi dir="ltr" className="tabular-nums">{displayWeight}g</bdi>
           )}
         </div>
       </div>

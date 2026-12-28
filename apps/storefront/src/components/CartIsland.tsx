@@ -200,7 +200,7 @@ export default function CartIsland({
                       {item.name}
                     </a>
                     <span className="font-mono-code text-xs text-ink-muted">
-                      {t('product.sku')}: {item.sku}
+                      {t('product.sku')}: <bdi dir="ltr">{item.sku}</bdi>
                     </span>
                   </div>
 
