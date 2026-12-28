@@ -91,8 +91,9 @@ type ThemeRegistry struct {
 
 // ThemeConfigDocument is the typed, persisted JSON configuration for a store theme.
 type ThemeConfigDocument struct {
-	GlobalSettings GlobalSettings `json:"global_settings"`
-	Pages          PagesConfig    `json:"pages"`
+	GlobalSettings GlobalSettings                    `json:"global_settings"`
+	Pages          PagesConfig                       `json:"pages"`
+	Translations   map[string]ThemeLocaleTranslation `json:"translations,omitempty"`
 }
 
 // GlobalSettings defines store-wide branding, design tokens, header, footer, and SEO defaults.
