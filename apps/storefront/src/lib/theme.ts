@@ -1,3 +1,4 @@
+import type { SupportedLocale } from '@/i18n/config';
 import {
   sanitizeMultiLineText,
   sanitizeOptionalSingleLine,
@@ -14,8 +15,11 @@ import type {
   PublicThemeResolution,
   ThemeConfigDocument,
   ThemeFooterSettings,
+  ThemeGlobalCopyTranslation,
   ThemeHeaderSettings,
   ThemeKey,
+  ThemeLocaleTranslation,
+  ThemeSectionCopyPatch,
 } from './types';
 
 export interface PromoBannerConfig {
@@ -269,13 +273,189 @@ function defaultHomeSections(input: {
   return sections;
 }
 
+function pickGlobalCopy(
+  translations: Record<string, ThemeLocaleTranslation> | undefined,
+  field: keyof ThemeGlobalCopyTranslation,
+  locale?: SupportedLocale,
+  defaultLocale?: SupportedLocale,
+): string | null {
+  if (!translations) return null;
+  const order: Array<SupportedLocale | undefined> = [locale, defaultLocale];
+  for (const loc of order) {
+    if (!loc) continue;
+    const raw = translations[loc]?.global_settings?.[field];
+    if (typeof raw === 'string' && raw.trim().length > 0) {
+      return raw.trim();
+    }
+  }
+  return null;
+}
+
+function applySectionCopyTranslations(
+  sections: SanitizedPageSection[],
+  translations: Record<string, ThemeLocaleTranslation> | undefined,
+  locale?: SupportedLocale,
+  defaultLocale?: SupportedLocale,
+): SanitizedPageSection[] {
+  if (!translations || (!locale && !defaultLocale)) {
+    return sections;
+  }
+
+  const pickField = (
+    sectionId: string,
+    field: Exclude<keyof ThemeSectionCopyPatch, 'highlights'>,
+  ): string | null => {
+    const order: Array<SupportedLocale | undefined> = [locale, defaultLocale];
+    for (const loc of order) {
+      if (!loc) continue;
+      const val = translations[loc]?.sections?.[sectionId]?.[field];
+      if (typeof val === 'string' && val.trim().length > 0) {
+        return val.trim();
+      }
+    }
+    return null;
+  };
+
+  const pickHighlights = (sectionId: string): string[] | null => {
+    const order: Array<SupportedLocale | undefined> = [locale, defaultLocale];
+    for (const loc of order) {
+      if (!loc) continue;
+      const arr = translations[loc]?.sections?.[sectionId]?.highlights;
+      if (Array.isArray(arr) && arr.length > 0) {
+        const clean = arr
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => sanitizeSingleLineText(item, '', 60))
+          .filter((item) => item.length > 0)
+          .slice(0, 4);
+        if (clean.length > 0) return clean;
+      }
+    }
+    return null;
+  };
+
+  return sections.map((sec) => {
+    const id = sec.id;
+    switch (sec.type) {
+      case 'hero_showcase': {
+        const heading = pickField(id, 'heading');
+        const subheading = pickField(id, 'subheading');
+        const primaryLabel = pickField(id, 'primary_cta_label');
+        const secondaryLabel = pickField(id, 'secondary_cta_label');
+        const imageAlt = pickField(id, 'image_alt');
+        const highlights = pickHighlights(id);
+        return {
+          ...sec,
+          settings: {
+            ...sec.settings,
+            heading: heading ? sanitizeText(heading, sec.settings.heading, 120) : sec.settings.heading,
+            subheading: subheading ? sanitizeText(subheading, sec.settings.subheading, 280) : sec.settings.subheading,
+            primary_cta_label: primaryLabel
+              ? sanitizeText(primaryLabel, sec.settings.primary_cta_label, 40)
+              : sec.settings.primary_cta_label,
+            secondary_cta_label: secondaryLabel
+              ? sanitizeText(secondaryLabel, sec.settings.secondary_cta_label ?? '', 40)
+              : sec.settings.secondary_cta_label,
+            image_alt: imageAlt ? sanitizeText(imageAlt, sec.settings.image_alt, 160) : sec.settings.image_alt,
+            highlights: highlights ?? sec.settings.highlights,
+          },
+        };
+      }
+      case 'category_grid': {
+        const heading = pickField(id, 'heading');
+        const subheading = pickField(id, 'subheading');
+        return {
+          ...sec,
+          settings: {
+            ...sec.settings,
+            heading: heading ? sanitizeText(heading, sec.settings.heading, 120) : sec.settings.heading,
+            subheading: subheading ? sanitizeText(subheading, sec.settings.subheading, 280) : sec.settings.subheading,
+          },
+        };
+      }
+      case 'featured_products': {
+        const heading = pickField(id, 'heading');
+        const subheading = pickField(id, 'subheading');
+        return {
+          ...sec,
+          settings: {
+            ...sec.settings,
+            heading: heading ? sanitizeText(heading, sec.settings.heading, 120) : sec.settings.heading,
+            subheading: subheading ? sanitizeText(subheading, sec.settings.subheading, 280) : sec.settings.subheading,
+          },
+        };
+      }
+      case 'promo_banner': {
+        const label = pickField(id, 'label');
+        const title = pickField(id, 'title');
+        const description = pickField(id, 'description');
+        const ctaLabel = pickField(id, 'cta_label');
+        return {
+          ...sec,
+          settings: {
+            ...sec.settings,
+            label: label ? sanitizeText(label, sec.settings.label ?? '', 40) : sec.settings.label,
+            title: title ? sanitizeText(title, sec.settings.title, 120) : sec.settings.title,
+            description: description
+              ? sanitizeMultiLineText(description, sec.settings.description, 280)
+              : sec.settings.description,
+            cta_label: ctaLabel ? sanitizeText(ctaLabel, sec.settings.cta_label, 40) : sec.settings.cta_label,
+          },
+        };
+      }
+      case 'brand_story': {
+        const heading = pickField(id, 'heading');
+        const body = pickField(id, 'body');
+        const imageAlt = pickField(id, 'image_alt');
+        return {
+          ...sec,
+          settings: {
+            ...sec.settings,
+            heading: heading ? sanitizeText(heading, sec.settings.heading, 120) : sec.settings.heading,
+            body: body ? sanitizeMultiLineText(body, sec.settings.body, 1200) : sec.settings.body,
+            image_alt: imageAlt ? sanitizeText(imageAlt, sec.settings.image_alt, 160) : sec.settings.image_alt,
+          },
+        };
+      }
+      case 'feature_strip': {
+        const heading = pickField(id, 'heading');
+        return {
+          ...sec,
+          settings: {
+            ...sec.settings,
+            heading: heading ? sanitizeText(heading, sec.settings.heading ?? '', 120) : sec.settings.heading,
+          },
+        };
+      }
+      case 'faq_or_notices': {
+        const heading = pickField(id, 'heading');
+        return {
+          ...sec,
+          settings: {
+            ...sec.settings,
+            heading: heading ? sanitizeText(heading, sec.settings.heading ?? '', 120) : sec.settings.heading,
+          },
+        };
+      }
+      default:
+        return sec;
+    }
+  });
+}
+
 /**
  * Resolves a structured PublicThemeResolution payload (from GET /api/v1/public/theme or /theme-preview)
  * through the compile-time theme registry, section registry, and token sanitizers.
+ * Optional locale/defaultLocale apply merchant-authored theme copy translations using
+ * requested locale -> store default locale -> base content fallback, keyed by stable section ID.
  */
-export function resolveConfiguredTheme(res: PublicThemeResolution): StoreTheme {
+export function resolveConfiguredTheme(
+  res: PublicThemeResolution,
+  locale?: SupportedLocale,
+  defaultLocale?: SupportedLocale,
+): StoreTheme {
   const reg = resolveThemeDefinition(res.theme_key);
   const config = (res.config ?? {}) as Partial<ThemeConfigDocument>;
+  const translations = config.translations;
   const globalSettings = config.global_settings;
   const branding = globalSettings?.branding;
   const rawTokens = globalSettings?.tokens;
@@ -285,13 +465,17 @@ export function resolveConfiguredTheme(res: PublicThemeResolution): StoreTheme {
   const rawPages = config.pages;
 
   const brandName = sanitizeText(branding?.brand_name, res.store_name || 'Arbah Moto Store', 80);
-  const tagline = sanitizeText(
+  const baseTagline = sanitizeText(
     branding?.tagline,
     'OEM & aftermarket components, machines, and workshop essentials.',
     160,
   );
+  const trTagline = pickGlobalCopy(translations, 'tagline', locale, defaultLocale);
+  const tagline = trTagline ? sanitizeText(trTagline, baseTagline, 160) : baseTagline;
   const logoUrl = sanitizeSafeAssetUrl(branding?.logo_url);
-  const announcement = sanitizeOptionalText(branding?.announcement, 140);
+  const baseAnnouncement = sanitizeOptionalText(branding?.announcement, 140);
+  const trAnnouncement = pickGlobalCopy(translations, 'announcement', locale, defaultLocale);
+  const announcement = trAnnouncement ? sanitizeOptionalText(trAnnouncement, 140) : baseAnnouncement;
 
   const isPulse = reg.resolvedKey === 'pulse';
   const bgCanvas = sanitizeHex(rawTokens?.bg_canvas, isPulse ? '#FFFFFF' : '#F4F5F6');
@@ -341,23 +525,31 @@ export function resolveConfiguredTheme(res: PublicThemeResolution): StoreTheme {
     fontMono: MONO_FONT_STACK,
   };
 
+  const baseSearchPlaceholder = sanitizeText(
+    rawHeader?.search_placeholder,
+    'Search parts, SKUs, bikes, or brands',
+    80,
+  );
+  const trSearchPlaceholder = pickGlobalCopy(translations, 'search_placeholder', locale, defaultLocale);
   const header: ThemeHeaderSettings = {
     show_search: typeof rawHeader?.show_search === 'boolean' ? rawHeader.show_search : true,
-    search_placeholder: sanitizeText(
-      rawHeader?.search_placeholder,
-      'Search parts, SKUs, bikes, or brands',
-      80,
-    ),
+    search_placeholder: trSearchPlaceholder
+      ? sanitizeText(trSearchPlaceholder, baseSearchPlaceholder, 80)
+      : baseSearchPlaceholder,
     show_order_lookup:
       typeof rawHeader?.show_order_lookup === 'boolean' ? rawHeader.show_order_lookup : true,
   };
 
+  const baseSupportNote = sanitizeMultiLineText(
+    rawFooter?.support_note,
+    'Workshop support Mon–Sat · Verified shipping rates at checkout',
+    180,
+  );
+  const trSupportNote = pickGlobalCopy(translations, 'support_note', locale, defaultLocale);
   const footer: ThemeFooterSettings = {
-    support_note: sanitizeMultiLineText(
-      rawFooter?.support_note,
-      'Workshop support Mon–Sat · Verified shipping rates at checkout',
-      180,
-    ),
+    support_note: trSupportNote
+      ? sanitizeMultiLineText(trSupportNote, baseSupportNote, 180)
+      : baseSupportNote,
     show_store_meta:
       typeof rawFooter?.show_store_meta === 'boolean' ? rawFooter.show_store_meta : true,
   };
@@ -365,9 +557,24 @@ export function resolveConfiguredTheme(res: PublicThemeResolution): StoreTheme {
   const seoTitle = sanitizeText(rawSeo?.title, `${brandName} — Motorcycles, Parts & Gear`, 90);
   const seoDescription = sanitizeText(rawSeo?.description, tagline, 160);
 
-  const homeSections = sanitizePageSections('home', rawPages?.home?.sections);
-  const catalogSections = sanitizePageSections('catalog', rawPages?.catalog?.sections);
-  const productSections = sanitizePageSections('product', rawPages?.product?.sections);
+  const homeSections = applySectionCopyTranslations(
+    sanitizePageSections('home', rawPages?.home?.sections),
+    translations,
+    locale,
+    defaultLocale,
+  );
+  const catalogSections = applySectionCopyTranslations(
+    sanitizePageSections('catalog', rawPages?.catalog?.sections),
+    translations,
+    locale,
+    defaultLocale,
+  );
+  const productSections = applySectionCopyTranslations(
+    sanitizePageSections('product', rawPages?.product?.sections),
+    translations,
+    locale,
+    defaultLocale,
+  );
 
   const rawCatalogSettings = rawPages?.catalog?.settings;
   const catalogSettings: CatalogPageSettings = {

@@ -47,6 +47,25 @@ export interface Store {
   updated_at: string;
 }
 
+export interface StoreLocaleSettings {
+  default_locale: 'en' | 'fr' | 'ar';
+  enabled_locales: Array<'en' | 'fr' | 'ar'>;
+  show_language_switcher: boolean;
+}
+
+export interface CategoryTranslation {
+  name?: string;
+  description?: string;
+}
+
+export interface ProductTranslation {
+  name?: string;
+  description?: string;
+  short_description?: string;
+  seo_title?: string;
+  seo_description?: string;
+}
+
 export interface MembershipSummary {
   id: string;
   tenant_id: string;

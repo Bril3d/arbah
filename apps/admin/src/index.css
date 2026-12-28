@@ -2,7 +2,8 @@
 @import "tw-animate-css";
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Arabic", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-arabic: "Noto Sans Arabic", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-background: var(--background);
@@ -69,6 +70,13 @@
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+  }
+  html[lang="ar"] body {
+    font-family: var(--font-arabic);
+    line-height: 1.6;
+  }
+  [dir="rtl"] .rtl-flip {
+    transform: scaleX(-1);
   }
 }
 

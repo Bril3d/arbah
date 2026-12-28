@@ -116,7 +116,7 @@ const gridColsClass =
           preferredWidth={1200}
           loading="eager"
           fetchpriority="high"
-          class="absolute inset-y-0 right-0 w-full sm:w-3/5 h-full object-cover object-[50%_24%] opacity-45 sm:opacity-80"
+          class="absolute inset-y-0 end-0 w-full sm:w-3/5 h-full object-cover object-[50%_24%] opacity-45 sm:opacity-80"
         />
       )}
       <div
@@ -141,30 +141,30 @@ const gridColsClass =
 
   <!-- Breadcrumb + main two-column shop layout -->
   <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-    <nav aria-label="Breadcrumb" class="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted flex flex-wrap items-center gap-2">
-      <a href="/" class="hover:text-ink transition-colors">Home</a>
+    <nav aria-label={ctx.t('product.breadcrumb')} class="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted flex flex-wrap items-center gap-2">
+      <a href={ctx.localeHref('/')} class="hover:text-ink transition-colors">{ctx.t('common.home')}</a>
       <span aria-hidden="true">/</span>
       {activeCategorySlug ? (
         <>
-          <a href="/products" class="hover:text-ink transition-colors">Shop</a>
+          <a href={ctx.localeHref('/products')} class="hover:text-ink transition-colors">{ctx.t('footer.shop')}</a>
           <span aria-hidden="true">/</span>
           <span class="text-ink font-bold">{heading}</span>
         </>
       ) : (
-        <span class="text-ink font-bold">Shop</span>
+        <span class="text-ink font-bold">{ctx.t('footer.shop')}</span>
       )}
     </nav>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       <!-- Desktop sticky left accordion filter sidebar -->
-      <aside class="hidden lg:block lg:col-span-3 sticky top-24 space-y-5 pr-2" aria-label="Catalog filters">
+      <aside class="hidden lg:block lg:col-span-3 sticky top-24 space-y-5 pe-2" aria-label="Catalog filters">
         <form method="get" action={basePath} class="space-y-4">
           {sort && sort !== 'newest' && <input type="hidden" name="sort" value={sort} />}
 
           {catalogSettings.show_category_pills && categories.length > 0 && (
             <details open class="border-b border-hairline pb-4 group">
               <summary class="flex items-center justify-between cursor-pointer list-none text-xs font-black uppercase tracking-[0.12em] text-ink py-1">
-                <span>Categories</span>
+                <span>{ctx.t('catalog.categories')}</span>
                 <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
                 </svg>
@@ -172,7 +172,7 @@ const gridColsClass =
               <ul class="pt-3 space-y-1.5 text-sm">
                 <li>
                   <a
-                    href="/products"
+                    href={ctx.localeHref('/products')}
                     class={`flex items-center gap-2.5 py-1 transition-colors ${
                       !activeCategorySlug ? 'font-bold text-ink' : 'text-ink-muted hover:text-ink'
                     }`}
@@ -186,7 +186,7 @@ const gridColsClass =
                         </svg>
                       )}
                     </span>
-                    <span>All drops</span>
+                    <span>{ctx.t('catalog.pulseTitle')}</span>
                   </a>
                 </li>
                 {categories.map((cat) => {
@@ -302,7 +302,7 @@ const gridColsClass =
         <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-hairline">
           <div class="flex items-baseline gap-2.5">
             <h2 class="font-display text-2xl sm:text-3xl font-black uppercase tracking-tight leading-none text-ink">
-              {activeCategory ? activeCategory.name : 'All products'}
+              {activeCategory ? activeCategory.name : ctx.t('catalog.title')}
             </h2>
             <span class="text-sm font-semibold text-ink-muted tabular-nums" data-catalog-summary>
               ({summary.total})
@@ -612,18 +612,19 @@ const gridColsClass =
     <div id="pulse-filter-backdrop" class="absolute inset-0 bg-black/70 backdrop-blur-xs"></div>
     <aside
       id="pulse-filter-panel"
+      data-hidden-class={ctx.dir === 'rtl' ? 'translate-x-full' : '-translate-x-full'}
       role="dialog"
       aria-modal="true"
-      aria-label="Filter catalog"
-      class="relative z-10 w-[86vw] max-w-sm h-full bg-canvas text-ink border-r-2 border-ink flex flex-col -translate-x-full transition-transform duration-250 ease-out"
+      aria-label={ctx.t('catalog.title')}
+      class={`relative z-10 w-[86vw] max-w-sm h-full bg-canvas text-ink border-e-2 border-ink flex flex-col ${ctx.dir === 'rtl' ? 'translate-x-full' : '-translate-x-full'} transition-transform duration-250 ease-out`}
     >
       <div class="h-14 px-5 border-b border-ink flex items-center justify-between bg-header text-header-ink">
-        <span class="font-display text-xl font-black uppercase tracking-wide">Filters</span>
+        <span class="font-display text-xl font-black uppercase tracking-wide">{ctx.t('catalog.applyFilters')}</span>
         <button
           id="pulse-filter-close"
           type="button"
           class="w-9 h-9 border border-white/25 flex items-center justify-center hover:border-accent hover:text-accent cursor-pointer"
-          aria-label="Close filters"
+          aria-label={ctx.t('common.closeMenu')}
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
             <path d="M18 6 6 18M6 6l12 12" />
@@ -634,19 +635,19 @@ const gridColsClass =
       <div class="flex-1 overflow-y-auto p-5 space-y-6">
         {categories.length > 0 && (
           <div class="space-y-2.5 border-b border-hairline pb-5">
-            <div class="text-xs font-black uppercase tracking-[0.12em]">Categories</div>
+            <div class="text-xs font-black uppercase tracking-[0.12em]">{ctx.t('catalog.categories')}</div>
             <div class="flex flex-wrap gap-2">
               <a
-                href="/products"
+                href={ctx.localeHref('/products')}
                 class={`px-3 py-1.5 text-xs font-bold border ${
                   !activeCategorySlug ? 'bg-header text-accent border-header' : 'border-hairline text-ink'
                 }`}
               >
-                All drops
+                {ctx.t('catalog.pulseTitle')}
               </a>
               {categories.map((cat) => (
                 <a
-                  href={`/categories/${encodeURIComponent(cat.slug)}`}
+                  href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
                   class={`px-3 py-1.5 text-xs font-bold border ${
                     activeCategorySlug === cat.slug ? 'bg-header text-accent border-header' : 'border-hairline text-ink'
                   }`}
@@ -767,11 +768,12 @@ const gridColsClass =
     const panel = document.getElementById('pulse-filter-panel');
     const backdrop = document.getElementById('pulse-filter-backdrop');
     if (openBtn && drawer && panel) {
+      const hiddenClass = panel.getAttribute('data-hidden-class') || '-translate-x-full';
       const setOpen = (open) => {
         drawer.classList.toggle('pointer-events-none', !open);
         drawer.classList.toggle('opacity-0', !open);
         drawer.classList.toggle('opacity-100', open);
-        panel.classList.toggle('-translate-x-full', !open);
+        panel.classList.toggle(hiddenClass, !open);
         panel.classList.toggle('translate-x-0', open);
         drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
         openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');

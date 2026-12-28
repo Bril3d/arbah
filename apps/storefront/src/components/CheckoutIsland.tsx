@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatMoney } from '@/lib/format';
+import { createTranslator } from '@/i18n';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized } from '@/i18n/format';
 import type {
   ApiErrorPayload,
   Cart,
@@ -12,6 +14,8 @@ interface Props {
   initialCart: Cart | null;
   paymentMethods: PublicPaymentMethod[];
   storeCurrency: string;
+  locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
 }
 
 interface AddressState {
@@ -40,7 +44,18 @@ function emptyAddress(country = 'US', region = '', postal = ''): AddressState {
   };
 }
 
-export default function CheckoutIsland({ initialCart, paymentMethods, storeCurrency }: Props) {
+export default function CheckoutIsland({
+  initialCart,
+  paymentMethods,
+  storeCurrency,
+  locale = 'en',
+  defaultLocale = 'en',
+}: Props) {
+  const t = createTranslator(locale);
+  const formatMoney = (amount: string | null | undefined, currency: string) =>
+    formatMoneyLocalized(amount, currency, locale);
+  const href = (path: string) => buildLocalizedPathname(path, locale, defaultLocale);
+
   const [cart, setCart] = useState<Cart | null>(initialCart);
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -49,13 +64,15 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
 
   const [shippingAddress, setShippingAddress] = useState<AddressState>(() =>
     emptyAddress(
-      initialCart?.estimated_destination?.country_code ?? 'US',
+      initialCart?.estimated_destination?.country_code ?? (storeCurrency === 'TND' ? 'TN' : 'US'),
       initialCart?.estimated_destination?.region_code ?? '',
       initialCart?.estimated_destination?.postal_code ?? '',
     ),
   );
   const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
-  const [billingAddress, setBillingAddress] = useState<AddressState>(() => emptyAddress());
+  const [billingAddress, setBillingAddress] = useState<AddressState>(() =>
+    emptyAddress(storeCurrency === 'TND' ? 'TN' : 'US'),
+  );
 
   const [shippingZoneName, setShippingZoneName] = useState<string | null>(null);
   const [shippingMethods, setShippingMethods] = useState<PublicShippingMethod[]>([]);
@@ -153,7 +170,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
       if (!resp.ok) {
         setShippingMethods([]);
         setShippingZoneName(null);
-        setRatesNote(data.error?.message ?? 'Unable to look up shipping rates.');
+        setRatesNote(data.error?.message ?? t('checkout.shippingLookupError'));
         return;
       }
 
@@ -165,8 +182,8 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
         setSelectedShippingMethodId('');
         setRatesNote(
           data.zone
-            ? `No shipping methods enabled for ${data.zone.name}.`
-            : `No shipping zone configured for ${cleanCountry}.`,
+            ? t('checkout.noShippingForZone', { zone: data.zone.name })
+            : t('checkout.noShippingZone', { country: cleanCountry }),
         );
         return;
       }
@@ -180,7 +197,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
         await syncCartEstimate(cleanCountry, region.trim(), postal.trim(), chosen);
       }
     } catch {
-      setRatesNote('Failed to check shipping options.');
+      setRatesNote(t('checkout.shippingCheckFailed'));
     } finally {
       setLoadingRates(false);
     }
@@ -244,7 +261,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
       });
       const data = (await resp.json().catch(() => ({}))) as { cart?: Cart } & ApiErrorPayload;
       if (!resp.ok || !data.cart) {
-        setErrorMsg(data.error?.message ?? 'Discount code could not be applied.');
+        setErrorMsg(data.error?.message ?? t('checkout.discountApplyError'));
         return;
       }
       setCart(data.cart);
@@ -320,15 +337,15 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
       } & ApiErrorPayload;
 
       if (!resp.ok || !data.order) {
-        setErrorMsg(data.error?.message ?? 'Order could not be placed. Verify all details and try again.');
+        setErrorMsg(data.error?.message ?? t('checkout.errorBanner'));
         setSubmitting(false);
         return;
       }
 
       window.dispatchEvent(new CustomEvent('arbah:cart-updated', { detail: { itemCount: 0 } }));
-      window.location.assign(`/orders/${encodeURIComponent(data.order.order_number)}?placed=1`);
+      window.location.assign(href(`/orders/${encodeURIComponent(data.order.order_number)}`) + '?placed=1');
     } catch {
-      setErrorMsg('Network error submitting your order. Please retry safely — duplicate orders are protected.');
+      setErrorMsg(t('checkout.networkError'));
       setSubmitting(false);
     }
   }
@@ -336,16 +353,16 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
   if (!cart || cart.items.length === 0) {
     return (
       <div className="bg-surface border border-hairline p-10 sm:p-14 text-center space-y-5 card-radius">
-        <h1 className="font-display text-3xl font-bold text-ink">No items ready for checkout</h1>
+        <h1 className="font-display text-3xl font-bold text-ink">{t('checkout.emptyTitle')}</h1>
         <p className="text-sm text-ink-muted max-w-md mx-auto">
-          Your shopping cart is currently empty. Add items before checking out.
+          {t('checkout.emptyDescription')}
         </p>
         <div>
           <a
-            href="/products"
+            href={href('/products')}
             className="inline-block bg-accent text-accent-ink px-6 py-3 text-sm font-semibold control-radius"
           >
-            Browse products
+            {t('common.browseCatalog')}
           </a>
         </div>
       </div>
@@ -363,12 +380,12 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
 
         <section className="bg-surface border border-hairline p-6 sm:p-8 space-y-5 card-radius">
           <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
-            Contact details
+            {t('checkout.contactInfo')}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
               <label htmlFor="co-name" className="block text-xs font-medium text-ink-muted">
-                Full name *
+                {t('checkout.fullName')} *
               </label>
               <input
                 id="co-name"
@@ -387,12 +404,13 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="space-y-1">
               <label htmlFor="co-email" className="block text-xs font-medium text-ink-muted">
-                Email address *
+                {t('checkout.email')} *
               </label>
               <input
                 id="co-email"
                 required
                 type="email"
+                dir="ltr"
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
                 className="w-full h-10 px-3 bg-canvas border border-hairline text-sm text-ink control-radius"
@@ -400,12 +418,13 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="space-y-1">
               <label htmlFor="co-phone" className="block text-xs font-medium text-ink-muted">
-                Phone number *
+                {t('checkout.phone')} *
               </label>
               <input
                 id="co-phone"
                 required
                 type="tel"
+                dir="ltr"
                 autoComplete="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
@@ -414,7 +433,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="space-y-1">
               <label htmlFor="co-note" className="block text-xs font-medium text-ink-muted">
-                Order note
+                {t('checkout.customerNote')}
               </label>
               <input
                 id="co-note"
@@ -429,12 +448,12 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
 
         <section className="bg-surface border border-hairline p-6 sm:p-8 space-y-5 card-radius">
           <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
-            Shipping address
+            {t('checkout.shippingAddress')}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2 space-y-1">
               <label htmlFor="ship-full" className="block text-xs font-medium text-ink-muted">
-                Recipient full name *
+                {t('checkout.recipientFullName')} *
               </label>
               <input
                 id="ship-full"
@@ -447,7 +466,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="sm:col-span-2 space-y-1">
               <label htmlFor="ship-line1" className="block text-xs font-medium text-ink-muted">
-                Address line 1 *
+                {t('checkout.addressLine1')} *
               </label>
               <input
                 id="ship-line1"
@@ -460,7 +479,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="sm:col-span-2 space-y-1">
               <label htmlFor="ship-line2" className="block text-xs font-medium text-ink-muted">
-                Address line 2
+                {t('checkout.addressLine2')}
               </label>
               <input
                 id="ship-line2"
@@ -472,7 +491,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="space-y-1">
               <label htmlFor="ship-city" className="block text-xs font-medium text-ink-muted">
-                City *
+                {t('checkout.city')} *
               </label>
               <input
                 id="ship-city"
@@ -485,7 +504,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="space-y-1">
               <label htmlFor="ship-region" className="block text-xs font-medium text-ink-muted">
-                State / Region
+                {t('checkout.region')}
               </label>
               <input
                 id="ship-region"
@@ -504,11 +523,12 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="space-y-1">
               <label htmlFor="ship-postal" className="block text-xs font-medium text-ink-muted">
-                Postal code
+                {t('checkout.postalCode')}
               </label>
               <input
                 id="ship-postal"
                 type="text"
+                dir="ltr"
                 value={shippingAddress.postal_code}
                 onChange={(e) => setShippingAddress((s) => ({ ...s, postal_code: e.target.value }))}
                 onBlur={() =>
@@ -523,13 +543,14 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
             <div className="space-y-1">
               <label htmlFor="ship-country" className="block text-xs font-medium text-ink-muted">
-                Country (2-letter ISO) *
+                {t('checkout.country')} *
               </label>
               <input
                 id="ship-country"
                 required
                 maxLength={2}
                 type="text"
+                dir="ltr"
                 value={shippingAddress.country_code}
                 onChange={(e) => {
                   const val = e.target.value.toUpperCase();
@@ -550,14 +571,14 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
               onChange={(e) => setBillingSameAsShipping(e.target.checked)}
               className="w-4 h-4 accent-accent"
             />
-            <span>Billing address matches shipping address</span>
+            <span>{t('checkout.billingSameAsShipping')}</span>
           </label>
 
           {!billingSameAsShipping && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-hairline">
               <div className="sm:col-span-2 space-y-1">
                 <label htmlFor="bill-full" className="block text-xs font-medium text-ink-muted">
-                  Billing full name *
+                  {t('checkout.billingFullName')} *
                 </label>
                 <input
                   id="bill-full"
@@ -570,7 +591,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
               </div>
               <div className="sm:col-span-2 space-y-1">
                 <label htmlFor="bill-line1" className="block text-xs font-medium text-ink-muted">
-                  Billing address line 1 *
+                  {t('checkout.billingAddressLine1')} *
                 </label>
                 <input
                   id="bill-line1"
@@ -583,7 +604,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
               </div>
               <div className="space-y-1">
                 <label htmlFor="bill-city" className="block text-xs font-medium text-ink-muted">
-                  Billing city *
+                  {t('checkout.billingCity')} *
                 </label>
                 <input
                   id="bill-city"
@@ -596,13 +617,14 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
               </div>
               <div className="space-y-1">
                 <label htmlFor="bill-country" className="block text-xs font-medium text-ink-muted">
-                  Billing country (ISO) *
+                  {t('checkout.billingCountry')} *
                 </label>
                 <input
                   id="bill-country"
                   required={!billingSameAsShipping}
                   maxLength={2}
                   type="text"
+                  dir="ltr"
                   value={billingAddress.country_code}
                   onChange={(e) =>
                     setBillingAddress((s) => ({ ...s, country_code: e.target.value.toUpperCase() }))
@@ -616,7 +638,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
 
         <section className="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius">
           <div className="flex items-center justify-between border-b border-hairline pb-3">
-            <h2 className="font-display text-xl font-bold text-ink">Delivery method</h2>
+            <h2 className="font-display text-xl font-bold text-ink">{t('checkout.deliveryMethod')}</h2>
             <button
               type="button"
               onClick={() =>
@@ -628,12 +650,12 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
               }
               className="text-xs font-medium text-ink-muted hover:text-ink underline cursor-pointer"
             >
-              {loadingRates ? 'Refreshing...' : 'Refresh rates'}
+              {loadingRates ? t('checkout.refreshing') : t('checkout.refreshRates')}
             </button>
           </div>
 
           {shippingZoneName && (
-            <div className="text-xs text-ink-muted">Shipping zone: {shippingZoneName}</div>
+            <div className="text-xs text-ink-muted">{t('checkout.shippingZone', { zone: shippingZoneName })}</div>
           )}
 
           {shippingMethods.length > 0 ? (
@@ -679,14 +701,14 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
           ) : (
             <div className="text-xs text-ink-muted bg-canvas border border-hairline p-4 control-radius">
-              {ratesNote ?? 'Enter a valid 2-letter shipping country code to load applicable shipping options.'}
+              {ratesNote ?? t('checkout.enterCountryForRates')}
             </div>
           )}
         </section>
 
         <section className="bg-surface border border-hairline p-6 sm:p-8 space-y-4 card-radius">
           <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
-            Payment method
+            {t('checkout.paymentMethod')}
           </h2>
           {paymentMethods.length > 0 ? (
             <div className="space-y-2.5">
@@ -718,7 +740,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
             </div>
           ) : (
             <p className="text-xs text-ink-muted">
-              No online payment providers enabled yet; orders will submit as pending store collection.
+              {t('checkout.noOnlinePayments')}
             </p>
           )}
         </section>
@@ -726,10 +748,10 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
 
       <aside className="lg:col-span-5 lg:sticky lg:top-28 bg-surface border border-hairline p-6 sm:p-8 space-y-5 card-radius">
         <h2 className="font-display text-xl font-bold text-ink border-b border-hairline pb-3">
-          Order review
+          {t('checkout.orderReview')}
         </h2>
 
-        <ul className="divide-y divide-hairline max-h-80 overflow-y-auto pr-1">
+        <ul className="divide-y divide-hairline max-h-80 overflow-y-auto pe-1">
           {cart.items.map((item) => (
             <li key={item.id} className="py-3 flex justify-between gap-4 text-sm">
               <div className="min-w-0">
@@ -753,10 +775,11 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
           <div className="flex gap-2">
             <input
               type="text"
+              dir="ltr"
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value)}
-              placeholder="Discount code"
-              aria-label="Discount code"
+              placeholder={t('checkout.discountCode')}
+              aria-label={t('checkout.discountCode')}
               className="flex-1 h-9 px-3 bg-canvas border border-hairline text-xs uppercase text-ink control-radius"
             />
             <button
@@ -765,19 +788,19 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
               onClick={handleApplyDiscount}
               className="px-3.5 h-9 border border-ink bg-surface text-xs font-semibold text-ink hover:bg-muted disabled:opacity-40 control-radius cursor-pointer"
             >
-              Apply
+              {t('checkout.applyDiscount')}
             </button>
           </div>
           {cart.applied_discount_code && (
             <div className="flex items-center justify-between text-xs text-success">
-              <span>Applied: {cart.applied_discount_code}</span>
+              <span>{t('checkout.appliedCode', { code: cart.applied_discount_code })}</span>
               <button
                 type="button"
                 disabled={busyCoupon}
                 onClick={handleRemoveDiscount}
                 className="text-ink-muted hover:text-danger underline cursor-pointer"
               >
-                Remove
+                {t('checkout.removeDiscount')}
               </button>
             </div>
           )}
@@ -785,25 +808,25 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
 
         <dl className="space-y-2 pt-3 border-t border-hairline text-sm tabular-nums">
           <div className="flex justify-between">
-            <dt className="text-ink-muted">Subtotal</dt>
+            <dt className="text-ink-muted">{t('checkout.subtotal')}</dt>
             <dd className="text-ink">{formatMoney(cart.subtotal, cur)}</dd>
           </div>
           {Number(cart.discount_total) > 0 && (
             <div className="flex justify-between text-success">
-              <dt>Discount</dt>
+              <dt>{t('checkout.discount')}</dt>
               <dd>−{formatMoney(cart.discount_total, cur)}</dd>
             </div>
           )}
           <div className="flex justify-between">
-            <dt className="text-ink-muted">Shipping</dt>
+            <dt className="text-ink-muted">{t('checkout.shipping')}</dt>
             <dd className="text-ink">{formatMoney(cart.shipping_total, cur)}</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-ink-muted">{cart.tax_inclusive ? 'Included tax' : 'Tax'}</dt>
+            <dt className="text-ink-muted">{cart.tax_inclusive ? t('checkout.includedTax') : t('checkout.tax')}</dt>
             <dd className="text-ink">{formatMoney(cart.tax_total, cur)}</dd>
           </div>
           <div className="flex justify-between pt-3 border-t border-hairline text-lg font-semibold text-ink">
-            <dt>Total</dt>
+            <dt>{t('checkout.total')}</dt>
             <dd>{formatMoney(cart.grand_total, cur)}</dd>
           </div>
         </dl>
@@ -813,7 +836,7 @@ export default function CheckoutIsland({ initialCart, paymentMethods, storeCurre
           disabled={submitting}
           className="w-full bg-accent text-accent-ink py-3.5 px-6 text-sm font-semibold control-radius hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
         >
-          {submitting ? 'Placing order...' : 'Place order'}
+          {submitting ? t('checkout.placingOrder') : t('checkout.placeOrder')}
         </button>
       </aside>
     </form>

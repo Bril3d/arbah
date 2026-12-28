@@ -2,6 +2,7 @@ package stores
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -26,6 +27,8 @@ type Repository interface {
 	CreateStoreInTenant(ctx context.Context, tenantID, userID, storeID string, input CreateStoreInput) (Store, error)
 	GetStore(ctx context.Context, sc middleware.StoreContext, storeID string) (Store, error)
 	UpdateStore(ctx context.Context, sc middleware.StoreContext, storeID string, input UpdateStoreInput) (Store, error)
+	GetStoreLocaleSettings(ctx context.Context, sc middleware.StoreContext, storeID string) (LocaleSettings, error)
+	UpdateStoreLocaleSettings(ctx context.Context, sc middleware.StoreContext, storeID string, settings LocaleSettings) (LocaleSettings, error)
 
 	ListMembers(ctx context.Context, sc middleware.StoreContext, storeID string) ([]Member, error)
 	CreateInvitation(ctx context.Context, sc middleware.StoreContext, storeID, email, role, tokenHash string, createdAt, expiresAt time.Time) (Invitation, error)
@@ -277,6 +280,81 @@ func (r *PostgresRepository) UpdateStore(ctx context.Context, sc middleware.Stor
 		return Store{}, err
 	}
 	return updated, nil
+}
+
+// GetStoreLocaleSettings returns the store's normalized storefront locale settings from
+// public.store_settings.settings -> 'public' -> 'locale'.
+func (r *PostgresRepository) GetStoreLocaleSettings(ctx context.Context, sc middleware.StoreContext, storeID string) (LocaleSettings, error) {
+	out := DefaultLocaleSettings()
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		var pubRaw json.RawMessage
+		err := tx.QueryRow(ctx, `
+			SELECT CASE
+				WHEN jsonb_typeof(settings -> 'public') = 'object' THEN settings -> 'public'
+				ELSE '{}'::jsonb
+			END
+			FROM public.store_settings
+			WHERE store_id = $1::uuid`, storeID,
+		).Scan(&pubRaw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		out = ParsePublicLocaleSettings(pubRaw)
+		return nil
+	})
+	if err != nil {
+		return LocaleSettings{}, err
+	}
+	return out, nil
+}
+
+// UpdateStoreLocaleSettings persists storefront locale configuration under
+// public.store_settings.settings -> 'public' -> 'locale' without overwriting sibling keys.
+func (r *PostgresRepository) UpdateStoreLocaleSettings(ctx context.Context, sc middleware.StoreContext, storeID string, settings LocaleSettings) (LocaleSettings, error) {
+	payload, err := json.Marshal(settings)
+	if err != nil {
+		return LocaleSettings{}, fmt.Errorf("stores: marshal locale settings: %w", err)
+	}
+	err = r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if err := requireActiveTenant(ctx, tx, sc.TenantID); err != nil {
+			return err
+		}
+		if err := lockActiveStoreRow(ctx, tx, storeID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO public.store_settings (store_id, tenant_id, settings, created_at, updated_at)
+			VALUES (
+				$1::uuid,
+				$2::uuid,
+				jsonb_build_object('public', jsonb_build_object('locale', $3::jsonb)),
+				NOW(),
+				NOW()
+			)
+			ON CONFLICT (store_id) DO UPDATE
+			SET settings = jsonb_set(
+				jsonb_set(
+					CASE WHEN jsonb_typeof(public.store_settings.settings) = 'object' THEN public.store_settings.settings ELSE '{}'::jsonb END,
+					'{public}',
+					CASE WHEN jsonb_typeof(public.store_settings.settings -> 'public') = 'object' THEN public.store_settings.settings -> 'public' ELSE '{}'::jsonb END,
+					true
+				),
+				'{public,locale}',
+				$3::jsonb,
+				true
+			),
+			updated_at = NOW()`,
+			storeID, sc.TenantID, string(payload),
+		)
+		return err
+	})
+	if err != nil {
+		return LocaleSettings{}, err
+	}
+	return settings, nil
 }
 
 // ListMembers returns all memberships for the authorized store alongside user display details.

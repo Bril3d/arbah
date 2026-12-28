@@ -11,6 +11,7 @@ import type {
 } from './analytics-types';
 import type {
   Category,
+  CategoryTranslation,
   Discount,
   DomainChallenge,
   InventoryItem,
@@ -27,6 +28,7 @@ import type {
   PreviewSessionCreated,
   Product,
   ProductMedia,
+  ProductTranslation,
   ProductVariant,
   ReconciliationReport,
   SessionResponse,
@@ -34,6 +36,7 @@ import type {
   ShippingZone,
   Store,
   StoreDomain,
+  StoreLocaleSettings,
   StoreMember,
   StorePricingSettings,
   StoreThemeConfig,
@@ -99,6 +102,48 @@ export const adminApi = {
       storeId,
       body: payload,
     }),
+  getStoreLocaleSettings: (storeId: string) =>
+    apiRequest<{ locale: StoreLocaleSettings }>(
+      `/stores/${encodeURIComponent(storeId)}/settings/locale`,
+      { storeId },
+    ),
+  updateStoreLocaleSettings: (storeId: string, payload: StoreLocaleSettings) =>
+    apiRequest<{ locale: StoreLocaleSettings }>(
+      `/stores/${encodeURIComponent(storeId)}/settings/locale`,
+      {
+        method: 'PATCH',
+        storeId,
+        body: payload,
+      },
+    ),
+  getCategoryTranslations: (storeId: string, categoryId: string) =>
+    apiRequest<{ translations: Record<string, CategoryTranslation> }>(
+      `/categories/${encodeURIComponent(categoryId)}/translations`,
+      { storeId },
+    ),
+  updateCategoryTranslations: (
+    storeId: string,
+    categoryId: string,
+    translations: Record<string, CategoryTranslation>,
+  ) =>
+    apiRequest<{ translations: Record<string, CategoryTranslation> }>(
+      `/categories/${encodeURIComponent(categoryId)}/translations`,
+      { method: 'PATCH', storeId, body: { translations } },
+    ),
+  getProductTranslations: (storeId: string, productId: string) =>
+    apiRequest<{ translations: Record<string, ProductTranslation> }>(
+      `/products/${encodeURIComponent(productId)}/translations`,
+      { storeId },
+    ),
+  updateProductTranslations: (
+    storeId: string,
+    productId: string,
+    translations: Record<string, ProductTranslation>,
+  ) =>
+    apiRequest<{ translations: Record<string, ProductTranslation> }>(
+      `/products/${encodeURIComponent(productId)}/translations`,
+      { method: 'PATCH', storeId, body: { translations } },
+    ),
 
   // Memberships
   listMembers: (storeId: string) =>

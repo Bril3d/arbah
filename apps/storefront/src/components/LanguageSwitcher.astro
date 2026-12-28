@@ -1,0 +1,74 @@
+---
+import { buildLocalizedPathname, LOCALE_META, STOREFRONT_LOCALE_COOKIE } from '@/i18n/config';
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+  className?: string;
+}
+
+const { ctx, className = '' } = Astro.props;
+const { localeConfig, locale, basePathname, t } = ctx;
+const shouldShow = localeConfig.show_language_switcher && localeConfig.enabled_locales.length > 1;
+const search = Astro.url.search || '';
+const isHttps =
+  Astro.request.headers.get('x-forwarded-proto') === 'https' || Astro.url.protocol === 'https:';
+---
+
+{shouldShow && (
+  <div class={`inline-flex items-center ${className}`}>
+    <label for={`arbah-lang-select-${ctx.themeKey}`} class="sr-only">
+      {t('common.switchLanguage')}
+    </label>
+    <select
+      id={`arbah-lang-select-${ctx.themeKey}`}
+      data-arbah-locale-switcher
+      data-cookie-name={STOREFRONT_LOCALE_COOKIE}
+      data-secure={isHttps ? '1' : '0'}
+      aria-label={t('common.switchLanguage')}
+      class="h-8 px-2 text-xs font-medium bg-transparent border control-radius cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
+      style="border-color: color-mix(in srgb, var(--arbah-header-ink) 28%, transparent); color: var(--arbah-header-ink);"
+    >
+      {localeConfig.enabled_locales.map((code) => {
+        const meta = LOCALE_META[code];
+        const target = `${buildLocalizedPathname(basePathname, code, localeConfig.default_locale)}${search}`;
+        return (
+          <option
+            value={target}
+            data-locale={code}
+            selected={code === locale}
+            lang={code}
+            dir={meta.dir}
+            class="bg-surface text-ink"
+          >
+            {meta.nativeName}
+          </option>
+        );
+      })}
+    </select>
+  </div>
+)}
+
+<script is:inline>
+  (() => {
+    const selects = document.querySelectorAll('[data-arbah-locale-switcher]');
+    for (const sel of selects) {
+      if (sel.dataset.bound === '1') continue;
+      sel.dataset.bound = '1';
+      sel.addEventListener('change', (ev) => {
+        const el = ev.currentTarget;
+        const opt = el.options[el.selectedIndex];
+        const loc = opt ? opt.getAttribute('data-locale') : null;
+        const target = el.value;
+        if (loc) {
+          const cookieName = el.getAttribute('data-cookie-name') || 'arbah_locale';
+          const secureFlag = el.getAttribute('data-secure') === '1' ? '; Secure' : '';
+          document.cookie = `${cookieName}=${loc}; Path=/; Max-Age=31536000; SameSite=Lax${secureFlag}`;
+        }
+        if (target && typeof target === 'string') {
+          window.location.assign(target);
+        }
+      });
+    }
+  })();
+</script>

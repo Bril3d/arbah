@@ -53,18 +53,19 @@ type StoreResolver interface {
 
 // Category represents a hierarchical store-scoped product category.
 type Category struct {
-	ID          string    `json:"id"`
-	TenantID    string    `json:"tenant_id"`
-	StoreID     string    `json:"store_id"`
-	ParentID    *string   `json:"parent_id,omitempty"`
-	Name        string    `json:"name"`
-	Slug        string    `json:"slug"`
-	Description string    `json:"description"`
-	ImageURL    *string   `json:"image_url,omitempty"`
-	SortOrder   int       `json:"sort_order"`
-	IsActive    bool      `json:"is_active"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID           string                         `json:"id"`
+	TenantID     string                         `json:"tenant_id"`
+	StoreID      string                         `json:"store_id"`
+	ParentID     *string                        `json:"parent_id,omitempty"`
+	Name         string                         `json:"name"`
+	Slug         string                         `json:"slug"`
+	Description  string                         `json:"description"`
+	ImageURL     *string                        `json:"image_url,omitempty"`
+	SortOrder    int                            `json:"sort_order"`
+	IsActive     bool                           `json:"is_active"`
+	Translations map[string]CategoryTranslation `json:"translations,omitempty"`
+	CreatedAt    time.Time                      `json:"created_at"`
+	UpdatedAt    time.Time                      `json:"updated_at"`
 }
 
 // ProductVariant represents one option combination SKU and price on a variable product.
@@ -126,39 +127,41 @@ type UpdateProductMediaInput struct {
 
 // Product represents an administrative store-scoped simple or variable product.
 type Product struct {
-	ID               string           `json:"id"`
-	TenantID         string           `json:"tenant_id"`
-	StoreID          string           `json:"store_id"`
-	Name             string           `json:"name"`
-	Slug             string           `json:"slug"`
-	Description      string           `json:"description"`
-	ShortDescription string           `json:"short_description"`
-	Status           ProductStatus    `json:"status"`
-	ProductType      ProductType      `json:"product_type"`
-	Brand            *string          `json:"brand,omitempty"`
-	SKU              *string          `json:"sku,omitempty"`
-	Price            *string          `json:"price,omitempty"`
-	CompareAtPrice   *string          `json:"compare_at_price,omitempty"`
-	CurrencyCode     string           `json:"currency_code"`
-	WeightGrams      *int             `json:"weight_grams,omitempty"`
-	SEOTitle         string           `json:"seo_title"`
-	SEODescription   string           `json:"seo_description"`
-	Categories       []Category       `json:"categories,omitempty"`
-	Variants         []ProductVariant `json:"variants,omitempty"`
-	Images           []ProductMedia   `json:"images,omitempty"`
-	CreatedAt        time.Time        `json:"created_at"`
-	UpdatedAt        time.Time        `json:"updated_at"`
+	ID               string                        `json:"id"`
+	TenantID         string                        `json:"tenant_id"`
+	StoreID          string                        `json:"store_id"`
+	Name             string                        `json:"name"`
+	Slug             string                        `json:"slug"`
+	Description      string                        `json:"description"`
+	ShortDescription string                        `json:"short_description"`
+	Status           ProductStatus                 `json:"status"`
+	ProductType      ProductType                   `json:"product_type"`
+	Brand            *string                       `json:"brand,omitempty"`
+	SKU              *string                       `json:"sku,omitempty"`
+	Price            *string                       `json:"price,omitempty"`
+	CompareAtPrice   *string                       `json:"compare_at_price,omitempty"`
+	CurrencyCode     string                        `json:"currency_code"`
+	WeightGrams      *int                          `json:"weight_grams,omitempty"`
+	SEOTitle         string                        `json:"seo_title"`
+	SEODescription   string                        `json:"seo_description"`
+	Translations     map[string]ProductTranslation `json:"translations,omitempty"`
+	Categories       []Category                    `json:"categories,omitempty"`
+	Variants         []ProductVariant              `json:"variants,omitempty"`
+	Images           []ProductMedia                `json:"images,omitempty"`
+	CreatedAt        time.Time                     `json:"created_at"`
+	UpdatedAt        time.Time                     `json:"updated_at"`
 }
 
 // PublicCategory omits internal tenant IDs and timestamps for storefront visitors.
 type PublicCategory struct {
-	ID          string  `json:"id"`
-	ParentID    *string `json:"parent_id,omitempty"`
-	Name        string  `json:"name"`
-	Slug        string  `json:"slug"`
-	Description string  `json:"description"`
-	ImageURL    *string `json:"image_url,omitempty"`
-	SortOrder   int     `json:"sort_order"`
+	ID           string                         `json:"id"`
+	ParentID     *string                        `json:"parent_id,omitempty"`
+	Name         string                         `json:"name"`
+	Slug         string                         `json:"slug"`
+	Description  string                         `json:"description"`
+	ImageURL     *string                        `json:"image_url,omitempty"`
+	SortOrder    int                            `json:"sort_order"`
+	Translations map[string]CategoryTranslation `json:"translations,omitempty"`
 }
 
 // PublicVariant exposes safe active variant pricing and stock availability publicly.
@@ -176,33 +179,34 @@ type PublicVariant struct {
 
 // PublicProduct exposes safe active product details publicly without tenant_id or internal logs.
 type PublicProduct struct {
-	ID                string                `json:"id"`
-	StoreID           string                `json:"store_id"`
-	Name              string                `json:"name"`
-	Slug              string                `json:"slug"`
-	Description       string                `json:"description"`
-	ShortDescription  string                `json:"short_description"`
-	ProductType       ProductType           `json:"product_type"`
-	Brand             *string               `json:"brand,omitempty"`
-	SKU               *string               `json:"sku,omitempty"`
-	Price             *string               `json:"price,omitempty"`
-	CompareAtPrice    *string               `json:"compare_at_price,omitempty"`
-	MinPrice          *string               `json:"min_price,omitempty"`
-	MaxPrice          *string               `json:"max_price,omitempty"`
-	CurrencyCode      string                `json:"currency_code"`
-	WeightGrams       *int                  `json:"weight_grams,omitempty"`
-	SEOTitle          string                `json:"seo_title"`
-	SEODescription    string                `json:"seo_description"`
-	Categories        []PublicCategory      `json:"categories,omitempty"`
-	Variants          []PublicVariant       `json:"variants,omitempty"`
-	ImageURL          *string               `json:"image_url,omitempty"`
-	ImageAlt          *string               `json:"image_alt,omitempty"`
-	ImageWidth        *int                  `json:"image_width,omitempty"`
-	ImageHeight       *int                  `json:"image_height,omitempty"`
-	ImageVariants     []ProductMediaVariant `json:"image_variants,omitempty"`
-	Images            []ProductMedia        `json:"images,omitempty"`
-	InStock           bool                  `json:"in_stock"`
-	AvailableQuantity *int                  `json:"available_quantity,omitempty"`
+	ID                string                        `json:"id"`
+	StoreID           string                        `json:"store_id"`
+	Name              string                        `json:"name"`
+	Slug              string                        `json:"slug"`
+	Description       string                        `json:"description"`
+	ShortDescription  string                        `json:"short_description"`
+	ProductType       ProductType                   `json:"product_type"`
+	Brand             *string                       `json:"brand,omitempty"`
+	SKU               *string                       `json:"sku,omitempty"`
+	Price             *string                       `json:"price,omitempty"`
+	CompareAtPrice    *string                       `json:"compare_at_price,omitempty"`
+	MinPrice          *string                       `json:"min_price,omitempty"`
+	MaxPrice          *string                       `json:"max_price,omitempty"`
+	CurrencyCode      string                        `json:"currency_code"`
+	WeightGrams       *int                          `json:"weight_grams,omitempty"`
+	SEOTitle          string                        `json:"seo_title"`
+	SEODescription    string                        `json:"seo_description"`
+	Translations      map[string]ProductTranslation `json:"translations,omitempty"`
+	Categories        []PublicCategory              `json:"categories,omitempty"`
+	Variants          []PublicVariant               `json:"variants,omitempty"`
+	ImageURL          *string                       `json:"image_url,omitempty"`
+	ImageAlt          *string                       `json:"image_alt,omitempty"`
+	ImageWidth        *int                          `json:"image_width,omitempty"`
+	ImageHeight       *int                          `json:"image_height,omitempty"`
+	ImageVariants     []ProductMediaVariant         `json:"image_variants,omitempty"`
+	Images            []ProductMedia                `json:"images,omitempty"`
+	InStock           bool                          `json:"in_stock"`
+	AvailableQuantity *int                          `json:"available_quantity,omitempty"`
 }
 
 // PageMeta describes paginated listing metadata.

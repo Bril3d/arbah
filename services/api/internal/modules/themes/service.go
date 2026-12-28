@@ -356,6 +356,7 @@ func (s *Service) GetAdminDraftPreview(ctx context.Context, sc middleware.StoreC
 		Revision:     rev,
 		PublishedAt:  nil,
 		IsDraft:      true,
+		Locale:       stores.ParsePublicLocaleSettings(bundle.LegacyPublicSettings),
 		Config:       doc,
 	}, nil
 }
@@ -473,12 +474,13 @@ func (s *Service) loadPublishedThemeFromDB(ctx context.Context, domain string) (
 		Revision:     rev,
 		PublishedAt:  row.PublishedAt,
 		IsDraft:      false,
+		Locale:       stores.ParsePublicLocaleSettings(row.LegacyPublicSettings),
 		Config:       doc,
 	}
 
 	rowMetaHash := ComputeStoreMetaHash(row.StoreName, row.StoreSlug, row.CurrencyCode, row.TimeZone)
 	rowLegacyHash := ComputeRawBytesHash(row.LegacyPublicSettings)
-	etag := BuildPublicThemeETag(row.StoreID, row.ThemeKey, row.PublishedRevision, rowMetaHash)
+	etag := BuildPublicThemeETag(row.StoreID, row.ThemeKey, row.PublishedRevision, rowMetaHash+"-"+rowLegacyHash[:min(6, len(rowLegacyHash))])
 
 	return CachedPublicTheme{
 		Resolution:         res,
@@ -562,6 +564,7 @@ func (s *Service) ResolvePreviewByToken(ctx context.Context, host, rawToken stri
 		Revision:     rev,
 		PublishedAt:  nil,
 		IsDraft:      true,
+		Locale:       stores.ParsePublicLocaleSettings(storeRes.PublicSettings),
 		Config:       doc,
 	}, nil
 }

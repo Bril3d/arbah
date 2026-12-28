@@ -11,3 +11,10 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+declare namespace App {
+  interface Locals {
+    urlLocale?: 'en' | 'fr' | 'ar' | null;
+    basePathname?: string;
+  }
+}

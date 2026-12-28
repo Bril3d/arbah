@@ -165,6 +165,9 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		storesGroup.GET("", readStore, h.handleGetStore)
 		storesGroup.PATCH("", csrfRequired, manageStore, h.handleUpdateStore)
 
+		storesGroup.GET("/settings/locale", readStore, h.handleGetLocaleSettings)
+		storesGroup.PATCH("/settings/locale", csrfRequired, manageStore, h.handleUpdateLocaleSettings)
+
 		storesGroup.GET("/members", manageStore, h.handleListMembers)
 		storesGroup.POST("/members", csrfRequired, manageStore, h.memberLimiter.Middleware(), h.handleAddMember)
 		storesGroup.PATCH("/members/:userID", csrfRequired, manageStore, h.handleUpdateMember)
@@ -274,6 +277,49 @@ func (h *Handler) handleUpdateStore(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"store":      updated,
+		"request_id": middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleGetLocaleSettings(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+
+	settings, err := h.svc.GetStoreLocaleSettings(c.Request.Context(), sc, c.Param("storeID"))
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"locale":     settings,
+		"request_id": middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleUpdateLocaleSettings(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+
+	var req UpdateLocaleSettingsInput
+	if !middleware.DecodeStrictJSON(c, &req) {
+		return
+	}
+
+	updated, err := h.svc.UpdateStoreLocaleSettings(c.Request.Context(), sc, c.Param("storeID"), req)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"locale":     updated,
 		"request_id": middleware.RequestIDFromGin(c),
 	})
 }

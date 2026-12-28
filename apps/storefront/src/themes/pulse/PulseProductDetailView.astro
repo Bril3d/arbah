@@ -1,5 +1,6 @@
 ---
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import { localizeCategory } from '@/i18n/config';
 import { buildProductImageFallback, extractOptionAxes } from '@/lib/format';
 import type { StorefrontContext } from '@/lib/store-context';
 import type { ProductPageSettings, PublicProduct } from '@/lib/types';
@@ -70,17 +71,20 @@ if (product.images && product.images.length > 0) {
 const detailFeatureImg = galleryThumbs[1]?.src ?? primaryImage;
 
 const specRows: Array<{ label: string; value: string; mono?: boolean }> = [];
-if (product.brand) specRows.push({ label: 'Brand', value: product.brand });
+if (product.brand) specRows.push({ label: ctx.t('product.brand'), value: product.brand });
 const primarySku =
   product.product_type === 'simple'
     ? product.sku
     : product.variants && product.variants.length > 0
       ? product.variants.map((v) => v.sku).filter(Boolean).join(', ')
       : product.sku;
-if (primarySku) specRows.push({ label: 'SKU', value: primarySku, mono: true });
+if (primarySku) specRows.push({ label: ctx.t('product.sku'), value: primarySku, mono: true });
 specRows.push({
-  label: 'Configuration',
-  value: product.product_type === 'variable' ? 'Multiple sizes / options' : 'Standard piece',
+  label: ctx.t('product.configuration'),
+  value:
+    product.product_type === 'variable'
+      ? ctx.t('product.multipleOptions')
+      : ctx.t('product.standardPiece'),
 });
 const variantWeights = (product.variants ?? [])
   .map((v) => v.weight_grams)
@@ -92,10 +96,15 @@ const resolvedWeight =
       ? `${Array.from(new Set(variantWeights)).join(' / ')} g`
       : null;
 if (productSettings.show_weight && resolvedWeight) {
-  specRows.push({ label: 'Weight', value: resolvedWeight });
+  specRows.push({ label: ctx.t('product.weight'), value: resolvedWeight });
 }
 if (product.categories && product.categories.length > 0) {
-  specRows.push({ label: 'Collections', value: product.categories.map((c) => c.name).join(', ') });
+  specRows.push({
+    label: ctx.t('product.collections'),
+    value: product.categories
+      .map((c) => localizeCategory(c, ctx.locale, ctx.localeConfig.default_locale).name)
+      .join(', '),
+  });
 }
 if (product.variants && product.variants.length > 0) {
   for (const axis of extractOptionAxes(product.variants)) {
@@ -106,23 +115,23 @@ if (product.variants && product.variants.length > 0) {
 const hasDiscount =
   Boolean(product.compare_at_price && product.price && Number(product.compare_at_price) > Number(product.price));
 const statusBadge = !product.in_stock
-  ? { text: 'Archive / Sold out', cls: 'bg-header text-header-ink' }
+  ? { text: ctx.t('product.archiveSoldOut'), cls: 'bg-header text-header-ink' }
   : hasDiscount
-    ? { text: 'Drop Sale', cls: 'bg-accent text-accent-ink' }
-    : { text: 'New Release', cls: 'bg-muted border border-hairline text-ink' };
+    ? { text: ctx.t('product.dropSale'), cls: 'bg-accent text-accent-ink' }
+    : { text: ctx.t('product.newRelease'), cls: 'bg-muted border border-hairline text-ink' };
 ---
 
 <article class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-12">
   <!-- Breadcrumb -->
-  <nav aria-label="Breadcrumb" class="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted flex flex-wrap items-center gap-2">
-    <a href="/" class="hover:text-ink transition-colors">Home</a>
+  <nav aria-label={ctx.t('product.breadcrumb')} class="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted flex flex-wrap items-center gap-2">
+    <a href={ctx.localeHref('/')} class="hover:text-ink transition-colors">{ctx.t('common.home')}</a>
     <span aria-hidden="true">/</span>
-    <a href="/products" class="hover:text-ink transition-colors">Products</a>
+    <a href={ctx.localeHref('/products')} class="hover:text-ink transition-colors">{ctx.t('common.allProducts')}</a>
     {product.categories && product.categories[0] && (
       <>
         <span aria-hidden="true">/</span>
-        <a href={`/categories/${encodeURIComponent(product.categories[0].slug)}`} class="hover:text-ink transition-colors">
-          {product.categories[0].name}
+        <a href={ctx.localeHref(`/categories/${encodeURIComponent(product.categories[0].slug)}`)} class="hover:text-ink transition-colors">
+          {localizeCategory(product.categories[0], ctx.locale, ctx.localeConfig.default_locale).name}
         </a>
       </>
     )}
@@ -138,7 +147,7 @@ const statusBadge = !product.in_stock
         <div
           class="flex lg:flex-col gap-2.5 lg:w-24 shrink-0 overflow-x-auto lg:overflow-visible no-scrollbar"
           role="group"
-          aria-label="Product image gallery"
+          aria-label={ctx.t('product.galleryLabel')}
         >
           {galleryThumbs.map((thumb, idx) => (
             <button
@@ -191,8 +200,8 @@ const statusBadge = !product.in_stock
           <button
             id="pulse-pdp-zoom-open"
             type="button"
-            aria-label="Inspect product image"
-            class="absolute bottom-3.5 right-3.5 w-10 h-10 bg-canvas/95 border border-ink text-ink flex items-center justify-center hover:bg-header hover:text-accent transition-colors cursor-pointer"
+            aria-label={ctx.t('product.inspectImage')}
+            class="absolute bottom-3.5 end-3.5 w-10 h-10 bg-canvas/95 border border-ink text-ink flex items-center justify-center hover:bg-header hover:text-accent transition-colors cursor-pointer"
           >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
@@ -228,16 +237,21 @@ const statusBadge = !product.in_stock
         )}
       </div>
 
-      <PulseProductPurchaseIsland client:load product={product} />
+      <PulseProductPurchaseIsland
+        client:load
+        product={product}
+        locale={ctx.locale}
+        defaultLocale={ctx.localeConfig.default_locale}
+      />
 
       {product.categories && product.categories.length > 0 && (
         <div class="pt-4 border-t border-hairline flex flex-wrap gap-2">
           {product.categories.map((cat) => (
             <a
-              href={`/categories/${encodeURIComponent(cat.slug)}`}
+              href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
               class="px-3 py-1 text-[11px] font-bold uppercase tracking-wider border border-hairline text-ink-muted hover:border-ink hover:text-ink transition-colors"
             >
-              {cat.name}
+              {localizeCategory(cat, ctx.locale, ctx.localeConfig.default_locale).name}
             </a>
           ))}
         </div>
@@ -249,7 +263,7 @@ const statusBadge = !product.in_stock
   <section class="pt-8 border-t border-hairline space-y-6" data-pulse-tabs>
     <div
       role="tablist"
-      aria-label="Product information"
+      aria-label={ctx.t('product.productInfoTabs')}
       class="flex flex-wrap gap-6 sm:gap-10 border-b border-hairline"
     >
       <button
@@ -260,7 +274,7 @@ const statusBadge = !product.in_stock
         aria-controls="pulse-panel-details"
         class="pb-3.5 text-xs font-black uppercase tracking-[0.14em] text-ink border-b-2 border-ink cursor-pointer transition-colors"
       >
-        Details
+        {ctx.t('product.detailsTab')}
       </button>
       {productSettings.show_specs_table && specRows.length > 0 && (
         <button
@@ -271,7 +285,7 @@ const statusBadge = !product.in_stock
           aria-controls="pulse-panel-specs"
           class="pb-3.5 text-xs font-bold uppercase tracking-[0.14em] text-ink-muted border-b-2 border-transparent hover:text-ink cursor-pointer transition-colors"
         >
-          Specifications
+          {ctx.t('product.specsShort')}
         </button>
       )}
       <button
@@ -282,7 +296,7 @@ const statusBadge = !product.in_stock
         aria-controls="pulse-panel-shipping"
         class="pb-3.5 text-xs font-bold uppercase tracking-[0.14em] text-ink-muted border-b-2 border-transparent hover:text-ink cursor-pointer transition-colors"
       >
-        Shipping & Returns
+        {ctx.t('product.shippingReturnsTab')}
       </button>
     </div>
 
@@ -290,23 +304,27 @@ const statusBadge = !product.in_stock
       <div class="lg:col-span-7">
         <div id="pulse-panel-details" role="tabpanel" aria-labelledby="pulse-tab-details" class="space-y-4">
           <p class="text-sm sm:text-base text-ink-muted leading-relaxed whitespace-pre-line max-w-[65ch]">
-            {product.description || product.short_description || `${product.name} from the current ${ctx.theme.brandName} collection.`}
+            {product.description || product.short_description || `${product.name} — ${ctx.theme.brandName}`}
           </p>
           <ul class="space-y-2 pt-2 text-sm text-ink">
             {product.brand && (
               <li class="flex items-center gap-2.5">
                 <span class="w-1.5 h-1.5 bg-accent border border-ink shrink-0" aria-hidden="true"></span>
-                <span>Line: {product.brand}</span>
+                <span>{ctx.t('product.lineLabel', { brand: product.brand })}</span>
               </li>
             )}
             <li class="flex items-center gap-2.5">
               <span class="w-1.5 h-1.5 bg-accent border border-ink shrink-0" aria-hidden="true"></span>
-              <span>{product.product_type === 'variable' ? 'Multiple selectable options available' : 'Single standard specification'}</span>
+              <span>
+                {product.product_type === 'variable'
+                  ? ctx.t('product.multiOptionBullet')
+                  : ctx.t('product.singleSpecBullet')}
+              </span>
             </li>
             {resolvedWeight && (
               <li class="flex items-center gap-2.5">
                 <span class="w-1.5 h-1.5 bg-accent border border-ink shrink-0" aria-hidden="true"></span>
-                <span>Garment weight: {resolvedWeight}</span>
+                <span>{ctx.t('product.garmentWeightBullet', { weight: resolvedWeight })}</span>
               </li>
             )}
           </ul>
@@ -319,7 +337,7 @@ const statusBadge = !product.in_stock
                 <div class="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
                   <dt class="text-xs font-bold uppercase tracking-wider text-ink-muted">{row.label}</dt>
                   <dd class={`sm:col-span-2 text-ink ${row.mono ? 'font-mono-code text-xs' : 'font-medium'}`}>
-                    {row.value}
+                    {row.mono ? <bdi dir="ltr">{row.value}</bdi> : row.value}
                   </dd>
                 </div>
               ))}
@@ -329,10 +347,12 @@ const statusBadge = !product.in_stock
 
         <div id="pulse-panel-shipping" role="tabpanel" aria-labelledby="pulse-tab-shipping" hidden class="space-y-3 text-sm text-ink-muted max-w-[60ch]">
           <p class="leading-relaxed">
-            Delivery rates and eligible shipping zones are calculated accurately on the server when you enter your destination at checkout.
+            {ctx.t('product.shippingReturnsInfo')}
           </p>
           <p class="leading-relaxed">
-            Track your order anytime using your order number from the <a href="/orders/lookup" class="text-ink font-semibold underline underline-offset-4">Track Order</a> page.
+            <a href={ctx.localeHref('/orders/lookup')} class="text-ink font-semibold underline underline-offset-4">
+              {ctx.t('nav.trackOrder')}
+            </a>
           </p>
         </div>
       </div>
@@ -341,7 +361,7 @@ const statusBadge = !product.in_stock
         <div class="lg:col-span-5 aspect-[16/10] bg-muted border border-hairline overflow-hidden">
           <img
             src={detailFeatureImg}
-            alt={`${product.name} editorial detail`}
+            alt={product.name}
             loading="lazy"
             class="w-full h-full object-cover object-center"
           />
@@ -355,18 +375,19 @@ const statusBadge = !product.in_stock
     <section class="pt-10 border-t border-hairline space-y-6">
       <div class="flex items-end justify-between gap-4">
         <h2 class="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight text-ink">
-          You may also like
+          {ctx.t('product.youMayAlsoLike')}
         </h2>
         <a
-          href="/products"
-          class="text-[11px] font-black uppercase tracking-[0.14em] text-ink underline underline-offset-4 hover:opacity-70 transition-opacity"
+          href={ctx.localeHref('/products')}
+          class="text-[11px] font-black uppercase tracking-[0.14em] text-ink underline underline-offset-4 hover:opacity-70 transition-opacity inline-flex items-center gap-1"
         >
-          View all →
+          <span>{ctx.t('common.viewAll')}</span>
+          <span class="rtl-flip" aria-hidden="true">→</span>
         </a>
       </div>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         {relatedProducts.slice(0, 4).map((rel, idx) => (
-          <PulseProductCard product={rel} index={idx + 4} showStockBadge={true} />
+          <PulseProductCard product={rel} index={idx + 4} showStockBadge={true} locale={ctx.locale} defaultLocale={ctx.localeConfig.default_locale} />
         ))}
       </div>
     </section>
@@ -382,14 +403,14 @@ const statusBadge = !product.in_stock
   id="pulse-pdp-zoom-modal"
   role="dialog"
   aria-modal="true"
-  aria-label="Full size product image"
+  aria-label={ctx.t('product.zoomImageLabel')}
   class="fixed inset-0 z-50 hidden items-center justify-center p-4 sm:p-8 bg-black/90 backdrop-blur-xs"
 >
   <button
     id="pulse-pdp-zoom-close"
     type="button"
-    aria-label="Close zoom view"
-    class="absolute top-4 right-4 w-10 h-10 bg-header border border-white/25 text-header-ink flex items-center justify-center hover:bg-accent hover:text-accent-ink cursor-pointer"
+    aria-label={ctx.t('product.closeZoom')}
+    class="absolute top-4 end-4 w-10 h-10 bg-header border border-white/25 text-header-ink flex items-center justify-center hover:bg-accent hover:text-accent-ink cursor-pointer"
   >
     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
       <path d="M6 6l12 12M18 6L6 18" />

@@ -1,4 +1,5 @@
 ---
+import LanguageSwitcher from '@/components/LanguageSwitcher.astro';
 import type { StorefrontContext } from '@/lib/store-context';
 
 interface Props {
@@ -8,11 +9,13 @@ interface Props {
   searchQuery?: string;
 }
 
-const { ctx, currentPath, minimalNav = false, searchQuery = '' } = Astro.props;
+const { ctx, minimalNav = false, searchQuery = '' } = Astro.props;
 const navCategories = ctx.categories.slice(0, 4);
 const drawerCategories = ctx.categories.slice(0, 10);
-const brandUpper = ctx.theme.brandName.toUpperCase();
+const brandDisplay = ctx.locale === 'ar' ? ctx.theme.brandName : ctx.theme.brandName.toUpperCase();
 const tickerText = ctx.theme.announcement || '';
+const { t, localeHref, dir } = ctx;
+const drawerHiddenClass = dir === 'rtl' ? 'translate-x-full' : '-translate-x-full';
 ---
 
 <header
@@ -22,7 +25,7 @@ const tickerText = ctx.theme.announcement || '';
   {tickerText && (
     <div class="pulse-marquee-wrap overflow-hidden border-b border-white/10 bg-header">
       <a
-        href="/products?sort=newest"
+        href={localeHref('/products?sort=newest')}
         class="block h-8 leading-8 text-[11px] font-bold uppercase tracking-[0.14em] text-accent hover:opacity-85 transition-opacity"
         aria-label={tickerText}
       >
@@ -44,8 +47,8 @@ const tickerText = ctx.theme.announcement || '';
         <button
           id="pulse-mobile-menu-open"
           type="button"
-          class="lg:hidden p-2 -ml-2 text-header-ink hover:text-accent transition-colors cursor-pointer"
-          aria-label="Open menu"
+          class="lg:hidden p-2 -ms-2 text-header-ink hover:text-accent transition-colors cursor-pointer"
+          aria-label={t('common.openMenu')}
           aria-expanded="false"
           aria-controls="pulse-mobile-drawer"
         >
@@ -56,9 +59,9 @@ const tickerText = ctx.theme.announcement || '';
       )}
 
       <a
-        href="/"
+        href={localeHref('/')}
         class="inline-flex items-center gap-2.5 shrink-0 focus-visible:outline-accent"
-        aria-label={`${ctx.theme.brandName} home`}
+        aria-label={`${ctx.theme.brandName} — ${t('common.home')}`}
       >
         {ctx.theme.logoUrl ? (
           <img
@@ -68,28 +71,28 @@ const tickerText = ctx.theme.announcement || '';
           />
         ) : (
           <span class="font-display text-2xl sm:text-[28px] font-black tracking-tight uppercase leading-none text-header-ink">
-            {brandUpper}
+            {brandDisplay}
           </span>
         )}
       </a>
     </div>
 
     {!minimalNav && (
-      <nav aria-label="Primary navigation" class="hidden lg:flex items-center gap-6">
+      <nav aria-label={t('nav.primary')} class="hidden lg:flex items-center gap-6">
         <a
-          href="/products?sort=newest"
+          href={localeHref('/products?sort=newest')}
           class={`text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap transition-colors ${
-            currentPath === '/products' ? 'text-accent' : 'text-header-ink/85 hover:text-accent'
+            ctx.basePathname === '/products' ? 'text-accent' : 'text-header-ink/85 hover:text-accent'
           }`}
         >
-          New In
+          {t('nav.newIn')}
         </a>
         {navCategories.map((cat) => {
-          const catHref = `/categories/${encodeURIComponent(cat.slug)}`;
-          const active = currentPath === catHref;
+          const catPath = `/categories/${encodeURIComponent(cat.slug)}`;
+          const active = ctx.basePathname === catPath;
           return (
             <a
-              href={catHref}
+              href={localeHref(catPath)}
               class={`text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap transition-colors ${
                 active ? 'text-accent' : 'text-header-ink/85 hover:text-accent'
               }`}
@@ -99,32 +102,34 @@ const tickerText = ctx.theme.announcement || '';
           );
         })}
         <a
-          href="/products"
+          href={localeHref('/products')}
           class="text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap text-header-ink/85 hover:text-accent transition-colors"
         >
-          Collections
+          {t('nav.collections')}
         </a>
         {ctx.theme.header.show_order_lookup && (
           <a
-            href="/orders/lookup"
+            href={localeHref('/orders/lookup')}
             class={`text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap transition-colors ${
-              currentPath.startsWith('/orders') ? 'text-accent' : 'text-header-ink/85 hover:text-accent'
+              ctx.basePathname.startsWith('/orders') ? 'text-accent' : 'text-header-ink/85 hover:text-accent'
             }`}
           >
-            Track Order
+            {t('nav.trackOrder')}
           </a>
         )}
       </nav>
     )}
 
     <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      <LanguageSwitcher ctx={ctx} className="hidden sm:inline-flex" />
+
       {!minimalNav && ctx.theme.header.show_search && (
         <div class="relative hidden sm:block">
           <button
             id="pulse-desktop-search-toggle"
             type="button"
             class="p-2 text-header-ink/85 hover:text-accent transition-colors cursor-pointer"
-            aria-label="Toggle catalog search"
+            aria-label={t('common.searchCatalog')}
             aria-expanded="false"
             aria-controls="pulse-desktop-search-panel"
           >
@@ -136,12 +141,12 @@ const tickerText = ctx.theme.announcement || '';
           <form
             id="pulse-desktop-search-panel"
             method="get"
-            action="/products"
+            action={localeHref('/products')}
             role="search"
             hidden
-            class="absolute right-0 mt-3 w-80 bg-surface text-ink border-2 border-ink p-2 flex gap-1.5 shadow-2xl"
+            class="absolute end-0 mt-3 w-80 bg-surface text-ink border-2 border-ink p-2 flex gap-1.5 shadow-2xl"
           >
-            <label for="pulse-header-search" class="sr-only">Search catalog</label>
+            <label for="pulse-header-search" class="sr-only">{t('common.searchCatalog')}</label>
             <input
               id="pulse-header-search"
               type="search"
@@ -154,7 +159,7 @@ const tickerText = ctx.theme.announcement || '';
               type="submit"
               class="px-3.5 h-9 bg-accent text-accent-ink text-[11px] font-black uppercase tracking-wider cursor-pointer hover:opacity-90"
             >
-              Go
+              {t('common.go')}
             </button>
           </form>
         </div>
@@ -162,9 +167,9 @@ const tickerText = ctx.theme.announcement || '';
 
       {!minimalNav && ctx.theme.header.show_order_lookup && (
         <a
-          href="/orders/lookup"
+          href={localeHref('/orders/lookup')}
           class="p-2 text-header-ink/85 hover:text-accent transition-colors lg:hidden"
-          aria-label="Track order"
+          aria-label={t('nav.trackOrder')}
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -174,9 +179,9 @@ const tickerText = ctx.theme.announcement || '';
       )}
 
       <a
-        href="/cart"
+        href={localeHref('/cart')}
         class="relative inline-flex items-center justify-center w-10 h-10 text-header-ink hover:text-accent transition-colors"
-        aria-label="Shopping bag"
+        aria-label={t('nav.shoppingBag')}
       >
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
           <path d="M6 7h12l1 13H5L6 7Z" />
@@ -184,7 +189,7 @@ const tickerText = ctx.theme.announcement || '';
         </svg>
         <span
           id="header-cart-badge"
-          class="absolute top-0.5 right-0 min-w-[17px] h-[17px] px-1 bg-accent text-accent-ink text-[10px] font-black leading-[17px] text-center tabular-nums"
+          class="absolute top-0.5 end-0 min-w-[17px] h-[17px] px-1 bg-accent text-accent-ink text-[10px] font-black leading-[17px] text-center tabular-nums"
         >
           {ctx.cartItemCount}
         </span>
@@ -202,20 +207,21 @@ const tickerText = ctx.theme.announcement || '';
     <div id="pulse-mobile-backdrop" class="absolute inset-0 bg-black/70 backdrop-blur-xs"></div>
     <aside
       id="pulse-mobile-panel"
+      data-hidden-class={drawerHiddenClass}
       role="dialog"
       aria-modal="true"
-      aria-label="Store navigation"
-      class="relative z-10 w-[86vw] max-w-sm h-full bg-header text-header-ink border-r-2 border-accent flex flex-col -translate-x-full transition-transform duration-250 ease-out"
+      aria-label={t('nav.mobile')}
+      class={`relative z-10 w-[86vw] max-w-sm h-full bg-header text-header-ink border-e-2 border-accent flex flex-col ${drawerHiddenClass} transition-transform duration-250 ease-out`}
     >
       <div class="h-16 px-5 border-b border-white/10 flex items-center justify-between">
         <span class="font-display text-2xl font-black uppercase tracking-tight text-header-ink">
-          {brandUpper}
+          {brandDisplay}
         </span>
         <button
           id="pulse-mobile-menu-close"
           type="button"
           class="w-9 h-9 border border-white/20 flex items-center justify-center text-header-ink hover:border-accent hover:text-accent cursor-pointer"
-          aria-label="Close menu"
+          aria-label={t('common.closeMenu')}
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
             <path d="M18 6 6 18M6 6l12 12" />
@@ -224,8 +230,8 @@ const tickerText = ctx.theme.announcement || '';
       </div>
 
       {ctx.theme.header.show_search && (
-        <form method="get" action="/products" role="search" class="p-4 border-b border-white/10 flex gap-2">
-          <label for="pulse-mobile-search" class="sr-only">Search catalog</label>
+        <form method="get" action={localeHref('/products')} role="search" class="p-4 border-b border-white/10 flex gap-2">
+          <label for="pulse-mobile-search" class="sr-only">{t('common.searchCatalog')}</label>
           <input
             id="pulse-mobile-search"
             type="search"
@@ -238,51 +244,54 @@ const tickerText = ctx.theme.announcement || '';
             type="submit"
             class="px-4 h-10 bg-accent text-accent-ink text-[11px] font-black uppercase tracking-wider cursor-pointer"
           >
-            Go
+            {t('common.go')}
           </button>
         </form>
       )}
 
-      <nav class="flex-1 overflow-y-auto px-5 py-6 space-y-5" aria-label="Mobile navigation">
+      <nav class="flex-1 overflow-y-auto px-5 py-6 space-y-5" aria-label={t('nav.mobile')}>
         <ul class="space-y-1">
           <li>
             <a
-              href="/products?sort=newest"
+              href={localeHref('/products?sort=newest')}
               class="flex items-center justify-between py-2.5 border-b border-white/10 font-display text-2xl font-black uppercase tracking-wide text-accent"
             >
-              <span>New In</span>
-              <span aria-hidden="true">→</span>
+              <span>{t('nav.newIn')}</span>
+              <span class="rtl-flip" aria-hidden="true">→</span>
             </a>
           </li>
           {drawerCategories.map((cat) => (
             <li>
               <a
-                href={`/categories/${encodeURIComponent(cat.slug)}`}
+                href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
                 class="flex items-center justify-between py-2.5 border-b border-white/10 font-display text-2xl font-black uppercase tracking-wide text-header-ink hover:text-accent transition-colors"
               >
                 <span>{cat.name}</span>
-                <span class="text-white/40" aria-hidden="true">→</span>
+                <span class="text-white/40 rtl-flip" aria-hidden="true">→</span>
               </a>
             </li>
           ))}
           <li>
             <a
-              href="/products"
+              href={localeHref('/products')}
               class="flex items-center justify-between py-2.5 border-b border-white/10 font-display text-2xl font-black uppercase tracking-wide text-header-ink hover:text-accent transition-colors"
             >
-              <span>All Collections</span>
-              <span class="text-white/40" aria-hidden="true">→</span>
+              <span>{t('common.allCollections')}</span>
+              <span class="text-white/40 rtl-flip" aria-hidden="true">→</span>
             </a>
           </li>
         </ul>
 
-        <div class="pt-4 space-y-2 text-xs font-bold uppercase tracking-[0.12em]">
-          <a href="/cart" class="block py-2 text-header-ink/85 hover:text-accent">
-            Shopping Bag ({ctx.cartItemCount})
+        <div class="pt-4 space-y-3 text-xs font-bold uppercase tracking-[0.12em]">
+          <div class="sm:hidden">
+            <LanguageSwitcher ctx={ctx} />
+          </div>
+          <a href={localeHref('/cart')} class="block py-2 text-header-ink/85 hover:text-accent">
+            {t('nav.shoppingBag')} ({ctx.cartItemCount})
           </a>
           {ctx.theme.header.show_order_lookup && (
-            <a href="/orders/lookup" class="block py-2 text-header-ink/85 hover:text-accent">
-              Track Order
+            <a href={localeHref('/orders/lookup')} class="block py-2 text-header-ink/85 hover:text-accent">
+              {t('nav.trackOrder')}
             </a>
           )}
         </div>
@@ -334,11 +343,12 @@ const tickerText = ctx.theme.announcement || '';
     const panel = document.getElementById('pulse-mobile-panel');
     const backdrop = document.getElementById('pulse-mobile-backdrop');
     if (openBtn && drawer && panel) {
+      const hiddenClass = panel.getAttribute('data-hidden-class') || '-translate-x-full';
       const setDrawer = (open) => {
         drawer.classList.toggle('pointer-events-none', !open);
         drawer.classList.toggle('opacity-0', !open);
         drawer.classList.toggle('opacity-100', open);
-        panel.classList.toggle('-translate-x-full', !open);
+        panel.classList.toggle(hiddenClass, !open);
         panel.classList.toggle('translate-x-0', open);
         drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
         openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');

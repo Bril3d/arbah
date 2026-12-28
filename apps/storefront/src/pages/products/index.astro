@@ -2,6 +2,7 @@
 import CatalogBrowser from '@/components/CatalogBrowser.astro';
 import UnavailableView from '@/components/UnavailableView.astro';
 import StoreLayout from '@/layouts/StoreLayout.astro';
+import { localizeProduct } from '@/i18n/config';
 import { fetchPublicProducts } from '@/lib/api-server';
 import { buildCanonicalUrl } from '@/lib/format';
 import { DEFAULT_CATALOG_PAGE_SIZE, parseCatalogPageParam } from '@/lib/pagination';
@@ -35,14 +36,16 @@ if (ctx.ok) {
     max_price: maxPrice,
   });
   if (res.ok && res.data) {
-    products = res.data.products ?? [];
+    products = (res.data.products ?? []).map((p) =>
+      localizeProduct(p, ctx.locale, ctx.localeConfig.default_locale),
+    );
     pagination = res.data.pagination ?? pagination;
   } else {
     errorMsg = res.errorMessage ?? 'Unable to load catalog items right now.';
   }
 }
 
-const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/products') : undefined;
+const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/products')) : undefined;
 ---
 
 {!ctx.ok ? (
@@ -50,20 +53,20 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/products') : un
 ) : (
   <StoreLayout
     ctx={ctx}
-    title={`Catalog — ${ctx.theme.brandName}`}
-    description={`Browse products at ${ctx.theme.brandName}.`}
+    title={`${ctx.theme.themeKey === 'pulse' ? ctx.t('catalog.pulseTitle') : ctx.t('catalog.title')} — ${ctx.theme.brandName}`}
+    description={ctx.t('catalog.subtitle', { currency: ctx.store.currency_code })}
     canonicalUrl={canonical}
     searchQuery={q}
   >
     {ctx.theme.themeKey === 'pulse' ? (
       <PulseCatalogView
         ctx={ctx}
-        heading="All drops"
-        description={`Current seasonal assortment priced in ${ctx.store.currency_code}.`}
+        heading={ctx.t('catalog.pulseTitle')}
+        description={ctx.t('catalog.pulseSubtitle', { currency: ctx.store.currency_code })}
         products={products}
         pagination={pagination}
         categories={ctx.categories}
-        basePath="/products"
+        basePath={ctx.localeHref('/products')}
         activeCategorySlug={category || undefined}
         q={q}
         sort={sort}
@@ -76,12 +79,12 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, '/products') : un
     ) : (
       <CatalogBrowser
         ctx={ctx}
-        heading="All products"
-        description={`Active assortment priced in ${ctx.store.currency_code}.`}
+        heading={ctx.t('catalog.title')}
+        description={ctx.t('catalog.subtitle', { currency: ctx.store.currency_code })}
         products={products}
         pagination={pagination}
         categories={ctx.categories}
-        basePath="/products"
+        basePath={ctx.localeHref('/products')}
         activeCategorySlug={category || undefined}
         q={q}
         sort={sort}

@@ -1,6 +1,9 @@
 ---
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
-import { buildProductImageFallback, formatMoney, formatPriceRange } from '@/lib/format';
+import { createTranslator } from '@/i18n';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized, formatPriceRangeLocalized } from '@/i18n/format';
+import { buildProductImageFallback } from '@/lib/format';
 import type { PublicProduct } from '@/lib/types';
 import { resolvePulseProductImage } from './demo-media';
 
@@ -10,6 +13,8 @@ interface Props {
   showSku?: boolean;
   showStockBadge?: boolean;
   index?: number;
+  locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
 }
 
 const {
@@ -17,12 +22,16 @@ const {
   showSku = false,
   showStockBadge = true,
   index,
+  locale = 'en',
+  defaultLocale = 'en',
 } = Astro.props;
 
-const priceLabel = formatPriceRange(product);
+const t = createTranslator(locale);
+const href = (path: string) => buildLocalizedPathname(path, locale, defaultLocale);
+const priceLabel = formatPriceRangeLocalized(product, locale);
 const compareAt =
   product.compare_at_price && product.price && Number(product.compare_at_price) > Number(product.price)
-    ? formatMoney(product.compare_at_price, product.currency_code)
+    ? formatMoneyLocalized(product.compare_at_price, product.currency_code, locale)
     : null;
 const variantCount = product.variants?.length ?? 0;
 const stockCount = product.available_quantity;
@@ -36,7 +45,7 @@ const finalAlt = hasMerchantImage ? (product.image_alt || product.name) : demoIm
 
 <article class="group flex flex-col h-full bg-surface">
   <a
-    href={`/products/${encodeURIComponent(product.slug)}`}
+    href={href(`/products/${encodeURIComponent(product.slug)}`)}
     class="relative block aspect-[3/4] overflow-hidden bg-muted border border-hairline"
   >
     {finalSrc ? (
@@ -52,25 +61,25 @@ const finalAlt = hasMerchantImage ? (product.image_alt || product.name) : demoIm
       />
     ) : (
       <div class="w-full h-full flex items-center justify-center text-[11px] font-bold uppercase tracking-widest text-ink-muted">
-        {product.brand || 'Item'}
+        {product.brand || t('cart.item')}
       </div>
     )}
 
     {compareAt && (
-      <span class="absolute top-2.5 left-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
-        Sale
+      <span class="absolute top-2.5 start-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
+        {t('common.sale')}
       </span>
     )}
 
     {showStockBadge && !product.in_stock && (
-      <span class="absolute bottom-2.5 left-2.5 bg-header text-header-ink px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-        Sold out
+      <span class="absolute bottom-2.5 start-2.5 bg-header text-header-ink px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+        {t('product.soldOut')}
       </span>
     )}
 
     {showStockBadge && product.in_stock && typeof stockCount === 'number' && stockCount > 0 && stockCount <= 5 && (
-      <span class="absolute bottom-2.5 left-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider tabular-nums">
-        {stockCount} left
+      <span class="absolute bottom-2.5 start-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tracking-wider tabular-nums">
+        {t('product.onlyLeft', { count: stockCount })}
       </span>
     )}
 
@@ -79,8 +88,8 @@ const finalAlt = hasMerchantImage ? (product.image_alt || product.name) : demoIm
       class="hidden lg:flex absolute inset-x-0 bottom-0 h-10 bg-header/95 text-accent px-3 items-center justify-between text-[11px] font-black uppercase tracking-[0.14em] translate-y-full group-hover:translate-y-0 transition-transform duration-200 ease-out"
       aria-hidden="true"
     >
-      <span>{product.in_stock ? 'View drop' : 'View archive'}</span>
-      <span>→</span>
+      <span>{t('common.viewAll')}</span>
+      <span class="rtl-flip">→</span>
     </span>
   </a>
 
@@ -93,12 +102,12 @@ const finalAlt = hasMerchantImage ? (product.image_alt || product.name) : demoIm
           </span>
         )}
         {showSku && product.sku && (
-          <span class="text-[10px] font-mono-code text-ink-muted truncate">{product.sku}</span>
+          <span dir="ltr" class="text-[10px] font-mono-code text-ink-muted truncate">{product.sku}</span>
         )}
       </div>
 
       <h3 class="text-sm font-bold leading-snug text-ink group-hover:underline">
-        <a href={`/products/${encodeURIComponent(product.slug)}`} class="line-clamp-2">
+        <a href={href(`/products/${encodeURIComponent(product.slug)}`)} class="line-clamp-2">
           {product.name}
         </a>
       </h3>
@@ -113,7 +122,7 @@ const finalAlt = hasMerchantImage ? (product.image_alt || product.name) : demoIm
       </div>
       {variantCount > 0 && (
         <span class="text-[10px] font-bold uppercase tracking-wider text-ink-muted tabular-nums">
-          {variantCount} opts
+          {variantCount}
         </span>
       )}
     </div>

@@ -4,6 +4,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { formatDateTime } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import type { InventoryItem } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,7 @@ const LOW_STOCK_THRESHOLD = 5;
 
 export function InventoryPage() {
   const { store, canManage, canOperate } = useStoreSession();
+  const { t } = useI18n();
   const qc = useQueryClient();
 
   const [search, setSearch] = useState('');
@@ -119,8 +121,8 @@ export function InventoryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inventory"
-        description="Inspect on-hand, reserved, and available quantities per product and review the immutable movement ledger."
+        title={t('commerce.catalog.inventory.title')}
+        description={t('commerce.catalog.inventory.subtitle')}
       />
 
       {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
@@ -151,7 +153,7 @@ export function InventoryPage() {
                       key={p.id}
                       type="button"
                       onClick={() => setSelectedProductId(p.id)}
-                      className={`w-full text-left px-3 py-2.5 text-sm transition-colors flex items-center justify-between gap-2 ${
+                      className={`w-full text-start px-3 py-2.5 text-sm transition-colors flex items-center justify-between gap-2 ${
                         active ? 'bg-primary text-primary-foreground font-medium' : 'hover:bg-muted'
                       }`}
                     >
@@ -207,12 +209,12 @@ export function InventoryPage() {
                       <TableHeader>
                         <TableRow>
                           <TableHead>SKU / Scope</TableHead>
-                          <TableHead className="text-right">On hand</TableHead>
-                          <TableHead className="text-right">Reserved</TableHead>
-                          <TableHead className="text-right">Available</TableHead>
+                          <TableHead className="text-end">On hand</TableHead>
+                          <TableHead className="text-end">Reserved</TableHead>
+                          <TableHead className="text-end">Available</TableHead>
                           <TableHead>Track</TableHead>
                           <TableHead>Backorder</TableHead>
-                          {canOperate && <TableHead className="text-right">Adjust</TableHead>}
+                          {canOperate && <TableHead className="text-end">Adjust</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -228,11 +230,11 @@ export function InventoryPage() {
                                   </Badge>
                                 )}
                               </TableCell>
-                              <TableCell className="text-right tabular-nums">{item.stock_quantity}</TableCell>
-                              <TableCell className="text-right tabular-nums text-muted-foreground">
+                              <TableCell className="text-end tabular-nums">{item.stock_quantity}</TableCell>
+                              <TableCell className="text-end tabular-nums text-muted-foreground">
                                 {item.reserved_quantity}
                               </TableCell>
-                              <TableCell className="text-right tabular-nums font-semibold">
+                              <TableCell className="text-end tabular-nums font-semibold">
                                 {item.available_quantity}
                               </TableCell>
                               <TableCell>
@@ -262,7 +264,7 @@ export function InventoryPage() {
                                 />
                               </TableCell>
                               {canOperate && (
-                                <TableCell className="text-right">
+                                <TableCell className="text-end">
                                   <Button size="sm" variant="outline" onClick={() => openAdjust(item)}>
                                     <SlidersHorizontal className="h-3.5 w-3.5" />
                                     Adjust
@@ -296,8 +298,8 @@ export function InventoryPage() {
                         <TableRow>
                           <TableHead>When</TableHead>
                           <TableHead>Type</TableHead>
-                          <TableHead className="text-right">Delta</TableHead>
-                          <TableHead className="text-right">Before → After</TableHead>
+                          <TableHead className="text-end">Delta</TableHead>
+                          <TableHead className="text-end">Before → After</TableHead>
                           <TableHead>Reason</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -311,13 +313,13 @@ export function InventoryPage() {
                               <Badge variant="outline">{mv.movement_type}</Badge>
                             </TableCell>
                             <TableCell
-                              className={`text-right font-mono text-xs font-semibold tabular-nums ${
+                              className={`text-end font-mono text-xs font-semibold tabular-nums ${
                                 mv.delta > 0 ? 'text-success' : 'text-destructive'
                               }`}
                             >
                               {mv.delta > 0 ? `+${mv.delta}` : mv.delta}
                             </TableCell>
-                            <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+                            <TableCell className="text-end font-mono text-xs tabular-nums text-muted-foreground">
                               {mv.quantity_before} → {mv.quantity_after}
                             </TableCell>
                             <TableCell className="text-xs">{mv.reason || '—'}</TableCell>

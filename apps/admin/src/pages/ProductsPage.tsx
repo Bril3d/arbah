@@ -275,8 +275,8 @@ export function ProductsPage() {
                 <TableHead>Type</TableHead>
                 <TableHead>SKU</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="text-right">Price</TableHead>
-                {canManage && <TableHead className="text-right">Actions</TableHead>}
+                <TableHead className="text-end">Price</TableHead>
+                {canManage && <TableHead className="text-end">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -309,13 +309,13 @@ export function ProductsPage() {
                       {product.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums text-sm">
+                  <TableCell className="text-end tabular-nums text-sm">
                     {product.product_type === 'variable'
                       ? 'Per variant'
                       : formatMoney(product.price, product.currency_code || store.currency_code)}
                   </TableCell>
                   {canManage && (
-                    <TableCell className="text-right">
+                    <TableCell className="text-end">
                       <div className="inline-flex items-center gap-1.5">
                         <Button asChild size="sm" variant="ghost">
                           <Link

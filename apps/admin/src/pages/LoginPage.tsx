@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
+import { useI18n } from '@/i18n';
+import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -28,6 +30,7 @@ type RegisterValues = z.infer<typeof registerSchema>;
 
 export function LoginPage() {
   const { login, register: registerAccount, sessionExpired, clearSessionExpired } = useAuth();
+  const { t, dir } = useI18n();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { redirect?: string };
 
@@ -76,27 +79,30 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-6">
+    <div dir={dir} className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md space-y-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold">
-              A
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <div className="h-7 w-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold">
+                A
+              </div>
+              <span className="text-base font-semibold tracking-tight text-foreground">
+                {t('common.brand.name')} — {t('common.brand.consoleTitle')}
+              </span>
             </div>
-            <span className="text-base font-semibold tracking-tight text-foreground">
-              Arbah Merchant Console
-            </span>
+            <p className="text-xs text-muted-foreground">
+              {t('common.auth.loginSubtitle')}
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Server-side HttpOnly session authentication with tenant-isolated store access.
-          </p>
+          <LanguageSelector />
         </div>
 
         {sessionExpired && (
           <InlineBanner
             tone="warning"
-            title="Session expired"
-            message="Your session ended or was revoked. Sign in again to continue."
+            title={t('common.auth.sessionExpired')}
+            message={t('common.auth.sessionExpired')}
           />
         )}
         {errorMsg && <InlineBanner tone="error" message={errorMsg} />}
@@ -104,28 +110,30 @@ export function LoginPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>{tab === 'login' ? 'Sign in to your account' : 'Create merchant account'}</CardTitle>
+            <CardTitle>{tab === 'login' ? t('common.auth.loginTitle') : t('common.auth.registerTitle')}</CardTitle>
             <CardDescription>
               {tab === 'login'
-                ? 'Access stores where you hold owner, admin, or staff membership.'
-                : 'Register a platform user to create a new business tenant or accept store membership.'}
+                ? t('common.auth.loginSubtitle')
+                : t('common.auth.registerSubtitle')}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs value={tab} onValueChange={(v) => setTab(v as 'login' | 'register')}>
+            <Tabs dir={dir} value={tab} onValueChange={(v) => setTab(v as 'login' | 'register')}>
               <TabsList className="grid grid-cols-2 w-full mb-4">
-                <TabsTrigger value="login">Sign in</TabsTrigger>
-                <TabsTrigger value="register">Register</TabsTrigger>
+                <TabsTrigger value="login">{t('common.actions.signIn')}</TabsTrigger>
+                <TabsTrigger value="register">{t('common.auth.registerTab')}</TabsTrigger>
               </TabsList>
 
               <TabsContent value="login">
                 <form onSubmit={loginForm.handleSubmit(onLogin)} className="space-y-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="login-email">Email</Label>
+                    <Label htmlFor="login-email">{t('common.auth.email')}</Label>
                     <Input
                       id="login-email"
                       type="email"
+                      dir="ltr"
                       autoComplete="email"
+                      placeholder={t('common.auth.emailPlaceholder')}
                       {...loginForm.register('email')}
                     />
                     {loginForm.formState.errors.email && (
@@ -134,11 +142,12 @@ export function LoginPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="login-password">Password</Label>
+                    <Label htmlFor="login-password">{t('common.auth.password')}</Label>
                     <Input
                       id="login-password"
                       type="password"
                       autoComplete="current-password"
+                      placeholder={t('common.auth.passwordPlaceholder')}
                       {...loginForm.register('password')}
                     />
                     {loginForm.formState.errors.password && (
@@ -147,7 +156,7 @@ export function LoginPage() {
                   </div>
 
                   <Button type="submit" className="w-full" disabled={loginForm.formState.isSubmitting}>
-                    {loginForm.formState.isSubmitting ? 'Signing in…' : 'Sign in'}
+                    {loginForm.formState.isSubmitting ? t('common.actions.signingIn') : t('common.actions.signIn')}
                   </Button>
                 </form>
               </TabsContent>

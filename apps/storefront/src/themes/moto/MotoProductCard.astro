@@ -42,7 +42,7 @@ const compareEligible =
 <article class={`group flex flex-col border border-hairline bg-surface card-radius overflow-hidden transition-colors hover:border-ink ${featured ? 'md:flex-row' : ''}`}>
   <a
     href={`/products/${encodeURIComponent(product.slug)}`}
-    class={`block bg-muted relative overflow-hidden shrink-0 border-b border-hairline ${featured ? 'md:w-1/2 md:border-b-0 md:border-r aspect-[4/3]' : 'aspect-[4/3]'}`}
+    class={`block bg-muted relative overflow-hidden shrink-0 border-b border-hairline ${featured ? 'md:w-1/2 md:border-b-0 md:border-e aspect-[4/3]' : 'aspect-[4/3]'}`}
   >
     {hasImage ? (
       <ResponsiveImage
@@ -93,7 +93,7 @@ const compareEligible =
 
     {hasImage && showStockBadge && (
       <span
-        class={`absolute top-2.5 left-2.5 px-2 py-0.5 text-[11px] font-semibold border border-hairline bg-surface/95 control-radius ${
+        class={`absolute top-2.5 start-2.5 px-2 py-0.5 text-[11px] font-semibold border border-hairline bg-surface/95 control-radius ${
           product.in_stock ? 'text-success' : 'text-danger'
         }`}
       >

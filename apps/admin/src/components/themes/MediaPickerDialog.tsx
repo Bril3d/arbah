@@ -73,7 +73,7 @@ export function MediaPickerDialog({
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[55vh] overflow-y-auto pr-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[55vh] overflow-y-auto pe-1">
             {assets.map((asset) => {
               const isSelected = Boolean(selectedUrl && asset.url === selectedUrl);
               const isDisabled = disabledSet.has(asset.id);
@@ -86,7 +86,7 @@ export function MediaPickerDialog({
                     onSelect(asset);
                     onOpenChange(false);
                   }}
-                  className={`group relative text-left rounded-md border bg-card overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors ${
+                  className={`group relative text-start rounded-md border bg-card overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors ${
                     isDisabled
                       ? 'opacity-50 cursor-not-allowed border-border'
                       : isSelected
@@ -102,7 +102,7 @@ export function MediaPickerDialog({
                       loading="lazy"
                     />
                     {isSelected && (
-                      <span className="absolute top-2 right-2 h-6 w-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow">
+                      <span className="absolute top-2 end-2 h-6 w-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow">
                         <Check className="h-3.5 w-3.5" />
                       </span>
                     )}

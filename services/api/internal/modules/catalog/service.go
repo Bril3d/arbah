@@ -79,6 +79,8 @@ func (s *Service) SetCache(helper *cache.Helper, ttls CacheTTLs) {
 func (s *Service) invalidateCatalogCache(ctx context.Context, storeID string) {
 	if s.cacheHelper != nil && s.cacheHelper.Enabled() {
 		_ = s.cacheHelper.BumpVersion(ctx, productListCacheName, storeID, catalogCacheScope)
+		_ = s.cacheHelper.BumpVersion(ctx, productDetailCacheName, storeID, catalogCacheScope)
+		_ = s.cacheHelper.BumpVersion(ctx, categoriesCacheName, storeID, catalogCacheScope)
 	}
 }
 

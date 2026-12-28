@@ -13,7 +13,12 @@ export function findMatchingVariant(
   );
 }
 
-export function useProductPurchase(product: PublicProduct) {
+export interface ProductPurchaseMessages {
+  addError?: string;
+  addNetworkError?: string;
+}
+
+export function useProductPurchase(product: PublicProduct, messages?: ProductPurchaseMessages) {
   const variants = product.variants ?? [];
   const optionAxes = useMemo(() => extractOptionAxes(variants), [variants]);
 
@@ -105,7 +110,7 @@ export function useProductPurchase(product: PublicProduct) {
 
       const body = (await resp.json().catch(() => ({}))) as { cart?: Cart } & ApiErrorPayload;
       if (!resp.ok || !body.cart) {
-        setErrorMsg(body.error?.message ?? 'Unable to add this item to your cart.');
+        setErrorMsg(body.error?.message ?? messages?.addError ?? 'Unable to add this item to your cart.');
         return;
       }
 
@@ -116,7 +121,7 @@ export function useProductPurchase(product: PublicProduct) {
         }),
       );
     } catch {
-      setErrorMsg('Network error while adding to your cart. Please try again.');
+      setErrorMsg(messages?.addNetworkError ?? 'Network error while adding to your cart. Please try again.');
     } finally {
       setSubmitting(false);
     }

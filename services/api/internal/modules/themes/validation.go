@@ -242,6 +242,12 @@ func ValidateThemeConfig(reg *ThemeRegistry, themeKey ThemeKey, doc ThemeConfigD
 		},
 	}
 
+	translations, err := validateThemeTranslations(doc.Translations)
+	if err != nil {
+		return ThemeConfigDocument{}, nil, err
+	}
+	out.Translations = translations
+
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return ThemeConfigDocument{}, nil, fmt.Errorf("%w: serialize theme config: %v", ErrInvalidInput, err)

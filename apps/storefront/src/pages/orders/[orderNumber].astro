@@ -98,7 +98,7 @@ const billingAddr = order?.addresses.find((a) => a.address_type === 'billing');
                   <div class="space-y-1">
                     <div class="font-medium text-ink">{item.product_name}</div>
                     <div class="text-xs text-ink-muted tabular-nums">
-                      SKU: {item.sku} · Qty {item.quantity} × {formatMoney(item.unit_price, item.currency_code)}
+                      {ctx.t('product.sku')}: <bdi dir="ltr">{item.sku}</bdi> · {ctx.t('checkout.qtyShort', { qty: item.quantity })} × <bdi dir="ltr">{formatMoney(item.unit_price, item.currency_code)}</bdi>
                     </div>
                     {item.variant_description && (
                       <div class="text-xs text-ink-muted">{item.variant_description}</div>
@@ -162,7 +162,7 @@ const billingAddr = order?.addresses.find((a) => a.address_type === 'billing');
                   <li class="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline/60 pb-2 last:border-b-0">
                     <div>
                       <span class="font-medium text-ink">{ev.order_status}</span>
-                      {ev.reason && <span class="text-xs text-ink-muted ml-2">— {ev.reason}</span>}
+                      {ev.reason && <span class="text-xs text-ink-muted ms-2">— {ev.reason}</span>}
                     </div>
                     <span class="text-xs text-ink-muted tabular-nums">
                       {formatTimestamp(ev.created_at, ctx.store.time_zone)}

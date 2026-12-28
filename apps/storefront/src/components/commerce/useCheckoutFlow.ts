@@ -33,11 +33,24 @@ export function emptyAddress(country = 'US', region = '', postal = ''): AddressS
   };
 }
 
+export interface CheckoutFlowMessages {
+  shippingLookupError?: string;
+  noShippingForZone?: (zone: string) => string;
+  noShippingZone?: (country: string) => string;
+  shippingCheckFailed?: string;
+  discountApplyError?: string;
+  phoneRequired?: string;
+  errorBanner?: string;
+  networkError?: string;
+  orderPathPrefix?: string;
+}
+
 export function useCheckoutFlow(
   initialCart: Cart | null,
   paymentMethods: PublicPaymentMethod[],
   storeCurrency: string,
   defaultCountry = 'US',
+  messages?: CheckoutFlowMessages,
 ) {
   const [cart, setCart] = useState<Cart | null>(initialCart);
   const [customerName, setCustomerName] = useState('');
@@ -180,7 +193,7 @@ export function useCheckoutFlow(
       if (!resp.ok) {
         setShippingMethods([]);
         setShippingZoneName(null);
-        setRatesNote(data.error?.message ?? 'Unable to look up shipping rates.');
+        setRatesNote(data.error?.message ?? messages?.shippingLookupError ?? 'Unable to look up shipping rates.');
         return;
       }
 
@@ -192,8 +205,12 @@ export function useCheckoutFlow(
         setSelectedShippingMethodId('');
         setRatesNote(
           data.zone
-            ? `No shipping methods enabled for ${data.zone.name}.`
-            : `No shipping zone configured for ${cleanCountry}.`,
+            ? (messages?.noShippingForZone
+                ? messages.noShippingForZone(data.zone.name)
+                : `No shipping methods enabled for ${data.zone.name}.`)
+            : (messages?.noShippingZone
+                ? messages.noShippingZone(cleanCountry)
+                : `No shipping zone configured for ${cleanCountry}.`),
         );
         return;
       }
@@ -207,7 +224,7 @@ export function useCheckoutFlow(
         await syncCartEstimate(cleanCountry, region.trim(), postal.trim(), chosen);
       }
     } catch {
-      setRatesNote('Failed to check shipping options.');
+      setRatesNote(messages?.shippingCheckFailed ?? 'Failed to check shipping options.');
     } finally {
       setLoadingRates(false);
     }
@@ -240,7 +257,7 @@ export function useCheckoutFlow(
       });
       const data = (await resp.json().catch(() => ({}))) as { cart?: Cart } & ApiErrorPayload;
       if (!resp.ok || !data.cart) {
-        setErrorMsg(data.error?.message ?? 'Discount code could not be applied.');
+        setErrorMsg(data.error?.message ?? messages?.discountApplyError ?? 'Discount code could not be applied.');
         return;
       }
       setCart(data.cart);
@@ -274,7 +291,7 @@ export function useCheckoutFlow(
 
     const cleanPhone = customerPhone.trim();
     if (!cleanPhone) {
-      setErrorMsg('Phone number is required to place your order.');
+      setErrorMsg(messages?.phoneRequired ?? 'Phone number is required to place your order.');
       return;
     }
 
@@ -323,15 +340,23 @@ export function useCheckoutFlow(
       } & ApiErrorPayload;
 
       if (!resp.ok || !data.order) {
-        setErrorMsg(data.error?.message ?? 'Order could not be placed. Verify all details and try again.');
+        setErrorMsg(
+          data.error?.message ??
+            messages?.errorBanner ??
+            'Order could not be placed. Verify all details and try again.',
+        );
         setSubmitting(false);
         return;
       }
 
       window.dispatchEvent(new CustomEvent('arbah:cart-updated', { detail: { itemCount: 0 } }));
-      window.location.assign(`/orders/${encodeURIComponent(data.order.order_number)}?placed=1`);
+      const prefix = messages?.orderPathPrefix ?? '/orders';
+      window.location.assign(`${prefix}/${encodeURIComponent(data.order.order_number)}?placed=1`);
     } catch {
-      setErrorMsg('Network error submitting your order. Please retry safely — duplicate orders are protected.');
+      setErrorMsg(
+        messages?.networkError ??
+          'Network error submitting your order. Please retry safely — duplicate orders are protected.',
+      );
       setSubmitting(false);
     }
   }

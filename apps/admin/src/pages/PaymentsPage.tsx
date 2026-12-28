@@ -3,8 +3,8 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/lib/admin-api';
 import { ApiError } from '@/lib/api-client';
-import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import type { Payment } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,7 @@ function stateBadgeVariant(state: string): 'success' | 'destructive' | 'outline'
 
 export function PaymentsPage() {
   const { store, canManage } = useStoreSession();
+  const { t, formatMoney, formatDateTime } = useI18n();
   const qc = useQueryClient();
   const [txPage, setTxPage] = useState(1);
 
@@ -165,8 +166,8 @@ export function PaymentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Payments"
-        description="Configure Cash on Delivery and verify or record manual collections and refunds."
+        title={t('commerce.payments.title')}
+        description={t('commerce.payments.subtitle')}
       />
 
       {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
@@ -239,13 +240,13 @@ export function PaymentsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="text-right">Returned / Remaining</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('commerce.payments.columns.order')}</TableHead>
+                  <TableHead>{t('commerce.payments.columns.method')}</TableHead>
+                  <TableHead>{t('commerce.payments.columns.status')}</TableHead>
+                  <TableHead className="text-end">{t('commerce.payments.columns.amount')}</TableHead>
+                  <TableHead className="text-end">{t('commerce.payments.columns.remaining')}</TableHead>
+                  <TableHead>{t('commerce.payments.columns.date')}</TableHead>
+                  <TableHead className="text-end">{t('commerce.payments.columns.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -285,10 +286,10 @@ export function PaymentsPage() {
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">
+                      <TableCell className="text-end font-medium tabular-nums">
                         {formatMoney(p.amount, p.currency_code)}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
+                      <TableCell className="text-end tabular-nums text-xs text-muted-foreground">
                         <div>
                           Ref: {formatMoney(p.refunded_amount, p.currency_code)}
                           {p.reversed_amount && !isZeroAmountString(p.reversed_amount)
@@ -310,7 +311,7 @@ export function PaymentsPage() {
                       <TableCell className="text-xs text-muted-foreground tabular-nums">
                         {formatDateTime(p.created_at, store.time_zone)}
                       </TableCell>
-                      <TableCell className="text-right space-x-2">
+                      <TableCell className="text-end space-x-2">
                         {p.payment_method === 'cod' && p.status === 'pending' && (
                           <Button
                             size="sm"
@@ -451,7 +452,7 @@ export function PaymentsPage() {
                         <TableHead>Order</TableHead>
                         <TableHead>Type</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead className="text-end">Amount</TableHead>
                         <TableHead>Reason</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -468,7 +469,7 @@ export function PaymentsPage() {
                               {tx.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-right text-xs font-medium tabular-nums">
+                          <TableCell className="text-end text-xs font-medium tabular-nums">
                             {tx.direction === 'outflow' ? '-' : '+'}
                             {formatMoney(tx.amount, tx.currency_code)}
                           </TableCell>

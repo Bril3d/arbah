@@ -8,6 +8,8 @@ interface Props {
 const { ctx } = Astro.props;
 const topCategories = ctx.categories.filter((c) => !c.parent_id).slice(0, 4);
 const footer = ctx.theme.footer;
+const { t, localeHref } = ctx;
+const year = new Date().getUTCFullYear();
 ---
 
 <footer class="border-t border-hairline bg-surface mt-16">
@@ -25,19 +27,19 @@ const footer = ctx.theme.footer;
         </p>
       )}
       {footer.show_store_meta && (
-        <p class="text-xs text-ink-muted tabular-nums pt-1">
+        <p class="text-xs text-ink-muted tabular-nums pt-1" dir="ltr">
           {ctx.store.domain} · {ctx.store.currency_code} · {ctx.store.time_zone}
         </p>
       )}
     </div>
 
     <div class="md:col-span-4 space-y-2.5 text-sm">
-      <div class="font-semibold text-ink">Catalog</div>
+      <div class="font-semibold text-ink">{t('footer.shop')}</div>
       <ul class="space-y-2 text-ink-muted">
-        <li><a href="/products" class="hover:text-ink transition-colors">All products</a></li>
+        <li><a href={localeHref('/products')} class="hover:text-ink transition-colors">{t('common.allProducts')}</a></li>
         {topCategories.map((cat) => (
           <li>
-            <a href={`/categories/${encodeURIComponent(cat.slug)}`} class="hover:text-ink transition-colors">
+            <a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="hover:text-ink transition-colors">
               {cat.name}
             </a>
           </li>
@@ -46,12 +48,17 @@ const footer = ctx.theme.footer;
     </div>
 
     <div class="md:col-span-3 space-y-2.5 text-sm">
-      <div class="font-semibold text-ink">Orders & checkout</div>
+      <div class="font-semibold text-ink">{t('footer.support')}</div>
       <ul class="space-y-2 text-ink-muted">
-        <li><a href="/cart" class="hover:text-ink transition-colors">Shopping cart</a></li>
-        <li><a href="/checkout" class="hover:text-ink transition-colors">Guest checkout</a></li>
-        <li><a href="/orders/lookup" class="hover:text-ink transition-colors">Track order</a></li>
+        <li><a href={localeHref('/cart')} class="hover:text-ink transition-colors">{t('cart.title')}</a></li>
+        <li><a href={localeHref('/checkout')} class="hover:text-ink transition-colors">{t('nav.checkout')}</a></li>
+        <li><a href={localeHref('/orders/lookup')} class="hover:text-ink transition-colors">{t('nav.trackOrder')}</a></li>
       </ul>
+    </div>
+  </div>
+  <div class="border-t border-hairline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-xs text-ink-muted">
+      © {year} {ctx.theme.brandName}. {t('footer.allRightsReserved')}
     </div>
   </div>
 </footer>
