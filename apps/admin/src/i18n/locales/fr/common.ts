@@ -97,6 +97,7 @@ export const common = {
     items: {
       overview: 'Vue d’ensemble',
       orders: 'Commandes',
+      shipments: 'Expéditions',
       products: 'Produits',
       categories: 'Catégories',
       inventory: 'Inventaire',

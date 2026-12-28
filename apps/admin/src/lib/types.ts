@@ -929,6 +929,7 @@ export interface Shipment {
   label_url?: string | null;
   label_content_type?: string | null;
   attempt_count: number;
+  needs_reconciliation?: boolean;
   last_error?: string;
   last_synced_at?: string | null;
   shipped_at?: string | null;

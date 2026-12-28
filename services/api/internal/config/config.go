@@ -199,6 +199,8 @@ type WorkerConfig struct {
 type DeliveryConfig struct {
 	CredentialsKey   string
 	CredentialsKeyID string
+	// Optional comma-separated "keyID:base64Key" pairs for zero-downtime decryption during rotation.
+	LegacyKeys map[string]string
 }
 
 // Config holds validated runtime settings for the API server.
@@ -228,6 +230,22 @@ type Config struct {
 // Load reads and validates configuration from process environment variables.
 func Load() (Config, error) {
 	return LoadFromLookup(os.LookupEnv)
+}
+
+func parseDeliveryLegacyKeys(raw string) (map[string]string, error) {
+	out := make(map[string]string)
+	for _, entry := range strings.Split(raw, ",") {
+		part := strings.TrimSpace(entry)
+		if part == "" {
+			continue
+		}
+		kv := strings.SplitN(part, ":", 2)
+		if len(kv) != 2 || strings.TrimSpace(kv[0]) == "" || strings.TrimSpace(kv[1]) == "" {
+			return nil, errors.New("DELIVERY_CREDENTIALS_LEGACY_KEYS entries must be keyID:base64Key")
+		}
+		out[strings.TrimSpace(kv[0])] = strings.TrimSpace(kv[1])
+	}
+	return out, nil
 }
 
 // LoadFromLookup reads and validates configuration using the provided lookup function.
@@ -803,6 +821,14 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		cfg.Delivery.CredentialsKeyID = strings.TrimSpace(raw)
 	} else {
 		cfg.Delivery.CredentialsKeyID = "k1"
+	}
+	if raw, ok := lookup("DELIVERY_CREDENTIALS_LEGACY_KEYS"); ok && strings.TrimSpace(raw) != "" {
+		parsed, pErr := parseDeliveryLegacyKeys(raw)
+		if pErr != nil {
+			errs = append(errs, pErr)
+		} else {
+			cfg.Delivery.LegacyKeys = parsed
+		}
 	}
 
 	redisEnabledSet := false

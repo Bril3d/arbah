@@ -376,12 +376,12 @@ export function SettingsPage() {
 
           <InlineBanner
             tone="info"
-            title="Delivery Companies"
-            message="Connect your own Tunisian carrier accounts (Navex, First Delivery Group) to create shipments, print labels, and track COD deliveries."
+            title={t('settings.delivery.title')}
+            message={t('settings.delivery.bannerMessage')}
             action={
               <Button asChild size="sm" variant="outline">
                 <Link to="/stores/$storeId/settings/delivery" params={{ storeId: store.id }}>
-                  Manage carriers
+                  {t('settings.delivery.manageCarriers')}
                 </Link>
               </Button>
             }

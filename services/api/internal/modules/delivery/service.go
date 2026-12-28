@@ -349,8 +349,22 @@ func (s *Service) CreateShipment(ctx context.Context, sc middleware.StoreContext
 	}
 	rawIdemp := strings.TrimSpace(input.IdempotencyKey)
 	if rawIdemp == "" {
-		// Default stable idempotency key per (order, integration) prevents duplicate double-click packages.
-		rawIdemp = fmt.Sprintf("order:%s:integration:%s", normOrderID, normIntID)
+		// Active-aware attempt key:
+		// - While an active shipment exists for (order, integration), return it idempotently (prevents double clicks).
+		// - When the latest attempt is creation_failed or cancelled, derive a monotonic attempt key so
+		//   legitimate retry/replacement works while preserving the UNIQUE (store_id, idempotency_key_hash) constraint.
+		latest, count, lErr := s.repo.GetLatestShipmentAttempt(ctx, sc, normOrderID, normIntID)
+		if lErr != nil {
+			return Shipment{}, false, lErr
+		}
+		if latest != nil && latest.Status != StatusCreationFailed && latest.Status != StatusCancelled {
+			return *latest, false, nil
+		}
+		if count > 0 {
+			rawIdemp = fmt.Sprintf("order:%s:integration:%s:attempt:%d", normOrderID, normIntID, count+1)
+		} else {
+			rawIdemp = fmt.Sprintf("order:%s:integration:%s", normOrderID, normIntID)
+		}
 	}
 	if len(rawIdemp) > maxIdempotencyKeyLen {
 		return Shipment{}, false, fmt.Errorf("%w: idempotency_key too long", ErrInvalidInput)
@@ -660,6 +674,13 @@ func (s *Service) ProcessWebhook(ctx context.Context, providerID, integrationID,
 		}
 	}
 
+	if strings.TrimSpace(signingSecret) == "" {
+		if s.observer != nil {
+			s.observer.ObserveDeliveryWebhook(info.ID, "missing_secret")
+		}
+		return 0, fmt.Errorf("%w: webhook signing secret not configured", ErrInvalidSignature)
+	}
+
 	events, err := verifier.VerifyAndParseWebhook(ctx, req, signingSecret)
 	if err != nil {
 		if s.observer != nil {
@@ -720,6 +741,116 @@ func (s *Service) ProcessWebhook(ctx context.Context, providerID, integrationID,
 		s.observer.ObserveDeliveryWebhook(info.ID, "ok")
 	}
 	return applied, nil
+}
+
+// ReconcileShipmentCOD records a merchant-verified carrier COD collection or remittance
+// (supports cumulative "set" or additive partial "add" deltas) with an immutable audit event.
+// Does NOT insert rows into the customer payment_transactions ledger.
+func (s *Service) ReconcileShipmentCOD(ctx context.Context, sc middleware.StoreContext, shipmentID string, input CODReconciliationInput) (Shipment, bool, error) {
+	normID, ok := normalizeUUID(shipmentID)
+	if !ok {
+		return Shipment{}, false, fmt.Errorf("%w: valid shipment id is required", ErrInvalidInput)
+	}
+	sh, err := s.repo.GetShipment(ctx, sc, normID)
+	if err != nil {
+		return Shipment{}, false, err
+	}
+	expMinor, err := parseMoneyMinor(sh.CODExpectedAmount)
+	if err != nil {
+		return Shipment{}, false, err
+	}
+	if expMinor == 0 {
+		return Shipment{}, false, fmt.Errorf("%w: shipment has no expected COD amount", ErrConflict)
+	}
+	mode := strings.ToLower(strings.TrimSpace(input.Mode))
+	if mode == "" {
+		mode = "add"
+	}
+	if mode != "add" && mode != "set" {
+		return Shipment{}, false, fmt.Errorf("%w: mode must be add or set", ErrInvalidInput)
+	}
+	colIn := strings.TrimSpace(input.CollectedAmount)
+	remIn := strings.TrimSpace(input.RemittedAmount)
+	if colIn == "" && remIn == "" {
+		return Shipment{}, false, fmt.Errorf("%w: collected_amount or remitted_amount is required", ErrInvalidInput)
+	}
+
+	curColMinor := int64(0)
+	if sh.CODCollectedAmount != nil {
+		curColMinor, err = parseMoneyMinor(*sh.CODCollectedAmount)
+		if err != nil {
+			return Shipment{}, false, err
+		}
+	}
+	curRemMinor := int64(0)
+	if sh.CODRemittedAmount != nil {
+		curRemMinor, err = parseMoneyMinor(*sh.CODRemittedAmount)
+		if err != nil {
+			return Shipment{}, false, err
+		}
+	}
+
+	nextColStr := ""
+	if colIn != "" {
+		d, pErr := parseMoneyMinor(colIn)
+		if pErr != nil {
+			return Shipment{}, false, pErr
+		}
+		if mode == "add" {
+			nextColStr = formatMoneyMinor(curColMinor + d)
+		} else {
+			nextColStr = formatMoneyMinor(d)
+		}
+	} else if sh.CODCollectedAmount != nil {
+		nextColStr = formatMoneyMinor(curColMinor)
+	}
+
+	nextRemStr := ""
+	if remIn != "" {
+		d, pErr := parseMoneyMinor(remIn)
+		if pErr != nil {
+			return Shipment{}, false, pErr
+		}
+		if mode == "add" {
+			nextRemStr = formatMoneyMinor(curRemMinor + d)
+		} else {
+			nextRemStr = formatMoneyMinor(d)
+		}
+	} else if sh.CODRemittedAmount != nil {
+		nextRemStr = formatMoneyMinor(curRemMinor)
+	}
+
+	nextCODStatus, err := EvaluateCODStatus(sh.CODExpectedAmount, nextColStr, nextRemStr, true)
+	if err != nil {
+		return Shipment{}, false, err
+	}
+	evType := EventCODCollected
+	if nextCODStatus == CODStatusRemitted {
+		evType = EventCODRemitted
+	} else if nextCODStatus == CODStatusDiscrepancy {
+		evType = EventCODDiscrepancy
+	} else if remIn != "" {
+		evType = EventCODRemitted
+	}
+
+	msg := strings.TrimSpace(input.Note)
+	if msg == "" {
+		msg = fmt.Sprintf("Manual COD reconciliation (%s)", mode)
+	}
+	return s.repo.ApplyShipmentEvent(ctx, sc, ApplyShipmentEventParams{
+		ShipmentID:         sh.ID,
+		EventType:          evType,
+		ProviderEventID:    strings.TrimSpace(input.EventReference),
+		ProviderStatus:     sh.ProviderStatus,
+		Source:             SourceMerchant,
+		Message:            msg,
+		Metadata:           map[string]any{"mode": mode, "collected_total": nextColStr, "remitted_total": nextRemStr},
+		CODCollectedAmount: nextColStr,
+		CODRemittedAmount:  nextRemStr,
+		CODStatus:          nextCODStatus,
+		OccurredAt:         s.now(),
+		SyncOrder:          false,
+	})
 }
 
 func (s *Service) buildClientForIntegration(ctx context.Context, sc middleware.StoreContext, integrationID string, requireEnabled bool) (DeliveryIntegration, Provider, Client, error) {

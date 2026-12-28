@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { I18nProvider } from '@/i18n';
 import { DeliverySettingsPage } from './DeliverySettingsPage';
 import { OrderDeliveryCard } from '@/components/orders/OrderDeliveryCard';
 import { adminApi } from '@/lib/admin-api';
@@ -93,9 +94,14 @@ const connectedIntegration: DeliveryIntegration = {
   updated_at: '2026-12-20T10:00:00Z',
 };
 
-function wrap(ui: React.ReactElement) {
+function wrap(ui: React.ReactElement, locale: 'en' | 'fr' | 'ar' = 'en') {
+  window.localStorage.setItem('arbah_admin_locale', locale);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  return render(
+    <I18nProvider>
+      <QueryClientProvider client={qc}>{ui}</QueryClientProvider>
+    </I18nProvider>,
+  );
 }
 
 describe('DeliverySettingsPage', () => {
@@ -173,5 +179,52 @@ describe('OrderDeliveryCard', () => {
     await waitFor(() => expect(screen.getByText('NVX-001')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: /Track/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Cancel/i })).toBeDisabled();
+  });
+
+  it('renders Arabic RTL layout with LTR bdi isolation on tracking numbers', async () => {
+    vi.spyOn(adminApi, 'listDeliveryProviders').mockResolvedValue({ providers: [unavailableNavex] });
+    vi.spyOn(adminApi, 'listDeliveryIntegrations').mockResolvedValue({ integrations: [] });
+    vi.spyOn(adminApi, 'listShipments').mockResolvedValue({
+      shipments: [
+        {
+          id: 'sh-ar-1',
+          tenant_id: 'tenant-1',
+          store_id: 'store-1',
+          order_id: 'ord-ar-1',
+          integration_id: 'int-1',
+          provider_id: 'navex',
+          tracking_number: 'NVX-998-TN',
+          provider_status: 'IN_TRANSIT',
+          status: 'in_transit',
+          currency_code: 'TND',
+          cod_expected_amount: '125.00',
+          cod_status: 'pending_collection',
+          attempt_count: 1,
+          created_at: '2026-12-20T10:00:00Z',
+          updated_at: '2026-12-20T10:00:00Z',
+        },
+      ],
+      pagination: { page: 1, limit: 20, total: 1 },
+    });
+    const ord = {
+      id: 'ord-ar-1',
+      order_number: 'ORD-AR-01',
+      order_status: 'confirmed',
+      payment_status: 'pending',
+      customer_name: 'أميرة',
+      customer_phone: '+21655123456',
+      currency_code: 'TND',
+      shipping_total: '7.00',
+      grand_total: '125.00',
+    } as unknown as Order;
+
+    wrap(<OrderDeliveryCard order={ord} codAmountDue="125.00" />, 'ar');
+
+    await waitFor(() => expect(screen.getByText('NVX-998-TN')).toBeInTheDocument());
+    await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
+    const bdi = screen.getByText('NVX-998-TN');
+    expect(bdi.tagName.toLowerCase()).toBe('bdi');
+    expect(bdi.getAttribute('dir')).toBe('ltr');
+    window.localStorage.setItem('arbah_admin_locale', 'en');
   });
 });

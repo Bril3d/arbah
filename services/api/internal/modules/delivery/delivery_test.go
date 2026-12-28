@@ -150,9 +150,30 @@ func TestHMACSignatureHelperAndErrorClassification(t *testing.T) {
 	mac.Write(payload)
 	validSig := hex.EncodeToString(mac.Sum(nil))
 
-	if !hmac.Equal([]byte(validSig), []byte(hex.EncodeToString(mac.Sum(nil)))) {
-		t.Fatal("expected valid HMAC match")
+	if err := VerifyHMACSHA256Signature(payload, secret, validSig); err != nil {
+		t.Fatalf("expected valid HMAC accepted, got %v", err)
 	}
+	if err := VerifyHMACSHA256Signature(payload, secret, "sha256="+validSig); err != nil {
+		t.Fatalf("expected sha256= prefixed HMAC accepted, got %v", err)
+	}
+	if err := VerifyHMACSHA256Signature(payload, "", validSig); !errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("expected empty secret rejected, got %v", err)
+	}
+	if err := VerifyHMACSHA256Signature(payload, secret, "deadbeef"); !errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("expected invalid HMAC rejected, got %v", err)
+	}
+
+	now := time.Now().UTC()
+	if err := VerifyTimestampReplayWindow(now.Format(time.RFC3339), now, DefaultWebhookMaxSkew); err != nil {
+		t.Fatalf("expected fresh RFC3339 timestamp accepted, got %v", err)
+	}
+	if err := VerifyTimestampReplayWindow(now.Add(-10*time.Minute).Format(time.RFC3339), now, DefaultWebhookMaxSkew); !errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("expected stale timestamp rejected, got %v", err)
+	}
+	if err := VerifyTimestampReplayWindow("", now, DefaultWebhookMaxSkew); !errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("expected missing timestamp rejected, got %v", err)
+	}
+
 	if !errors.Is(classifyProviderErr(ErrProviderTransient), ErrProviderTransient) {
 		t.Fatal("expected transient classification preserved")
 	}
@@ -160,5 +181,4 @@ func TestHMACSignatureHelperAndErrorClassification(t *testing.T) {
 		t.Fatal("expected non-transient error classified permanent")
 	}
 	_ = context.Background()
-	_ = time.Now()
 }

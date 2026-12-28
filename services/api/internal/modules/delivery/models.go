@@ -150,38 +150,39 @@ type DeliveryIntegration struct {
 
 // Shipment represents one carrier package for an order.
 type Shipment struct {
-	ID                 string          `json:"id"`
-	TenantID           string          `json:"tenant_id"`
-	StoreID            string          `json:"store_id"`
-	OrderID            string          `json:"order_id"`
-	OrderNumber        string          `json:"order_number,omitempty"`
-	IntegrationID      string          `json:"integration_id"`
-	IntegrationName    string          `json:"integration_name,omitempty"`
-	ProviderID         string          `json:"provider_id"`
-	IdempotencyKeyHash string          `json:"-"`
-	ExternalShipmentID *string         `json:"external_shipment_id,omitempty"`
-	TrackingNumber     *string         `json:"tracking_number,omitempty"`
-	ProviderStatus     string          `json:"provider_status"`
-	Status             string          `json:"status"`
-	CurrencyCode       string          `json:"currency_code"`
-	ShippingFee        *string         `json:"shipping_fee,omitempty"`
-	CODExpectedAmount  string          `json:"cod_expected_amount"`
-	CODCollectedAmount *string         `json:"cod_collected_amount,omitempty"`
-	CODRemittedAmount  *string         `json:"cod_remitted_amount,omitempty"`
-	CODStatus          string          `json:"cod_status"`
-	LabelURL           *string         `json:"label_url,omitempty"`
-	LabelStorageKey    *string         `json:"-"`
-	LabelContentType   *string         `json:"label_content_type,omitempty"`
-	AttemptCount       int             `json:"attempt_count"`
-	LastError          string          `json:"last_error,omitempty"`
-	LastSyncedAt       *time.Time      `json:"last_synced_at,omitempty"`
-	ShippedAt          *time.Time      `json:"shipped_at,omitempty"`
-	DeliveredAt        *time.Time      `json:"delivered_at,omitempty"`
-	CancelledAt        *time.Time      `json:"cancelled_at,omitempty"`
-	CreatedBy          *string         `json:"created_by,omitempty"`
-	CreatedAt          time.Time       `json:"created_at"`
-	UpdatedAt          time.Time       `json:"updated_at"`
-	Events             []ShipmentEvent `json:"events,omitempty"`
+	ID                  string          `json:"id"`
+	TenantID            string          `json:"tenant_id"`
+	StoreID             string          `json:"store_id"`
+	OrderID             string          `json:"order_id"`
+	OrderNumber         string          `json:"order_number,omitempty"`
+	IntegrationID       string          `json:"integration_id"`
+	IntegrationName     string          `json:"integration_name,omitempty"`
+	ProviderID          string          `json:"provider_id"`
+	IdempotencyKeyHash  string          `json:"-"`
+	ExternalShipmentID  *string         `json:"external_shipment_id,omitempty"`
+	TrackingNumber      *string         `json:"tracking_number,omitempty"`
+	ProviderStatus      string          `json:"provider_status"`
+	Status              string          `json:"status"`
+	CurrencyCode        string          `json:"currency_code"`
+	ShippingFee         *string         `json:"shipping_fee,omitempty"`
+	CODExpectedAmount   string          `json:"cod_expected_amount"`
+	CODCollectedAmount  *string         `json:"cod_collected_amount,omitempty"`
+	CODRemittedAmount   *string         `json:"cod_remitted_amount,omitempty"`
+	CODStatus           string          `json:"cod_status"`
+	LabelURL            *string         `json:"label_url,omitempty"`
+	LabelStorageKey     *string         `json:"-"`
+	LabelContentType    *string         `json:"label_content_type,omitempty"`
+	AttemptCount        int             `json:"attempt_count"`
+	NeedsReconciliation bool            `json:"needs_reconciliation,omitempty"`
+	LastError           string          `json:"last_error,omitempty"`
+	LastSyncedAt        *time.Time      `json:"last_synced_at,omitempty"`
+	ShippedAt           *time.Time      `json:"shipped_at,omitempty"`
+	DeliveredAt         *time.Time      `json:"delivered_at,omitempty"`
+	CancelledAt         *time.Time      `json:"cancelled_at,omitempty"`
+	CreatedBy           *string         `json:"created_by,omitempty"`
+	CreatedAt           time.Time       `json:"created_at"`
+	UpdatedAt           time.Time       `json:"updated_at"`
+	Events              []ShipmentEvent `json:"events,omitempty"`
 }
 
 // ShipmentEvent is an immutable audit record of a shipment state or COD transition.
@@ -327,6 +328,21 @@ func EventTypeForStatus(status string) string {
 // IsTerminalShipmentStatus reports whether no further lifecycle progression is expected.
 func IsTerminalShipmentStatus(status string) bool {
 	return status == StatusDelivered || status == StatusReturned || status == StatusCancelled
+}
+
+// StalePendingReconciliationAge is the age after which a pending_creation shipment
+// requires operator reconciliation with the carrier before attempting replacement.
+const StalePendingReconciliationAge = 2 * time.Minute
+
+// CODReconciliationInput records a merchant-confirmed carrier COD collection or remittance
+// without modifying the authoritative customer payment ledger.
+type CODReconciliationInput struct {
+	CollectedAmount string `json:"collected_amount"`
+	RemittedAmount  string `json:"remitted_amount"`
+	// Mode is "add" (accumulate partial payment/remittance delta) or "set" (cumulative total).
+	Mode           string `json:"mode"`
+	EventReference string `json:"event_reference"`
+	Note           string `json:"note"`
 }
 
 // TrackingSyncJobPayload defines the JSON payload for background tracking refresh jobs.

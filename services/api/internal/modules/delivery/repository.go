@@ -123,6 +123,7 @@ type Repository interface {
 	ResolveIntegrationForWebhook(ctx context.Context, providerID, integrationID string) (WebhookIntegrationTarget, error)
 
 	GetOrderDeliverySnapshot(ctx context.Context, sc middleware.StoreContext, orderID string) (OrderDeliverySnapshot, error)
+	GetLatestShipmentAttempt(ctx context.Context, sc middleware.StoreContext, orderID, integrationID string) (*Shipment, int, error)
 	CreateOrGetPendingShipment(ctx context.Context, sc middleware.StoreContext, p CreateShipmentParams) (Shipment, bool, error)
 	MarkShipmentCreationFailed(ctx context.Context, sc middleware.StoreContext, shipmentID, sanitizedErr string) (Shipment, error)
 	FinalizeShipmentCreation(ctx context.Context, sc middleware.StoreContext, p FinalizeShipmentCreationParams) (Shipment, error)
@@ -204,6 +205,9 @@ func scanShipment(row pgx.Row) (Shipment, error) {
 		&s.CancelledAt, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt,
 	); err != nil {
 		return Shipment{}, err
+	}
+	if s.Status == StatusPendingCreation && time.Since(s.UpdatedAt) >= StalePendingReconciliationAge {
+		s.NeedsReconciliation = true
 	}
 	return s, nil
 }
@@ -577,6 +581,45 @@ func (r *PostgresRepository) GetOrderDeliverySnapshot(ctx context.Context, sc mi
 		return nil
 	})
 	return snap, err
+}
+
+func (r *PostgresRepository) GetLatestShipmentAttempt(ctx context.Context, sc middleware.StoreContext, orderID, integrationID string) (*Shipment, int, error) {
+	var latest *Shipment
+	var total int
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
+			SELECT COUNT(*)
+			FROM public.shipments
+			WHERE tenant_id = $1::uuid AND store_id = $2::uuid
+			  AND order_id = $3::uuid AND integration_id = $4::uuid`,
+			sc.TenantID, sc.StoreID, orderID, integrationID,
+		).Scan(&total); err != nil {
+			return err
+		}
+		if total == 0 {
+			return nil
+		}
+		s, qErr := scanShipment(tx.QueryRow(ctx, `
+			SELECT `+shipmentSelectCols+`
+			FROM public.shipments s
+			LEFT JOIN public.orders o ON o.id = s.order_id AND o.tenant_id = s.tenant_id AND o.store_id = s.store_id
+			LEFT JOIN public.store_delivery_integrations i ON i.id = s.integration_id AND i.tenant_id = s.tenant_id AND i.store_id = s.store_id
+			WHERE s.tenant_id = $1::uuid AND s.store_id = $2::uuid
+			  AND s.order_id = $3::uuid AND s.integration_id = $4::uuid
+			ORDER BY s.created_at DESC, s.id DESC
+			LIMIT 1`,
+			sc.TenantID, sc.StoreID, orderID, integrationID,
+		))
+		if qErr != nil {
+			if errors.Is(qErr, pgx.ErrNoRows) {
+				return nil
+			}
+			return qErr
+		}
+		latest = &s
+		return nil
+	})
+	return latest, total, err
 }
 
 func (r *PostgresRepository) CreateOrGetPendingShipment(ctx context.Context, sc middleware.StoreContext, p CreateShipmentParams) (Shipment, bool, error) {

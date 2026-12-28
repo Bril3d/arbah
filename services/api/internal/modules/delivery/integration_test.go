@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -106,18 +107,24 @@ func (c *mockCarrierClient) TestConnection(_ context.Context) (delivery.Connecti
 }
 
 func (c *mockCarrierClient) CreateShipment(_ context.Context, req delivery.CreateShipmentRequest) (delivery.CreateShipmentResult, error) {
-	c.parent.createCalls.Add(1)
+	seq := c.parent.createCalls.Add(1)
 	c.parent.lastCOD.Store(req.CODAmount)
 	if c.parent.failCreate.Load() {
 		return delivery.CreateShipmentResult{}, fmt.Errorf("%w: carrier outage token=secret123", delivery.ErrProviderTransient)
 	}
+	extID := "EXT-" + req.OrderNumber
+	trk := "TRK-" + req.OrderNumber
+	if req.OrderNumber != "ORD-D001" {
+		extID = fmt.Sprintf("EXT-%s-%d", req.OrderNumber, seq)
+		trk = fmt.Sprintf("TRK-%s-%d", req.OrderNumber, seq)
+	}
 	return delivery.CreateShipmentResult{
-		ExternalShipmentID: "EXT-" + req.OrderNumber,
-		TrackingNumber:     "TRK-" + req.OrderNumber,
+		ExternalShipmentID: extID,
+		TrackingNumber:     trk,
 		ProviderStatus:     "CREATED_IN_PORTAL",
 		NormalizedStatus:   delivery.StatusCreated,
 		ShippingFee:        "7.00",
-		LabelURL:           "https://labels.mock.test/" + req.OrderNumber + ".pdf",
+		LabelURL:           "https://labels.mock.test/" + extID + ".pdf",
 		LabelContentType:   "application/pdf",
 		OccurredAt:         time.Now().UTC(),
 	}, nil
@@ -501,4 +508,138 @@ func TestDeliveryIntegrationIsolationCODWebhooksAndIdempotency(t *testing.T) {
 	if afterCipher != nil {
 		t.Fatalf("expected ciphertext NULL after disconnect, got non-nil")
 	}
+
+	// DLV-001/002/003 Deep Audit Regression Scenarios:
+	// 10. Create a fresh integration for concurrent duplicates, retry after failure, replacement after cancel, and partial COD reconciliation.
+	int2Rec := cA.do(t, http.MethodPost, "/api/v1/delivery/integrations", map[string]any{
+		"provider_id": "mock_carrier", "name": "Retry & COD Hub",
+		"credentials": map[string]string{"api_key": "sk_mock_retry"},
+	}, true, hdrA)
+	if int2Rec.Code != 201 {
+		t.Fatalf("create int2: %d %s", int2Rec.Code, int2Rec.Body.String())
+	}
+	var int2Out struct {
+		Integration delivery.DeliveryIntegration `json:"integration"`
+	}
+	_ = json.Unmarshal(int2Rec.Body.Bytes(), &int2Out)
+	int2ID := int2Out.Integration.ID
+
+	// 10a. Webhook fails closed (401) when integration has NO webhook_secret configured.
+	whPath2 := "/api/v1/public/webhooks/delivery/mock_carrier/" + int2ID
+	if r := cA.do(t, http.MethodPost, whPath2, json.RawMessage(deliveredPayload), false, map[string]string{"X-Mock-Signature": "deadbeef"}); r.Code != http.StatusUnauthorized {
+		t.Fatalf("webhook without configured secret = %d, want 401", r.Code)
+	}
+
+	// 10b. Concurrent duplicate CreateShipment requests produce strictly 1 carrier call.
+	ordConc := seedOrder("ORD-CONC", "confirmed", "+21655222333")
+	callsConcBefore := mockProv.createCalls.Load()
+	var wg sync.WaitGroup
+	var concIDs sync.Map
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			cl := &apiClient{srv: srv, cookies: cA.cookies, csrf: cA.csrf}
+			r := cl.do(t, http.MethodPost, "/api/v1/delivery/orders/"+ordConc+"/shipments", map[string]any{"integration_id": int2ID}, true, hdrA)
+			if r.Code == 201 || r.Code == 200 {
+				var o struct {
+					Shipment delivery.Shipment `json:"shipment"`
+				}
+				_ = json.Unmarshal(r.Body.Bytes(), &o)
+				concIDs.Store(o.Shipment.ID, true)
+			}
+		}()
+	}
+	wg.Wait()
+	idCount := 0
+	concIDs.Range(func(_, _ any) bool { idCount++; return true })
+	if idCount != 1 || mockProv.createCalls.Load()-callsConcBefore != 1 {
+		t.Fatalf("concurrent duplicate protection failed: unique_ids=%d calls=%d", idCount, mockProv.createCalls.Load()-callsConcBefore)
+	}
+
+	// 10c. Failed shipment creation followed by retry WITHOUT explicit Idempotency-Key creates attempt 2!
+	ordRetry := seedOrder("ORD-RTRY", "confirmed", "+21655444555")
+	mockProv.failCreate.Store(true)
+	rFail := cA.do(t, http.MethodPost, "/api/v1/delivery/orders/"+ordRetry+"/shipments", map[string]any{"integration_id": int2ID}, true, hdrA)
+	if rFail.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 fail attempt 1, got %d", rFail.Code)
+	}
+	mockProv.failCreate.Store(false)
+	rRetry := cA.do(t, http.MethodPost, "/api/v1/delivery/orders/"+ordRetry+"/shipments", map[string]any{"integration_id": int2ID}, true, hdrA)
+	if rRetry.Code != http.StatusCreated {
+		t.Fatalf("DLV-001 retry after creation_failed = %d, want 201 (%s)", rRetry.Code, rRetry.Body.String())
+	}
+	var retrySh struct {
+		Shipment delivery.Shipment `json:"shipment"`
+	}
+	_ = json.Unmarshal(rRetry.Body.Bytes(), &retrySh)
+
+	// 10d. Cancel shipment -> replacement WITHOUT explicit Idempotency-Key creates attempt 3!
+	if r := cA.do(t, http.MethodPost, "/api/v1/delivery/shipments/"+retrySh.Shipment.ID+"/cancel", map[string]any{"reason": "Wrong hub"}, true, hdrA); r.Code != 200 {
+		t.Fatalf("cancel shipment: %d %s", r.Code, r.Body.String())
+	}
+	rReplace := cA.do(t, http.MethodPost, "/api/v1/delivery/orders/"+ordRetry+"/shipments", map[string]any{"integration_id": int2ID}, true, hdrA)
+	if rReplace.Code != http.StatusCreated {
+		t.Fatalf("DLV-001 replacement after cancel = %d, want 201 (%s)", rReplace.Code, rReplace.Body.String())
+	}
+	var repSh struct {
+		Shipment delivery.Shipment `json:"shipment"`
+	}
+	_ = json.Unmarshal(rReplace.Body.Bytes(), &repSh)
+	if repSh.Shipment.ID == retrySh.Shipment.ID {
+		t.Fatal("replacement shipment reused cancelled shipment ID")
+	}
+
+	// 10e. Partial COD collections & multiple remittances (DLV-002) without touching payment_transactions!
+	recCOD := func(payload map[string]any) delivery.Shipment {
+		r := cA.do(t, http.MethodPost, "/api/v1/delivery/shipments/"+repSh.Shipment.ID+"/cod-reconcile", payload, true, hdrA)
+		if r.Code != 200 {
+			t.Fatalf("cod-reconcile failed: %d %s", r.Code, r.Body.String())
+		}
+		var out struct {
+			Shipment delivery.Shipment `json:"shipment"`
+		}
+		_ = json.Unmarshal(r.Body.Bytes(), &out)
+		return out.Shipment
+	}
+	s1 := recCOD(map[string]any{"collected_amount": "60.00", "mode": "add", "event_reference": "col-1", "note": "Partial collection 1"})
+	if s1.CODStatus != delivery.CODStatusDiscrepancy {
+		t.Fatalf("partial collection 60/125 expected discrepancy, got %s", s1.CODStatus)
+	}
+	s2 := recCOD(map[string]any{"collected_amount": "65.00", "mode": "add", "event_reference": "col-2", "note": "Partial collection 2"})
+	if s2.CODStatus != delivery.CODStatusCollected || s2.CODCollectedAmount == nil || *s2.CODCollectedAmount != "125.00" {
+		t.Fatalf("accumulated collection expected 125.00/collected, got %+v", s2)
+	}
+	s3 := recCOD(map[string]any{"remitted_amount": "50.00", "mode": "add", "event_reference": "rem-1", "note": "Remittance batch 1"})
+	if s3.CODStatus != delivery.CODStatusDiscrepancy {
+		t.Fatalf("partial remittance 50/125 expected discrepancy, got %s", s3.CODStatus)
+	}
+	s4 := recCOD(map[string]any{"remitted_amount": "75.00", "mode": "add", "event_reference": "rem-2", "note": "Remittance batch 2"})
+	if s4.CODStatus != delivery.CODStatusRemitted || s4.CODRemittedAmount == nil || *s4.CODRemittedAmount != "125.00" {
+		t.Fatalf("accumulated remittance expected 125.00/remitted, got %+v", s4)
+	}
+	var ledgerCount int
+	_ = ownerPool.QueryRow(ctx, `SELECT COUNT(*) FROM public.payment_transactions WHERE tenant_id = $1::uuid`, tenantA).Scan(&ledgerCount)
+	if ledgerCount != 0 {
+		t.Fatalf("carrier COD reconciliation must NOT duplicate payment_transactions (got %d)", ledgerCount)
+	}
+
+	// 10f. Append-only enforcement: restricted runtime role cannot UPDATE or DELETE shipment_events!
+	if _, err := rtDB.Pool().Exec(ctx, `DELETE FROM public.shipment_events WHERE tenant_id = $1::uuid`, tenantA); err == nil {
+		t.Fatal("runtime role must NOT have DELETE privilege on shipment_events")
+	}
+	if _, err := rtDB.Pool().Exec(ctx, `UPDATE public.shipment_events SET message = 'tampered' WHERE tenant_id = $1::uuid`, tenantA); err == nil {
+		t.Fatal("runtime role must NOT have UPDATE privilege on shipment_events")
+	}
+
+	// 10g. Suspended tenant causes resolve_delivery_integration_for_webhook to return 0 rows!
+	if _, err := ownerPool.Exec(ctx, `UPDATE public.tenants SET status = 'suspended' WHERE id = $1::uuid`, tenantA); err != nil {
+		t.Fatalf("suspend tenantA: %v", err)
+	}
+	var whCount int
+	_ = rtDB.Pool().QueryRow(ctx, `SELECT COUNT(*) FROM public.resolve_delivery_integration_for_webhook('mock_carrier', $1::uuid)`, int2ID).Scan(&whCount)
+	if whCount != 0 {
+		t.Fatalf("suspended tenant must resolve 0 webhook integrations, got %d", whCount)
+	}
+	_, _ = ownerPool.Exec(ctx, `UPDATE public.tenants SET status = 'active' WHERE id = $1::uuid`, tenantA)
 }

@@ -5,6 +5,7 @@ import { ExternalLink, RefreshCw, Truck, XCircle } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import type { Order } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,7 @@ interface OrderDeliveryCardProps {
 
 export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProps) {
   const { store, canOperate } = useStoreSession();
+  const { t, dir } = useI18n();
   const qc = useQueryClient();
 
   const [integrationId, setIntegrationId] = useState('');
@@ -63,11 +65,10 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
     mutationFn: () =>
       adminApi.createOrderShipment(store.id, order.id, {
         integration_id: integrationId,
-        idempotency_key: `order:${order.id}:integration:${integrationId}`,
       }),
     onSuccess: () => {
       setConfirmOpen(false);
-      setFeedback({ tone: 'success', msg: 'Shipment created with carrier.' });
+      setFeedback({ tone: 'success', msg: t('settings.delivery.shipmentCreated') });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'delivery'] });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'orders', order.id] });
     },
@@ -81,7 +82,7 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
   const trackMutation = useMutation({
     mutationFn: (id: string) => adminApi.trackShipment(store.id, id),
     onSuccess: () => {
-      setFeedback({ tone: 'success', msg: 'Shipment tracking refreshed.' });
+      setFeedback({ tone: 'success', msg: t('settings.delivery.trackingRefreshed') });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'delivery'] });
     },
     onError: (err: Error) => setFeedback({ tone: 'error', msg: err.message }),
@@ -90,31 +91,40 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
   const cancelMutation = useMutation({
     mutationFn: (id: string) => adminApi.cancelShipment(store.id, id, 'Cancelled from order page'),
     onSuccess: () => {
-      setFeedback({ tone: 'success', msg: 'Shipment cancelled.' });
+      setFeedback({ tone: 'success', msg: t('settings.delivery.shipmentCancelled') });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'delivery'] });
     },
     onError: (err: Error) => setFeedback({ tone: 'error', msg: err.message }),
   });
 
+  const shipmentStatusLabel = (st: string) => {
+    const key = `settings.delivery.shipmentStatus.${st}`;
+    const v = t(key);
+    return v === key ? st : v;
+  };
+  const codStatusLabel = (cs: string) => {
+    const key = `settings.delivery.codStatus.${cs}`;
+    const v = t(key);
+    return v === key ? cs : v;
+  };
+
   const eligible = order.order_status !== 'cancelled' && order.order_status !== 'delivered';
-  const selectedAccount = availableAccounts.find((a) => a.id === integrationId);
+  const shippingAddr = order.addresses?.find((x) => x.address_type === 'shipping');
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Truck className="h-4 w-4" />
-          Delivery & Carrier Shipments
+          {t('settings.delivery.orderCardTitle')}
         </CardTitle>
-        <CardDescription>
-          Send this order to a connected carrier account. COD amounts are computed server-side.
-        </CardDescription>
+        <CardDescription>{t('settings.delivery.orderCardDesc')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-xs">
         {feedback && (
           <InlineBanner
             tone={feedback.tone === 'error' ? 'error' : 'info'}
-            title={feedback.tone === 'error' ? 'Carrier error' : 'Updated'}
+            title={feedback.tone === 'error' ? t('settings.delivery.actionFailed') : t('settings.delivery.updated')}
             message={feedback.msg}
           />
         )}
@@ -127,19 +137,31 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
                 <div key={sh.id} className="rounded-md border border-border p-2.5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">{sh.integration_name || sh.provider_id}</span>
-                    <Badge variant={sh.status === 'delivered' ? 'success' : 'outline'}>{sh.status}</Badge>
+                    <Badge variant={sh.status === 'delivered' ? 'success' : 'outline'}>
+                      {shipmentStatusLabel(sh.status)}
+                    </Badge>
                   </div>
+                  {sh.needs_reconciliation && (
+                    <p className="text-amber-700 dark:text-amber-300">{t('settings.delivery.needsReconciliation')}</p>
+                  )}
                   <div className="text-muted-foreground space-y-0.5">
-                    <div>Tracking: <span className="font-mono text-foreground" dir="ltr">{sh.tracking_number || '—'}</span></div>
-                    <div>COD: <span className="tabular-nums">{formatMoney(sh.cod_expected_amount, sh.currency_code)}</span> ({sh.cod_status})</div>
-                    <div>Created: {formatDateTime(sh.created_at, store.time_zone)}</div>
+                    <div>
+                      {t('settings.delivery.colTracking')}:{' '}
+                      <bdi dir="ltr" className="font-mono text-foreground">{sh.tracking_number || '—'}</bdi>
+                    </div>
+                    <div>
+                      {t('settings.delivery.colCod')}:{' '}
+                      <bdi dir="ltr" className="tabular-nums">{formatMoney(sh.cod_expected_amount, sh.currency_code)}</bdi>{' '}
+                      ({codStatusLabel(sh.cod_status)})
+                    </div>
+                    <div>{t('settings.delivery.colCreated')}: {formatDateTime(sh.created_at, store.time_zone)}</div>
                   </div>
                   {sh.last_error && <p className="text-destructive">{sh.last_error}</p>}
                   <div className="flex flex-wrap gap-1.5">
                     {sh.label_url && (
                       <Button asChild size="sm" variant="outline">
                         <a href={sh.label_url} target="_blank" rel="noreferrer">
-                          <ExternalLink className="h-3 w-3 me-1" /> Label
+                          <ExternalLink className="h-3 w-3 me-1" /> {t('settings.delivery.openLabel')}
                         </a>
                       </Button>
                     )}
@@ -151,7 +173,7 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
                           disabled={!prov?.capabilities.track_shipment || trackMutation.isPending}
                           onClick={() => trackMutation.mutate(sh.id)}
                         >
-                          <RefreshCw className="h-3 w-3 me-1" /> Track
+                          <RefreshCw className="h-3 w-3 me-1" /> {t('settings.delivery.refreshTracking')}
                         </Button>
                         <Button
                           size="sm"
@@ -163,7 +185,7 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
                           }
                           onClick={() => cancelMutation.mutate(sh.id)}
                         >
-                          <XCircle className="h-3 w-3 me-1 text-destructive" /> Cancel
+                          <XCircle className="h-3 w-3 me-1 text-destructive" /> {t('common.actions.cancel')}
                         </Button>
                       </>
                     )}
@@ -177,18 +199,18 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
         {canOperate && eligible && (
           availableAccounts.length === 0 ? (
             <div className="rounded-md border border-dashed border-border p-3 space-y-2 text-muted-foreground">
-              <p>No operational carrier account is connected for this store.</p>
+              <p>{t('settings.delivery.noOperationalCarrier')}</p>
               <Button asChild size="sm" variant="outline">
                 <Link to="/stores/$storeId/settings/delivery" params={{ storeId: store.id }}>
-                  Manage delivery companies
+                  {t('settings.delivery.manageCarriers')}
                 </Link>
               </Button>
             </div>
           ) : (
             <div className="space-y-2 pt-2 border-t border-border">
-              <Select value={integrationId} onValueChange={setIntegrationId}>
-                <SelectTrigger className="h-9 text-xs" aria-label="Select carrier account">
-                  <SelectValue placeholder="Select carrier account" />
+              <Select dir={dir} value={integrationId} onValueChange={setIntegrationId}>
+                <SelectTrigger className="h-9 text-xs" aria-label={t('settings.delivery.selectCarrierAccount')}>
+                  <SelectValue placeholder={t('settings.delivery.selectCarrierAccount')} />
                 </SelectTrigger>
                 <SelectContent>
                   {availableAccounts.map((acc) => (
@@ -202,7 +224,7 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
                 disabled={!integrationId || createMutation.isPending}
                 onClick={() => setConfirmOpen(true)}
               >
-                {createMutation.isPending ? 'Creating shipment…' : 'Create shipment'}
+                {createMutation.isPending ? t('settings.delivery.creatingShipment') : t('settings.delivery.createShipment')}
               </Button>
             </div>
           )
@@ -212,22 +234,23 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Create shipment for {order.order_number}?</DialogTitle>
-            <DialogDescription>
-              Review recipient details before submitting to {selectedAccount?.name ?? 'carrier'}.
-            </DialogDescription>
+            <DialogTitle>
+              {t('settings.delivery.confirmShipmentTitle')}{' '}
+              <bdi dir="ltr" className="font-mono">{order.order_number}</bdi>
+            </DialogTitle>
+            <DialogDescription>{t('settings.delivery.confirmShipmentDesc')}</DialogDescription>
           </DialogHeader>
           <div className="rounded-md border border-border p-3 space-y-1 text-xs">
-            <div><span className="text-muted-foreground">Recipient:</span> {order.customer_name}</div>
-            <div><span className="text-muted-foreground">Phone:</span> <span dir="ltr">{order.customer_phone || 'Missing'}</span></div>
-            <div><span className="text-muted-foreground">Address:</span> {(() => { const a = order.addresses?.find((x) => x.address_type === 'shipping'); return a ? `${a.line1}, ${a.city}` : 'Missing'; })()}</div>
-            <div><span className="text-muted-foreground">Shipping fee:</span> {formatMoney(order.shipping_total, order.currency_code)}</div>
-            <div><span className="text-muted-foreground">Expected COD:</span> <span className="font-semibold tabular-nums">{formatMoney(codAmountDue, order.currency_code)}</span></div>
+            <div><span className="text-muted-foreground">{t('settings.delivery.recipient')}:</span> {order.customer_name}</div>
+            <div><span className="text-muted-foreground">{t('settings.delivery.phone')}:</span> <bdi dir="ltr">{order.customer_phone || t('settings.delivery.missingValue')}</bdi></div>
+            <div><span className="text-muted-foreground">{t('settings.delivery.address')}:</span> {shippingAddr ? `${shippingAddr.line1}, ${shippingAddr.city}` : t('settings.delivery.missingValue')}</div>
+            <div><span className="text-muted-foreground">{t('settings.delivery.shippingFee')}:</span> <bdi dir="ltr">{formatMoney(order.shipping_total, order.currency_code)}</bdi></div>
+            <div><span className="text-muted-foreground">{t('settings.delivery.estimatedCod')}:</span> <bdi dir="ltr" className="font-semibold tabular-nums">{formatMoney(codAmountDue, order.currency_code)}</bdi></div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>{t('common.actions.cancel')}</Button>
             <Button type="button" disabled={createMutation.isPending} onClick={() => createMutation.mutate()}>
-              {createMutation.isPending ? 'Submitting…' : 'Confirm shipment creation'}
+              {createMutation.isPending ? t('settings.delivery.creatingShipment') : t('settings.delivery.confirmShipmentBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

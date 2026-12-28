@@ -170,6 +170,11 @@ func buildGCM(key []byte) (cipher.AEAD, error) {
 	return aead, nil
 }
 
+// DecodeKeyBase64 decodes a standard or URL base64-encoded 32-byte AES-256 key.
+func DecodeKeyBase64(b64 string) ([]byte, error) {
+	return decodeKeyBase64(b64)
+}
+
 func decodeKeyBase64(b64 string) ([]byte, error) {
 	trimmed := strings.TrimSpace(b64)
 	if trimmed == "" {

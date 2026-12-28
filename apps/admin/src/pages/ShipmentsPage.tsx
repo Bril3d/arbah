@@ -5,6 +5,7 @@ import { ExternalLink, RefreshCw, Search, XCircle } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import type { Shipment } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,7 @@ function shipmentBadgeVariant(status: string): 'success' | 'destructive' | 'seco
 
 export function ShipmentsPage() {
   const { store, canOperate } = useStoreSession();
+  const { t, dir } = useI18n();
   const qc = useQueryClient();
 
   const [search, setSearch] = useState('');
@@ -73,7 +75,7 @@ export function ShipmentsPage() {
   const trackMutation = useMutation({
     mutationFn: (id: string) => adminApi.trackShipment(store.id, id),
     onSuccess: () => {
-      setFeedback({ tone: 'success', msg: 'Tracking refreshed.' });
+      setFeedback({ tone: 'success', msg: t('settings.delivery.trackingRefreshed') });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'delivery'] });
     },
     onError: (err: Error) => setFeedback({ tone: 'error', msg: err.message }),
@@ -82,11 +84,22 @@ export function ShipmentsPage() {
   const cancelMutation = useMutation({
     mutationFn: (id: string) => adminApi.cancelShipment(store.id, id, 'Cancelled from shipments list'),
     onSuccess: () => {
-      setFeedback({ tone: 'success', msg: 'Shipment cancelled.' });
+      setFeedback({ tone: 'success', msg: t('settings.delivery.shipmentCancelled') });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'delivery'] });
     },
     onError: (err: Error) => setFeedback({ tone: 'error', msg: err.message }),
   });
+
+  const shipmentStatusLabel = (st: string) => {
+    const key = `settings.delivery.shipmentStatus.${st}`;
+    const v = t(key);
+    return v === key ? st : v;
+  };
+  const codStatusLabel = (cs: string) => {
+    const key = `settings.delivery.codStatus.${cs}`;
+    const v = t(key);
+    return v === key ? cs : v;
+  };
 
   const providers = providersQuery.data?.providers ?? [];
   const providerById = new Map(providers.map((p) => [p.id, p]));
@@ -98,12 +111,12 @@ export function ShipmentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Shipments"
-        description="Track carrier packages, COD collection lifecycle, shipping labels, and append-only delivery events."
+        title={t('settings.delivery.shipmentsTitle')}
+        description={t('settings.delivery.shipmentsSubtitle')}
         actions={
           <Button asChild size="sm" variant="outline">
             <Link to="/stores/$storeId/settings/delivery" params={{ storeId: store.id }}>
-              Delivery companies
+              {t('settings.delivery.title')}
             </Link>
           </Button>
         }
@@ -112,7 +125,7 @@ export function ShipmentsPage() {
       {feedback && (
         <InlineBanner
           tone={feedback.tone === 'error' ? 'error' : 'info'}
-          title={feedback.tone === 'error' ? 'Error' : 'Updated'}
+          title={feedback.tone === 'error' ? t('settings.delivery.actionFailed') : t('settings.delivery.updated')}
           message={feedback.msg}
         />
       )}
@@ -125,43 +138,35 @@ export function ShipmentsPage() {
               <Input
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                placeholder="Tracking # or order #"
+                placeholder={t('settings.delivery.searchPlaceholder')}
                 className="ps-8 h-9 text-xs"
               />
             </div>
-            <Select value={providerFilter} onValueChange={(v) => { setProviderFilter(v); setPage(1); }}>
-              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Carrier" /></SelectTrigger>
+            <Select dir={dir} value={providerFilter} onValueChange={(v) => { setProviderFilter(v); setPage(1); }}>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder={t('settings.delivery.colCarrier')} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All carriers</SelectItem>
+                <SelectItem value="all">{t('settings.delivery.allCarriers')}</SelectItem>
                 {providers.map((p) => (
                   <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
+            <Select dir={dir} value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder={t('settings.delivery.colStatus')} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="created">Created</SelectItem>
-                <SelectItem value="picked_up">Picked up</SelectItem>
-                <SelectItem value="in_transit">In transit</SelectItem>
-                <SelectItem value="out_for_delivery">Out for delivery</SelectItem>
-                <SelectItem value="delivered">Delivered</SelectItem>
-                <SelectItem value="delivery_failed">Delivery failed</SelectItem>
-                <SelectItem value="returned">Returned</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
-                <SelectItem value="creation_failed">Creation failed</SelectItem>
+                <SelectItem value="all">{t('settings.delivery.allStatuses')}</SelectItem>
+                {['created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'delivery_failed', 'returned', 'cancelled', 'creation_failed'].map((st) => (
+                  <SelectItem key={st} value={st}>{shipmentStatusLabel(st)}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
-            <Select value={codFilter} onValueChange={(v) => { setCodFilter(v); setPage(1); }}>
-              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="COD Status" /></SelectTrigger>
+            <Select dir={dir} value={codFilter} onValueChange={(v) => { setCodFilter(v); setPage(1); }}>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder={t('settings.delivery.codState')} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All COD states</SelectItem>
-                <SelectItem value="pending_collection">Pending collection</SelectItem>
-                <SelectItem value="collected">Collected</SelectItem>
-                <SelectItem value="discrepancy">Discrepancy</SelectItem>
-                <SelectItem value="remitted">Remitted</SelectItem>
-                <SelectItem value="manual_reconciliation_required">Manual reconciliation</SelectItem>
+                <SelectItem value="all">{t('settings.delivery.allCodStates')}</SelectItem>
+                {['pending_collection', 'collected', 'discrepancy', 'remitted', 'manual_reconciliation_required'].map((cs) => (
+                  <SelectItem key={cs} value={cs}>{codStatusLabel(cs)}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -169,18 +174,18 @@ export function ShipmentsPage() {
           {listQuery.isLoading ? (
             <LoadingRows rows={4} />
           ) : items.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-6 text-center">No shipments found for the selected filters.</p>
+            <p className="text-xs text-muted-foreground py-6 text-center">{t('settings.delivery.noShipments')}</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Carrier</TableHead>
-                  <TableHead>Tracking</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>COD</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead className="text-end">Details</TableHead>
+                  <TableHead>{t('settings.delivery.colOrder')}</TableHead>
+                  <TableHead>{t('settings.delivery.colCarrier')}</TableHead>
+                  <TableHead>{t('settings.delivery.colTracking')}</TableHead>
+                  <TableHead>{t('settings.delivery.colStatus')}</TableHead>
+                  <TableHead>{t('settings.delivery.colCod')}</TableHead>
+                  <TableHead>{t('settings.delivery.colCreated')}</TableHead>
+                  <TableHead className="text-end">{t('settings.delivery.colDetails')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -191,23 +196,24 @@ export function ShipmentsPage() {
                         to="/stores/$storeId/orders/$orderId"
                         params={{ storeId: store.id, orderId: sh.order_id }}
                         className="font-mono text-xs underline-offset-4 hover:underline"
-                        dir="ltr"
                       >
-                        {sh.order_number || sh.order_id.slice(0, 8)}
+                        <bdi dir="ltr">{sh.order_number || sh.order_id.slice(0, 8)}</bdi>
                       </Link>
                     </TableCell>
                     <TableCell className="text-xs">{sh.integration_name || sh.provider_id}</TableCell>
-                    <TableCell className="font-mono text-xs" dir="ltr">{sh.tracking_number || '—'}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      <bdi dir="ltr">{sh.tracking_number || '—'}</bdi>
+                    </TableCell>
                     <TableCell>
-                      <Badge variant={shipmentBadgeVariant(sh.status)}>{sh.status}</Badge>
+                      <Badge variant={shipmentBadgeVariant(sh.status)}>{shipmentStatusLabel(sh.status)}</Badge>
                     </TableCell>
                     <TableCell className="text-xs tabular-nums">
-                      <div>{formatMoney(sh.cod_expected_amount, sh.currency_code)}</div>
-                      <div className="text-[11px] text-muted-foreground">{sh.cod_status}</div>
+                      <div><bdi dir="ltr">{formatMoney(sh.cod_expected_amount, sh.currency_code)}</bdi></div>
+                      <div className="text-[11px] text-muted-foreground">{codStatusLabel(sh.cod_status)}</div>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{formatDateTime(sh.created_at, store.time_zone)}</TableCell>
                     <TableCell className="text-end">
-                      <Button size="sm" variant="ghost" onClick={() => setSelectedId(sh.id)}>View</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setSelectedId(sh.id)}>{t('settings.delivery.viewBtn')}</Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -217,10 +223,10 @@ export function ShipmentsPage() {
 
           {meta && meta.total > meta.limit && (
             <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-              <span>Page {meta.page} of {Math.ceil(meta.total / meta.limit)} ({meta.total} total)</span>
+              <span>{meta.page} / {Math.ceil(meta.total / meta.limit)} ({meta.total})</span>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-                <Button size="sm" variant="outline" disabled={page * meta.limit >= meta.total} onClick={() => setPage((p) => p + 1)}>Next</Button>
+                <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>{t('common.actions.previous')}</Button>
+                <Button size="sm" variant="outline" disabled={page * meta.limit >= meta.total} onClick={() => setPage((p) => p + 1)}>{t('common.actions.next')}</Button>
               </div>
             </div>
           )}
@@ -230,29 +236,35 @@ export function ShipmentsPage() {
       <Dialog open={Boolean(selectedId)} onOpenChange={(o) => !o && setSelectedId(null)}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Shipment {selected?.tracking_number || selected?.id.slice(0, 8)}</DialogTitle>
+            <DialogTitle>
+              {t('settings.delivery.shipmentsTitle')}{' '}
+              <bdi dir="ltr" className="font-mono">{selected?.tracking_number || selected?.id.slice(0, 8)}</bdi>
+            </DialogTitle>
             <DialogDescription>
-              Order {selected?.order_number} · Carrier {selected?.integration_name || selected?.provider_id}
+              {t('settings.delivery.colOrder')}: <bdi dir="ltr" className="font-mono">{selected?.order_number}</bdi> · {selected?.integration_name || selected?.provider_id}
             </DialogDescription>
           </DialogHeader>
           {detailQuery.isLoading || !selected ? (
             <LoadingRows rows={3} />
           ) : (
             <div className="space-y-4 text-xs">
+              {selected.needs_reconciliation && (
+                <InlineBanner tone="error" title={t('settings.delivery.colStatus')} message={t('settings.delivery.needsReconciliation')} />
+              )}
               <div className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
-                <div><span className="text-muted-foreground">Status:</span> <Badge variant={shipmentBadgeVariant(selected.status)}>{selected.status}</Badge></div>
-                <div><span className="text-muted-foreground">Carrier status:</span> <span className="font-mono">{selected.provider_status || '—'}</span></div>
-                <div><span className="text-muted-foreground">Expected COD:</span> <span className="tabular-nums font-medium">{formatMoney(selected.cod_expected_amount, selected.currency_code)}</span></div>
-                <div><span className="text-muted-foreground">COD state:</span> <span>{selected.cod_status}</span></div>
-                {selected.cod_collected_amount && <div><span className="text-muted-foreground">Collected:</span> {formatMoney(selected.cod_collected_amount, selected.currency_code)}</div>}
-                {selected.cod_remitted_amount && <div><span className="text-muted-foreground">Remitted:</span> {formatMoney(selected.cod_remitted_amount, selected.currency_code)}</div>}
+                <div><span className="text-muted-foreground">{t('settings.delivery.colStatus')}:</span> <Badge variant={shipmentBadgeVariant(selected.status)}>{shipmentStatusLabel(selected.status)}</Badge></div>
+                <div><span className="text-muted-foreground">{t('settings.delivery.providerStatus')}:</span> <bdi dir="ltr" className="font-mono">{selected.provider_status || '—'}</bdi></div>
+                <div><span className="text-muted-foreground">{t('settings.delivery.expectedCod')}:</span> <bdi dir="ltr" className="tabular-nums font-medium">{formatMoney(selected.cod_expected_amount, selected.currency_code)}</bdi></div>
+                <div><span className="text-muted-foreground">{t('settings.delivery.codState')}:</span> <span>{codStatusLabel(selected.cod_status)}</span></div>
+                {selected.cod_collected_amount && <div><span className="text-muted-foreground">{t('settings.delivery.collected')}:</span> <bdi dir="ltr">{formatMoney(selected.cod_collected_amount, selected.currency_code)}</bdi></div>}
+                {selected.cod_remitted_amount && <div><span className="text-muted-foreground">{t('settings.delivery.remitted')}:</span> <bdi dir="ltr">{formatMoney(selected.cod_remitted_amount, selected.currency_code)}</bdi></div>}
               </div>
-              {selected.last_error && <InlineBanner tone="error" title="Carrier error" message={selected.last_error} />}
+              {selected.last_error && <InlineBanner tone="error" title={t('settings.delivery.actionFailed')} message={selected.last_error} />}
               <div className="flex flex-wrap gap-2">
                 {selected.label_url && (
                   <Button asChild size="sm" variant="outline">
                     <a href={selected.label_url} target="_blank" rel="noreferrer">
-                      <ExternalLink className="h-3.5 w-3.5 me-1" /> Open label
+                      <ExternalLink className="h-3.5 w-3.5 me-1" /> {t('settings.delivery.openLabel')}
                     </a>
                   </Button>
                 )}
@@ -264,7 +276,7 @@ export function ShipmentsPage() {
                       disabled={!selectedProvider?.capabilities.track_shipment || trackMutation.isPending}
                       onClick={() => trackMutation.mutate(selected.id)}
                     >
-                      <RefreshCw className="h-3.5 w-3.5 me-1" /> Refresh tracking
+                      <RefreshCw className="h-3.5 w-3.5 me-1" /> {t('settings.delivery.refreshTracking')}
                     </Button>
                     <Button
                       size="sm"
@@ -276,25 +288,25 @@ export function ShipmentsPage() {
                       }
                       onClick={() => cancelMutation.mutate(selected.id)}
                     >
-                      <XCircle className="h-3.5 w-3.5 me-1 text-destructive" /> Cancel
+                      <XCircle className="h-3.5 w-3.5 me-1 text-destructive" /> {t('common.actions.cancel')}
                     </Button>
                   </>
                 )}
               </div>
               <div className="space-y-2">
-                <h4 className="font-semibold">Event History</h4>
+                <h4 className="font-semibold">{t('settings.delivery.eventHistory')}</h4>
                 {(selected.events ?? []).length === 0 ? (
-                  <p className="text-muted-foreground">No events recorded yet.</p>
+                  <p className="text-muted-foreground">{t('settings.delivery.noEvents')}</p>
                 ) : (
                   <div className="space-y-2">
                     {(selected.events ?? []).map((ev) => (
                       <div key={ev.id} className="rounded border border-border p-2 space-y-0.5">
                         <div className="flex justify-between gap-2">
-                          <span className="font-medium">{ev.event_type}</span>
+                          <span className="font-medium font-mono"><bdi dir="ltr">{ev.event_type}</bdi></span>
                           <span className="text-muted-foreground">{formatDateTime(ev.occurred_at, store.time_zone)}</span>
                         </div>
                         <div className="text-muted-foreground">
-                          {ev.source} {ev.provider_status ? `· provider: ${ev.provider_status}` : ''}
+                          {ev.source} {ev.provider_status ? <>· <bdi dir="ltr">{ev.provider_status}</bdi></> : ''}
                         </div>
                         {ev.message && <div>{ev.message}</div>}
                       </div>

@@ -84,6 +84,7 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		grp.POST("/shipments/:id/track", csrfRequired, operateStore, h.handleTrackShipment)
 		grp.GET("/shipments/:id/label", readStore, h.handleGetLabel)
 		grp.POST("/shipments/:id/cancel", csrfRequired, operateStore, h.handleCancelShipment)
+		grp.POST("/shipments/:id/cod-reconcile", csrfRequired, manageStore, h.handleReconcileCOD)
 	}
 }
 
@@ -321,6 +322,24 @@ func (h *Handler) handleCancelShipment(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"shipment": sh})
+}
+
+func (h *Handler) handleReconcileCOD(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	var req CODReconciliationInput
+	if !middleware.DecodeStrictJSON(c, &req) {
+		return
+	}
+	sh, applied, err := h.svc.ReconcileShipmentCOD(c.Request.Context(), sc, c.Param("id"), req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"shipment": sh, "applied": applied})
 }
 
 func (h *Handler) handleWebhook(c *gin.Context) {

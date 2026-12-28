@@ -527,9 +527,23 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 
 		var deliverySealer crypto.Sealer = crypto.UnconfiguredSealer{}
 		if cfg.Delivery.CredentialsKey != "" {
-			enc, eErr := crypto.NewAESGCMEncryptorFromBase64(cfg.Delivery.CredentialsKeyID, cfg.Delivery.CredentialsKey)
+			legacyRaw := make(map[string][]byte, len(cfg.Delivery.LegacyKeys))
+			for lid, b64 := range cfg.Delivery.LegacyKeys {
+				rawKey, dErr := crypto.DecodeKeyBase64(b64)
+				if dErr != nil {
+					logger.Error("invalid DELIVERY_CREDENTIALS_LEGACY_KEYS entry", slog.String("key_id", lid), slog.Any("error", dErr))
+					return dErr
+				}
+				legacyRaw[lid] = rawKey
+			}
+			primaryRaw, dErr := crypto.DecodeKeyBase64(cfg.Delivery.CredentialsKey)
+			if dErr != nil {
+				logger.Error("invalid DELIVERY_CREDENTIALS_KEY", slog.Any("error", dErr))
+				return dErr
+			}
+			enc, eErr := crypto.NewAESGCMEncryptor(cfg.Delivery.CredentialsKeyID, primaryRaw, legacyRaw)
 			if eErr != nil {
-				logger.Error("invalid DELIVERY_CREDENTIALS_KEY", slog.Any("error", eErr))
+				logger.Error("invalid delivery encryption keyring", slog.Any("error", eErr))
 				return eErr
 			}
 			deliverySealer = enc

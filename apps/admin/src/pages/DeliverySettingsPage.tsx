@@ -15,6 +15,7 @@ import {
 import { adminApi } from '@/lib/admin-api';
 import { formatDateTime } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
+import { useI18n } from '@/i18n';
 import type { DeliveryIntegration, DeliveryProviderInfo } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,37 +32,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ConfirmActionDialog, InlineBanner, LoadingRows, PageHeader } from '@/components/shared/ui-states';
 
-function statusBadge(di: DeliveryIntegration) {
-  if (!di.enabled && di.connection_status === 'disconnected') {
-    return <Badge variant="secondary">Disconnected</Badge>;
-  }
-  if (!di.enabled) {
-    return <Badge variant="secondary">Disabled</Badge>;
-  }
-  if (di.connection_status === 'connected') {
-    return <Badge variant="success">Connected</Badge>;
-  }
-  if (di.connection_status === 'failed') {
-    return <Badge variant="destructive">Connection failed</Badge>;
-  }
-  return <Badge variant="outline">Not tested</Badge>;
-}
-
 function capabilityTags(provider: DeliveryProviderInfo): string[] {
   const tags: string[] = [];
   const c = provider.capabilities;
-  if (c.create_shipment) tags.push('Create shipments');
-  if (c.get_label) tags.push('Shipping labels');
-  if (c.track_shipment) tags.push('Tracking');
-  if (c.cancel_shipment) tags.push('Cancellation');
-  if (c.webhooks) tags.push('Signed webhooks');
-  if (c.cod_collection_tracking) tags.push('COD collection');
-  if (c.cod_remittance_tracking) tags.push('COD remittance');
+  if (c.create_shipment) tags.push('create_shipment');
+  if (c.get_label) tags.push('get_label');
+  if (c.track_shipment) tags.push('track_shipment');
+  if (c.cancel_shipment) tags.push('cancel_shipment');
+  if (c.webhooks) tags.push('webhooks');
+  if (c.cod_collection_tracking) tags.push('cod_collection');
+  if (c.cod_remittance_tracking) tags.push('cod_remittance');
   return tags;
 }
 
 export function DeliverySettingsPage() {
   const { store, canManage } = useStoreSession();
+  const { t } = useI18n();
   const qc = useQueryClient();
 
   const providersQuery = useQuery({
@@ -85,6 +71,22 @@ export function DeliverySettingsPage() {
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['store', store.id, 'delivery', 'integrations'] });
 
+  function renderStatusBadge(di: DeliveryIntegration) {
+    if (!di.enabled && di.connection_status === 'disconnected') {
+      return <Badge variant="secondary">{t('settings.delivery.statusDisconnected')}</Badge>;
+    }
+    if (!di.enabled) {
+      return <Badge variant="secondary">{t('settings.delivery.statusDisabled')}</Badge>;
+    }
+    if (di.connection_status === 'connected') {
+      return <Badge variant="success">{t('settings.delivery.statusConnected')}</Badge>;
+    }
+    if (di.connection_status === 'failed') {
+      return <Badge variant="destructive">{t('settings.delivery.statusFailed')}</Badge>;
+    }
+    return <Badge variant="outline">{t('settings.delivery.statusNotTested')}</Badge>;
+  }
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (editing) {
@@ -107,7 +109,10 @@ export function DeliverySettingsPage() {
       });
     },
     onSuccess: () => {
-      setFeedback({ tone: 'success', msg: editing ? 'Integration updated.' : 'Carrier account connected. Run Test Connection to verify.' });
+      setFeedback({
+        tone: 'success',
+        msg: editing ? t('settings.delivery.integrationUpdated') : t('settings.delivery.integrationCreated'),
+      });
       setConnectProvider(null);
       setEditing(null);
       setCredValues({});
@@ -123,7 +128,9 @@ export function DeliverySettingsPage() {
     onSuccess: (res) => {
       setFeedback({
         tone: res.result.ok ? 'success' : 'error',
-        msg: res.result.ok ? 'Carrier connection verified.' : res.result.message || 'Connection test failed.',
+        msg: res.result.ok
+          ? t('settings.delivery.connectionVerified')
+          : res.result.message || t('settings.delivery.connectionTestFailed'),
       });
       void invalidate();
     },
@@ -140,7 +147,7 @@ export function DeliverySettingsPage() {
   const disconnectMutation = useMutation({
     mutationFn: (id: string) => adminApi.disconnectDeliveryIntegration(store.id, id),
     onSuccess: () => {
-      setFeedback({ tone: 'success', msg: 'Integration disconnected and stored credentials wiped.' });
+      setFeedback({ tone: 'success', msg: t('settings.delivery.disconnectedMsg') });
       setDisconnectTarget(null);
       void invalidate();
     },
@@ -153,7 +160,7 @@ export function DeliverySettingsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.deleteDeliveryIntegration(store.id, id),
     onSuccess: () => {
-      setFeedback({ tone: 'success', msg: 'Integration removed.' });
+      setFeedback({ tone: 'success', msg: t('settings.delivery.deletedMsg') });
       setDeleteTarget(null);
       void invalidate();
     },
@@ -193,12 +200,12 @@ export function DeliverySettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Delivery Companies"
-        description="Connect your own carrier accounts to create shipments, print labels, and track COD deliveries. Arbah never shares carrier credentials across merchants."
+        title={t('settings.delivery.title')}
+        description={t('settings.delivery.subtitle')}
         actions={
           <Button asChild size="sm" variant="outline">
             <Link to="/stores/$storeId/settings" params={{ storeId: store.id }}>
-              Back to settings
+              {t('settings.delivery.backToSettings')}
             </Link>
           </Button>
         }
@@ -207,7 +214,7 @@ export function DeliverySettingsPage() {
       {feedback && (
         <InlineBanner
           tone={feedback.tone === 'error' ? 'error' : 'info'}
-          title={feedback.tone === 'error' ? 'Action failed' : 'Updated'}
+          title={feedback.tone === 'error' ? t('settings.delivery.actionFailed') : t('settings.delivery.updated')}
           message={feedback.msg}
         />
       )}
@@ -215,13 +222,13 @@ export function DeliverySettingsPage() {
       {!canManage && (
         <InlineBanner
           tone="info"
-          title="Read-only access"
-          message="Only store owners and admins can connect, rotate credentials, or disconnect carrier accounts."
+          title={t('settings.delivery.readOnlyTitle')}
+          message={t('settings.delivery.readOnlyDesc')}
         />
       )}
 
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">Supported Delivery Companies</h2>
+        <h2 className="text-sm font-semibold text-foreground">{t('settings.delivery.supportedTitle')}</h2>
         <div className="grid gap-4 md:grid-cols-2">
           {providers.map((provider) => {
             const connected = integrations.filter((i) => i.provider_id === provider.id);
@@ -241,10 +248,12 @@ export function DeliverySettingsPage() {
                     </div>
                     {provider.implemented ? (
                       <Badge variant={connected.some((c) => c.connection_status === 'connected') ? 'success' : 'outline'}>
-                        {connected.some((c) => c.connection_status === 'connected') ? 'Connected' : 'Not connected'}
+                        {connected.some((c) => c.connection_status === 'connected')
+                          ? t('settings.delivery.statusConnected')
+                          : t('settings.delivery.statusNotConnected')}
                       </Badge>
                     ) : (
-                      <Badge variant="secondary">Integration coming soon</Badge>
+                      <Badge variant="secondary">{t('settings.delivery.integrationComingSoon')}</Badge>
                     )}
                   </div>
                 </CardHeader>
@@ -259,8 +268,8 @@ export function DeliverySettingsPage() {
                   {caps.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {caps.map((cap) => (
-                        <Badge key={cap} variant="outline" className="text-[11px] font-normal">
-                          {cap}
+                        <Badge key={cap} variant="outline" className="text-[11px] font-normal font-mono">
+                          <bdi dir="ltr">{cap}</bdi>
                         </Badge>
                       ))}
                     </div>
@@ -276,7 +285,7 @@ export function DeliverySettingsPage() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                       >
-                        Carrier site <ExternalLink className="h-3 w-3" />
+                        {t('settings.delivery.carrierSite')} <ExternalLink className="h-3 w-3" />
                       </a>
                     ) : (
                       <span />
@@ -287,7 +296,7 @@ export function DeliverySettingsPage() {
                       onClick={() => openConnect(provider)}
                     >
                       <Plug className="h-3.5 w-3.5 me-1.5" />
-                      {provider.implemented ? 'Connect account' : 'Coming soon'}
+                      {provider.implemented ? t('settings.delivery.connectAccount') : t('settings.delivery.comingSoon')}
                     </Button>
                   </div>
                 </CardContent>
@@ -299,16 +308,12 @@ export function DeliverySettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Connected Store Accounts</CardTitle>
-          <CardDescription>
-            Each store manages its own encrypted carrier credentials. Secrets are never displayed after saving.
-          </CardDescription>
+          <CardTitle className="text-base">{t('settings.delivery.connectedTitle')}</CardTitle>
+          <CardDescription>{t('settings.delivery.connectedDesc')}</CardDescription>
         </CardHeader>
         <CardContent>
           {integrations.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              No carrier accounts connected yet. Once a carrier integration is available, connect your merchant account above.
-            </p>
+            <p className="text-xs text-muted-foreground">{t('settings.delivery.noAccounts')}</p>
           ) : (
             <div className="space-y-3">
               {integrations.map((di) => (
@@ -319,21 +324,21 @@ export function DeliverySettingsPage() {
                   <div className="space-y-1 text-xs">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-foreground">{di.name}</span>
-                      <Badge variant="outline" className="font-mono text-[11px]" dir="ltr">
-                        {di.provider_id}
+                      <Badge variant="outline" className="font-mono text-[11px]">
+                        <bdi dir="ltr">{di.provider_id}</bdi>
                       </Badge>
-                      {statusBadge(di)}
+                      {renderStatusBadge(di)}
                     </div>
                     <div className="flex items-center gap-2 text-muted-foreground">
                       <KeyRound className="h-3.5 w-3.5" />
                       <span>{di.credentials_summary}</span>
                       {di.last_test_succeeded_at && (
-                        <span>· Verified {formatDateTime(di.last_test_succeeded_at, store.time_zone)}</span>
+                        <span>
+                          · {t('settings.delivery.verifiedAt')} {formatDateTime(di.last_test_succeeded_at, store.time_zone)}
+                        </span>
                       )}
                     </div>
-                    {di.last_error && (
-                      <p className="text-destructive text-[11px]">{di.last_error}</p>
-                    )}
+                    {di.last_error && <p className="text-destructive text-[11px]">{di.last_error}</p>}
                   </div>
                   {canManage && (
                     <div className="flex flex-wrap gap-1.5">
@@ -344,10 +349,10 @@ export function DeliverySettingsPage() {
                         onClick={() => testMutation.mutate(di.id)}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5 me-1" />
-                        Test
+                        {t('settings.delivery.testBtn')}
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => openEdit(di)}>
-                        Rotate / Edit
+                        {t('settings.delivery.editBtn')}
                       </Button>
                       <Button
                         size="sm"
@@ -356,15 +361,15 @@ export function DeliverySettingsPage() {
                         onClick={() => toggleMutation.mutate({ id: di.id, enabled: !di.enabled })}
                       >
                         <Power className="h-3.5 w-3.5 me-1" />
-                        {di.enabled ? 'Disable' : 'Enable'}
+                        {di.enabled ? t('settings.delivery.disableBtn') : t('settings.delivery.enableBtn')}
                       </Button>
                       {di.credentials_configured && (
                         <Button size="sm" variant="ghost" onClick={() => setDisconnectTarget(di)}>
                           <Unplug className="h-3.5 w-3.5 me-1" />
-                          Disconnect
+                          {t('settings.delivery.disconnectBtn')}
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(di)} aria-label={`Delete ${di.name}`}>
+                      <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(di)} aria-label={`${t('settings.delivery.deleteBtn')} ${di.name}`}>
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
                       </Button>
                     </div>
@@ -390,11 +395,11 @@ export function DeliverySettingsPage() {
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{editing ? `Edit ${editing.name}` : `Connect ${connectProvider?.name ?? ''}`}</DialogTitle>
+            <DialogTitle>
+              {editing ? t('settings.delivery.editDialogTitle') : t('settings.delivery.connectDialogTitle')}
+            </DialogTitle>
             <DialogDescription>
-              {editing
-                ? 'Leave credential fields blank to keep existing encrypted credentials, or enter new values to rotate.'
-                : 'Credentials are encrypted server-side with AES-256-GCM and never shown again.'}
+              {editing ? t('settings.delivery.editDialogDesc') : t('settings.delivery.connectDialogDesc')}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -405,15 +410,10 @@ export function DeliverySettingsPage() {
             }}
             className="space-y-3"
           >
-            {formError && <InlineBanner tone="error" title="Error" message={formError} />}
+            {formError && <InlineBanner tone="error" title={t('settings.delivery.actionFailed')} message={formError} />}
             <div className="space-y-1.5">
-              <Label htmlFor="deliv-name">Account label</Label>
-              <Input
-                id="deliv-name"
-                value={accountName}
-                onChange={(e) => setAccountName(e.target.value)}
-                required
-              />
+              <Label htmlFor="deliv-name">{t('settings.delivery.accountLabel')}</Label>
+              <Input id="deliv-name" value={accountName} onChange={(e) => setAccountName(e.target.value)} required />
             </div>
             {(activeDialogProvider?.credential_fields ?? []).map((field) => (
               <div key={field.key} className="space-y-1.5">
@@ -422,33 +422,35 @@ export function DeliverySettingsPage() {
                   id={`cred-${field.key}`}
                   type={field.type === 'secret' ? 'password' : 'text'}
                   autoComplete="off"
+                  dir="ltr"
                   value={credValues[field.key] ?? ''}
                   onChange={(e) => setCredValues((prev) => ({ ...prev, [field.key]: e.target.value }))}
                   required={!editing && field.required}
-                  placeholder={editing ? 'Leave blank to keep current' : undefined}
+                  placeholder={editing ? t('settings.delivery.keepCurrentPlaceholder') : undefined}
                 />
                 {field.description && <p className="text-[11px] text-muted-foreground">{field.description}</p>}
               </div>
             ))}
             {activeDialogProvider?.capabilities.webhooks && (
               <div className="space-y-1.5">
-                <Label htmlFor="cred-wh">Webhook signing secret (optional)</Label>
+                <Label htmlFor="cred-wh">{t('settings.delivery.webhookSecretLabel')}</Label>
                 <Input
                   id="cred-wh"
                   type="password"
                   autoComplete="off"
+                  dir="ltr"
                   value={webhookSecret}
                   onChange={(e) => setWebhookSecret(e.target.value)}
-                  placeholder="Min 16 characters"
+                  placeholder={t('settings.delivery.webhookSecretPlaceholder')}
                 />
               </div>
             )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => { setConnectProvider(null); setEditing(null); }}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={saveMutation.isPending}>
-                {saveMutation.isPending ? 'Saving…' : 'Save integration'}
+                {saveMutation.isPending ? t('common.actions.saving') : t('settings.delivery.saveIntegration')}
               </Button>
             </DialogFooter>
           </form>
@@ -458,9 +460,9 @@ export function DeliverySettingsPage() {
       <ConfirmActionDialog
         open={Boolean(disconnectTarget)}
         onOpenChange={(o) => !o && setDisconnectTarget(null)}
-        title={`Disconnect ${disconnectTarget?.name ?? ''}?`}
-        description="This immediately wipes the encrypted API credentials and disables the integration while preserving historical shipments."
-        confirmLabel="Disconnect"
+        title={t('settings.delivery.disconnectTitle')}
+        description={t('settings.delivery.disconnectDesc')}
+        confirmLabel={t('settings.delivery.disconnectBtn')}
         busy={disconnectMutation.isPending}
         onConfirm={() => disconnectTarget && disconnectMutation.mutate(disconnectTarget.id)}
       />
@@ -468,9 +470,9 @@ export function DeliverySettingsPage() {
       <ConfirmActionDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(o) => !o && setDeleteTarget(null)}
-        title={`Delete ${deleteTarget?.name ?? ''}?`}
-        description="Only integrations with no shipment history can be deleted. Disconnect accounts that have historical shipments."
-        confirmLabel="Delete"
+        title={t('settings.delivery.deleteTitle')}
+        description={t('settings.delivery.deleteDesc')}
+        confirmLabel={t('settings.delivery.deleteBtn')}
         busy={deleteMutation.isPending}
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
       />
