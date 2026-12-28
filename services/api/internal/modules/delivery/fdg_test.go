@@ -167,26 +167,31 @@ func TestFDGAuthRedirectsErrorsAndSecretSafety(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client, err := NewFDGClient(FDGClientOptions{BaseURL: srv.URL, Token: secretToken, Timeout: 60 * time.Millisecond})
+	client, err := NewFDGClient(FDGClientOptions{BaseURL: srv.URL, Token: secretToken, Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatalf("NewFDGClient: %v", err)
+	}
+	timeoutClient, err := NewFDGClient(FDGClientOptions{BaseURL: srv.URL, Token: secretToken, Timeout: 60 * time.Millisecond})
+	if err != nil {
+		t.Fatalf("NewFDGClient timeout: %v", err)
 	}
 
 	checks := []struct {
 		mode string
 		want error
+		cli  *FDGClient
 	}{
-		{"401", ErrProviderPermanent},
-		{"403", ErrProviderPermanent},
-		{"429", ErrProviderTransient},
-		{"500", ErrProviderTransient},
-		{"redirect", ErrProviderPermanent},
-		{"oversize", ErrProviderPermanent},
-		{"timeout", ErrProviderTransient},
+		{"401", ErrProviderPermanent, client},
+		{"403", ErrProviderPermanent, client},
+		{"429", ErrProviderTransient, client},
+		{"500", ErrProviderTransient, client},
+		{"redirect", ErrProviderPermanent, client},
+		{"oversize", ErrProviderPermanent, client},
+		{"timeout", ErrProviderTransient, timeoutClient},
 	}
 	for _, tc := range checks {
 		mode.Store(tc.mode)
-		_, callErr := client.GetLocalities(context.Background())
+		_, callErr := tc.cli.GetLocalities(context.Background())
 		if !errors.Is(callErr, tc.want) {
 			t.Errorf("mode=%s: got err=%v, want %v", tc.mode, callErr, tc.want)
 		}
