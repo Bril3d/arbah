@@ -271,7 +271,7 @@ export function CategoriesPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`${t('settings.store.localeTitle')} — ${category.name}`}
+                        aria-label={t('settings.store.translateAction', { name: category.name })}
                         onClick={() => setTranslateTarget(category)}
                       >
                         <Globe className="h-3.5 w-3.5 text-muted-foreground" />

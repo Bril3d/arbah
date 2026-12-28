@@ -13,11 +13,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { InlineBanner } from '@/components/shared/ui-states';
+import { InlineBanner, LoadingRows } from '@/components/shared/ui-states';
 
 export function ProductTranslationsCard({ productId }: { productId: string }) {
   const { store, canManage } = useStoreSession();
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const qc = useQueryClient();
 
   const localeQuery = useQuery({
@@ -54,12 +54,14 @@ export function ProductTranslationsCard({ productId }: { productId: string }) {
 
   const saveMutation = useMutation({
     mutationFn: () => {
+      if (dirtyLocales.size === 0) {
+        return Promise.resolve({ translations: drafts });
+      }
       const patch: Record<string, ProductTranslation> = {};
       for (const loc of dirtyLocales) {
         patch[loc] = drafts[loc] ?? {};
       }
-      const payload = Object.keys(patch).length > 0 ? patch : drafts;
-      return adminApi.updateProductTranslations(store.id, productId, payload);
+      return adminApi.updateProductTranslations(store.id, productId, patch);
     },
     onSuccess: (res) => {
       qc.setQueryData(['store', store.id, 'products', productId, 'translations'], res);
@@ -89,125 +91,152 @@ export function ProductTranslationsCard({ productId }: { productId: string }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Globe className="h-4 w-4 text-primary shrink-0" />
-          <span>{t('settings.store.localeTitle')} — {t('commerce.catalog.products.detailTitle')}</span>
+          <span>{t('settings.store.productTranslationsTitle')}</span>
         </CardTitle>
         <CardDescription>
-          {t('settings.store.localeDescription')}
+          {t('settings.store.productTranslationsDescription')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
-        <Tabs
-          value={activeLocale}
-          onValueChange={(v) => setActiveLocale(v as SupportedLocale)}
-          className="space-y-4"
-        >
-          <TabsList className="flex flex-wrap h-auto gap-1">
-            {enabledLocales.map((loc) => {
-              const meta = LOCALE_META[loc];
-              const entry = drafts[loc];
-              const hasContent = Boolean(
-                entry &&
-                  (entry.name?.trim() ||
-                    entry.description?.trim() ||
-                    entry.short_description?.trim() ||
-                    entry.seo_title?.trim() ||
-                    entry.seo_description?.trim()),
-              );
-              return (
-                <TabsTrigger key={loc} value={loc} className="gap-1.5">
-                  <span lang={loc} dir={meta.dir}>
-                    {meta.nativeName}
-                  </span>
-                  {loc === defaultLocale && (
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                      {t('settings.store.defaultLocale')}
-                    </Badge>
-                  )}
-                  {!hasContent && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-label="Missing translation" />
-                  )}
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
+        {!canManage && (
+          <InlineBanner tone="info" message={t('settings.store.readOnlyHint')} />
+        )}
+        {trQuery.isLoading ? (
+          <LoadingRows rows={3} />
+        ) : trQuery.isError ? (
+          <InlineBanner
+            tone="error"
+            message={trQuery.error instanceof Error ? trQuery.error.message : t('common.errors.loadFailed')}
+          />
+        ) : (
+          <>
+            {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
+            <Tabs
+              dir={dir}
+              value={activeLocale}
+              onValueChange={(v) => setActiveLocale(v as SupportedLocale)}
+              className="space-y-4"
+            >
+              <TabsList className="flex flex-wrap h-auto gap-1">
+                {enabledLocales.map((loc) => {
+                  const meta = LOCALE_META[loc];
+                  const entry = drafts[loc];
+                  const isDirty = dirtyLocales.has(loc);
+                  const hasContent = Boolean(
+                    entry &&
+                      (entry.name?.trim() ||
+                        entry.description?.trim() ||
+                        entry.short_description?.trim() ||
+                        entry.seo_title?.trim() ||
+                        entry.seo_description?.trim()),
+                  );
+                  return (
+                    <TabsTrigger key={loc} value={loc} className="gap-1.5">
+                      <span lang={loc} dir={meta.dir}>
+                        {meta.nativeName}
+                      </span>
+                      {loc === defaultLocale && (
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                          {t('settings.store.defaultLocale')}
+                        </Badge>
+                      )}
+                      {isDirty ? (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-warning text-warning">
+                          {t('settings.store.unsavedLocaleBadge')}
+                        </Badge>
+                      ) : !hasContent ? (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-warning"
+                          title={t('settings.store.missingTranslation')}
+                          aria-label={t('settings.store.missingTranslation')}
+                        />
+                      ) : null}
+                    </TabsTrigger>
+                  );
+                })}
+              </TabsList>
 
-          {enabledLocales.map((loc) => {
-            const meta = LOCALE_META[loc];
-            const entry = drafts[loc] ?? {};
-            return (
-              <TabsContent key={loc} value={loc} className="space-y-3" dir={meta.dir}>
-                <div className="space-y-1.5">
-                  <Label htmlFor={`prod-tr-name-${loc}`}>{t('commerce.catalog.products.columns.product')}</Label>
-                  <Input
-                    id={`prod-tr-name-${loc}`}
-                    disabled={!canManage}
-                    lang={loc}
-                    dir={meta.dir}
-                    value={entry.name ?? ''}
-                    onChange={(e) => updateField(loc, 'name', e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor={`prod-tr-short-${loc}`}>{t('commerce.catalog.products.shortDescription')}</Label>
-                  <Input
-                    id={`prod-tr-short-${loc}`}
-                    disabled={!canManage}
-                    lang={loc}
-                    dir={meta.dir}
-                    value={entry.short_description ?? ''}
-                    onChange={(e) => updateField(loc, 'short_description', e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor={`prod-tr-desc-${loc}`}>{t('commerce.catalog.products.description')}</Label>
-                  <Textarea
-                    id={`prod-tr-desc-${loc}`}
-                    disabled={!canManage}
-                    lang={loc}
-                    dir={meta.dir}
-                    rows={4}
-                    value={entry.description ?? ''}
-                    onChange={(e) => updateField(loc, 'description', e.target.value)}
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`prod-tr-seotitle-${loc}`}>{t('commerce.catalog.products.seoTitle')}</Label>
-                    <Input
-                      id={`prod-tr-seotitle-${loc}`}
-                      disabled={!canManage}
-                      lang={loc}
-                      dir={meta.dir}
-                      value={entry.seo_title ?? ''}
-                      onChange={(e) => updateField(loc, 'seo_title', e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`prod-tr-seodesc-${loc}`}>{t('commerce.catalog.products.seoDescription')}</Label>
-                    <Input
-                      id={`prod-tr-seodesc-${loc}`}
-                      disabled={!canManage}
-                      lang={loc}
-                      dir={meta.dir}
-                      value={entry.seo_description ?? ''}
-                      onChange={(e) => updateField(loc, 'seo_description', e.target.value)}
-                    />
-                  </div>
-                </div>
-              </TabsContent>
-            );
-          })}
-        </Tabs>
+              {enabledLocales.map((loc) => {
+                const meta = LOCALE_META[loc];
+                const entry = drafts[loc] ?? {};
+                return (
+                  <TabsContent key={loc} value={loc} className="space-y-3" dir={meta.dir}>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`prod-tr-name-${loc}`}>{t('commerce.catalog.products.columns.product')}</Label>
+                      <Input
+                        id={`prod-tr-name-${loc}`}
+                        disabled={!canManage}
+                        lang={loc}
+                        dir={meta.dir}
+                        value={entry.name ?? ''}
+                        onChange={(e) => updateField(loc, 'name', e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`prod-tr-short-${loc}`}>{t('commerce.catalog.products.shortDescription')}</Label>
+                      <Input
+                        id={`prod-tr-short-${loc}`}
+                        disabled={!canManage}
+                        lang={loc}
+                        dir={meta.dir}
+                        value={entry.short_description ?? ''}
+                        onChange={(e) => updateField(loc, 'short_description', e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`prod-tr-desc-${loc}`}>{t('commerce.catalog.products.description')}</Label>
+                      <Textarea
+                        id={`prod-tr-desc-${loc}`}
+                        disabled={!canManage}
+                        lang={loc}
+                        dir={meta.dir}
+                        rows={4}
+                        value={entry.description ?? ''}
+                        onChange={(e) => updateField(loc, 'description', e.target.value)}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`prod-tr-seotitle-${loc}`}>{t('commerce.catalog.products.seoTitle')}</Label>
+                        <Input
+                          id={`prod-tr-seotitle-${loc}`}
+                          disabled={!canManage}
+                          lang={loc}
+                          dir={meta.dir}
+                          value={entry.seo_title ?? ''}
+                          onChange={(e) => updateField(loc, 'seo_title', e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`prod-tr-seodesc-${loc}`}>{t('commerce.catalog.products.seoDescription')}</Label>
+                        <Input
+                          id={`prod-tr-seodesc-${loc}`}
+                          disabled={!canManage}
+                          lang={loc}
+                          dir={meta.dir}
+                          value={entry.seo_description ?? ''}
+                          onChange={(e) => updateField(loc, 'seo_description', e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {t('settings.store.fallbackHint')}
+                    </p>
+                  </TabsContent>
+                );
+              })}
+            </Tabs>
 
-        {canManage && (
-          <Button
-            type="button"
-            disabled={saveMutation.isPending || trQuery.isLoading}
-            onClick={() => saveMutation.mutate()}
-          >
-            {saveMutation.isPending ? t('common.actions.saving') : t('common.actions.saveChanges')}
-          </Button>
+            {canManage && (
+              <Button
+                type="button"
+                disabled={saveMutation.isPending || dirtyLocales.size === 0}
+                onClick={() => saveMutation.mutate()}
+              >
+                {saveMutation.isPending ? t('common.actions.saving') : t('common.actions.saveChanges')}
+              </Button>
+            )}
+          </>
         )}
       </CardContent>
     </Card>
