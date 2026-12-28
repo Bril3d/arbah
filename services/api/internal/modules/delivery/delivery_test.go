@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestRegistryAndUnavailableDefaultProviders(t *testing.T) {
+func TestRegistryAndDefaultProviders(t *testing.T) {
 	reg, err := NewRegistry(DefaultProviders()...)
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -20,18 +20,32 @@ func TestRegistryAndUnavailableDefaultProviders(t *testing.T) {
 	if len(list) != 2 {
 		t.Fatalf("expected 2 default providers, got %d", len(list))
 	}
-	for _, info := range list {
-		if info.Implemented || info.AvailabilityStatus != "coming_soon" {
-			t.Fatalf("provider %s must be honestly marked unavailable, got %+v", info.ID, info)
-		}
-		if info.Capabilities.CreateShipment || info.Capabilities.Webhooks {
-			t.Fatalf("unavailable provider %s must not advertise live capabilities", info.ID)
-		}
+
+	fdg, err := reg.Get(FDGProviderID)
+	if err != nil {
+		t.Fatalf("Get(%s): %v", FDGProviderID, err)
+	}
+	fdgInfo := fdg.Info()
+	if !fdgInfo.Implemented || fdgInfo.AvailabilityStatus != "available" {
+		t.Fatalf("first_delivery_group must be implemented and available, got %+v", fdgInfo)
+	}
+	if !fdgInfo.Capabilities.CreateShipment || !fdgInfo.Capabilities.TrackShipment || !fdgInfo.Capabilities.CancelShipment {
+		t.Fatalf("first_delivery_group missing expected core capabilities: %+v", fdgInfo.Capabilities)
+	}
+	if fdgInfo.Capabilities.Webhooks || fdgInfo.Capabilities.CODCollectionTrack || fdgInfo.Capabilities.CODRemittanceTrack {
+		t.Fatalf("first_delivery_group must not advertise undocumented webhooks/COD tracking: %+v", fdgInfo.Capabilities)
 	}
 
 	navex, err := reg.Get("navex")
 	if err != nil {
 		t.Fatalf("Get(navex): %v", err)
+	}
+	navexInfo := navex.Info()
+	if navexInfo.Implemented || navexInfo.AvailabilityStatus != "coming_soon" {
+		t.Fatalf("navex must remain honestly marked unavailable, got %+v", navexInfo)
+	}
+	if navexInfo.Capabilities.CreateShipment || navexInfo.Capabilities.Webhooks {
+		t.Fatalf("unavailable provider navex must not advertise live capabilities")
 	}
 	if err := navex.ValidateCredentials(map[string]string{"api_key": "fake"}); !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("expected ErrProviderUnavailable from navex, got %v", err)

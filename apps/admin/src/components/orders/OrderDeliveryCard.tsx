@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, RefreshCw, Truck, XCircle } from 'lucide-react';
@@ -18,6 +18,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -33,11 +35,19 @@ interface OrderDeliveryCardProps {
 }
 
 export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProps) {
-  const { store, canOperate } = useStoreSession();
+  const { store, canOperate, canManage } = useStoreSession();
   const { t, dir } = useI18n();
   const qc = useQueryClient();
 
   const [integrationId, setIntegrationId] = useState('');
+  const [governorate, setGovernorate] = useState('all');
+  const [localitySearch, setLocalitySearch] = useState('');
+  const [localityId, setLocalityId] = useState('');
+  const [secondaryPhone, setSecondaryPhone] = useState('');
+  const [isFragile, setIsFragile] = useState(false);
+  const [allowOpenPackage, setAllowOpenPackage] = useState(false);
+  const [exchangeCount, setExchangeCount] = useState(0);
+  const [packageNotes, setPackageNotes] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
 
@@ -59,12 +69,53 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
   const availableAccounts = (integrationsQuery.data?.integrations ?? []).filter(
     (i) => i.enabled && i.credentials_configured && providerById.get(i.provider_id)?.implemented,
   );
+  const selectedAccount = availableAccounts.find((a) => a.id === integrationId);
+  const isFDG = selectedAccount?.provider_id === 'first_delivery_group';
   const shipments = shipmentsQuery.data?.shipments ?? [];
+
+  const localitiesQuery = useQuery({
+    queryKey: ['store', store.id, 'delivery', 'localities', 'first_delivery_group', localitySearch],
+    queryFn: () =>
+      adminApi.listDeliveryLocalities(store.id, 'first_delivery_group', {
+        q: localitySearch.trim() || undefined,
+        limit: 500,
+      }),
+    enabled: isFDG,
+  });
+
+  const allLocalities = localitiesQuery.data?.localities ?? [];
+  const governorates = useMemo(() => {
+    const s = new Set<string>();
+    allLocalities.forEach((l) => {
+      if (l.governorate_name) s.add(l.governorate_name);
+    });
+    return Array.from(s).sort((a, b) => a.localeCompare(b));
+  }, [allLocalities]);
+  const filteredLocalities = useMemo(
+    () =>
+      governorate === 'all'
+        ? allLocalities
+        : allLocalities.filter((l) => l.governorate_name === governorate),
+    [allLocalities, governorate],
+  );
+
+  const refreshLocalitiesMutation = useMutation({
+    mutationFn: () => adminApi.refreshDeliveryLocalities(store.id, 'first_delivery_group', integrationId || undefined),
+    onSuccess: (res) => {
+      setFeedback({ tone: 'success', msg: `${t('settings.delivery.localitiesRefreshed')} (${res.synced_count})` });
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'delivery', 'localities'] });
+    },
+    onError: (err: Error) => setFeedback({ tone: 'error', msg: err.message }),
+  });
 
   const createMutation = useMutation({
     mutationFn: () =>
       adminApi.createOrderShipment(store.id, order.id, {
         integration_id: integrationId,
+        ...(isFDG && localityId ? { locality_id: Number(localityId) } : {}),
+        ...(isFDG && secondaryPhone.trim() ? { secondary_phone: secondaryPhone.trim() } : {}),
+        ...(isFDG ? { is_fragile: isFragile, allow_open_package: allowOpenPackage, exchange_count: exchangeCount } : {}),
+        ...(isFDG && packageNotes.trim() ? { package_notes: packageNotes.trim() } : {}),
       }),
     onSuccess: () => {
       setConfirmOpen(false);
@@ -110,6 +161,7 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
 
   const eligible = order.order_status !== 'cancelled' && order.order_status !== 'delivered';
   const shippingAddr = order.addresses?.find((x) => x.address_type === 'shipping');
+  const canSubmit = Boolean(integrationId) && (!isFDG || Boolean(localityId));
 
   return (
     <Card>
@@ -149,6 +201,12 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
                       {t('settings.delivery.colTracking')}:{' '}
                       <bdi dir="ltr" className="font-mono text-foreground">{sh.tracking_number || '—'}</bdi>
                     </div>
+                    {sh.provider_state_code !== undefined && sh.provider_state_code !== null && (
+                      <div>
+                        {t('settings.delivery.stateCodeLabel')}:{' '}
+                        <bdi dir="ltr" className="font-mono text-foreground">{sh.provider_state_code}</bdi>
+                      </div>
+                    )}
                     <div>
                       {t('settings.delivery.colCod')}:{' '}
                       <bdi dir="ltr" className="tabular-nums">{formatMoney(sh.cod_expected_amount, sh.currency_code)}</bdi>{' '}
@@ -207,7 +265,7 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
               </Button>
             </div>
           ) : (
-            <div className="space-y-2 pt-2 border-t border-border">
+            <div className="space-y-2.5 pt-2 border-t border-border">
               <Select dir={dir} value={integrationId} onValueChange={setIntegrationId}>
                 <SelectTrigger className="h-9 text-xs" aria-label={t('settings.delivery.selectCarrierAccount')}>
                   <SelectValue placeholder={t('settings.delivery.selectCarrierAccount')} />
@@ -218,10 +276,114 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
                   ))}
                 </SelectContent>
               </Select>
+
+              {isFDG && (
+                <div className="rounded-md border border-border p-2.5 space-y-2 bg-muted/30">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs font-medium">{t('settings.delivery.localityLabel')}</Label>
+                    {canManage && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-[11px]"
+                        disabled={refreshLocalitiesMutation.isPending}
+                        onClick={() => refreshLocalitiesMutation.mutate()}
+                      >
+                        <RefreshCw className="h-3 w-3 me-1" />
+                        {t('settings.delivery.refreshLocalities')}
+                      </Button>
+                    )}
+                  </div>
+                  <Input
+                    value={localitySearch}
+                    onChange={(e) => setLocalitySearch(e.target.value)}
+                    placeholder={t('settings.delivery.localityPlaceholder')}
+                    className="h-8 text-xs"
+                  />
+                  <div className="grid grid-cols-1 gap-2">
+                    <Select dir={dir} value={governorate} onValueChange={setGovernorate}>
+                      <SelectTrigger className="h-8 text-xs" aria-label={t('settings.delivery.governorateLabel')}>
+                        <SelectValue placeholder={t('settings.delivery.allGovernorates')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">{t('settings.delivery.allGovernorates')}</SelectItem>
+                        {governorates.map((g) => (
+                          <SelectItem key={g} value={g}>{g}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select dir={dir} value={localityId} onValueChange={setLocalityId}>
+                      <SelectTrigger className="h-8 text-xs" aria-label={t('settings.delivery.localityLabel')}>
+                        <SelectValue placeholder={t('settings.delivery.localityLabel')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {filteredLocalities.map((loc) => (
+                          <SelectItem key={loc.locality_id} value={String(loc.locality_id)}>
+                            {loc.locality_name} — {loc.delegation_name} ({loc.governorate_name})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {!localityId && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300">{t('settings.delivery.localityRequired')}</p>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                      <input type="checkbox" checked={isFragile} onChange={(e) => setIsFragile(e.target.checked)} />
+                      {t('settings.delivery.isFragileLabel')}
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                      <input type="checkbox" checked={allowOpenPackage} onChange={(e) => setAllowOpenPackage(e.target.checked)} />
+                      {t('settings.delivery.allowOpenLabel')}
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="fdg-exch" className="text-[11px]">{t('settings.delivery.exchangeCountLabel')}</Label>
+                      <Input
+                        id="fdg-exch"
+                        type="number"
+                        min={0}
+                        max={20}
+                        dir="ltr"
+                        className="h-8 text-xs"
+                        value={exchangeCount}
+                        onChange={(e) => setExchangeCount(Math.max(0, Math.min(20, Number(e.target.value) || 0)))}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="fdg-tel2" className="text-[11px]">{t('settings.delivery.secondaryPhoneLabel')}</Label>
+                      <Input
+                        id="fdg-tel2"
+                        dir="ltr"
+                        className="h-8 text-xs"
+                        value={secondaryPhone}
+                        onChange={(e) => setSecondaryPhone(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="fdg-notes" className="text-[11px]">{t('settings.delivery.packageNotesLabel')}</Label>
+                    <Input
+                      id="fdg-notes"
+                      className="h-8 text-xs"
+                      maxLength={500}
+                      value={packageNotes}
+                      onChange={(e) => setPackageNotes(e.target.value)}
+                    />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">{t('settings.delivery.prixIncludesShippingNote')}</p>
+                  <p className="text-[11px] text-muted-foreground">{t('settings.delivery.manualCodNote')}</p>
+                </div>
+              )}
+
               <Button
                 className="w-full"
                 size="sm"
-                disabled={!integrationId || createMutation.isPending}
+                disabled={!canSubmit || createMutation.isPending}
                 onClick={() => setConfirmOpen(true)}
               >
                 {createMutation.isPending ? t('settings.delivery.creatingShipment') : t('settings.delivery.createShipment')}
@@ -244,8 +406,12 @@ export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProp
             <div><span className="text-muted-foreground">{t('settings.delivery.recipient')}:</span> {order.customer_name}</div>
             <div><span className="text-muted-foreground">{t('settings.delivery.phone')}:</span> <bdi dir="ltr">{order.customer_phone || t('settings.delivery.missingValue')}</bdi></div>
             <div><span className="text-muted-foreground">{t('settings.delivery.address')}:</span> {shippingAddr ? `${shippingAddr.line1}, ${shippingAddr.city}` : t('settings.delivery.missingValue')}</div>
+            {isFDG && localityId && (
+              <div><span className="text-muted-foreground">{t('settings.delivery.localityLabel')}:</span> <bdi dir="ltr" className="font-mono">{localityId}</bdi></div>
+            )}
             <div><span className="text-muted-foreground">{t('settings.delivery.shippingFee')}:</span> <bdi dir="ltr">{formatMoney(order.shipping_total, order.currency_code)}</bdi></div>
             <div><span className="text-muted-foreground">{t('settings.delivery.estimatedCod')}:</span> <bdi dir="ltr" className="font-semibold tabular-nums">{formatMoney(codAmountDue, order.currency_code)}</bdi></div>
+            {isFDG && <p className="text-[11px] text-muted-foreground pt-1">{t('settings.delivery.prixIncludesShippingNote')}</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>{t('common.actions.cancel')}</Button>

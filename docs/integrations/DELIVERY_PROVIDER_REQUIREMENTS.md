@@ -39,35 +39,27 @@
 
 ## 2. First Delivery Group Tunisia (`firstdeliverygroup.com`)
 
-**Status: `BLOCKED — CARRIER DOCUMENTATION REQUIRED`**
+**Status: `IMPLEMENTED — SANDBOX / LIVE CREDENTIAL VERIFICATION PENDING`**
 
-> [!WARNING]
-> Public web searches return API docs for **`api.firstdelivery.com`** (with `f1rst_k1_...` bearer keys). It is **NOT confirmed** whether `firstdelivery.com` is affiliated with Tunisian **First Delivery Group** (`firstdeliverygroup.com` / `fournisseur.firstdeliverygroup.com`). **Do NOT integrate against `api.firstdelivery.com` until First Delivery Group Tunisia confirms the authoritative base URL in writing.**
+Registered provider ID: **`first_delivery_group`** (replaces the earlier unavailable `first_delivery` placeholder). See [FIRST_DELIVERY_GROUP.md](file:///d:/Dev/Arbah/docs/integrations/FIRST_DELIVERY_GROUP.md) for full endpoint documentation, discrepancy notes, rate limits, and open questions.
 
-| Requirement | Status / Known Information |
+| Requirement | Status / Verified Information |
 | --- | --- |
-| Official documentation URL | Postman collection / merchant docs referenced via First Delivery Group Tunisia merchant dashboard (`fournisseur.firstdeliverygroup.com`). Direct authoritative OpenAPI/Postman URL not supplied. |
-| Authentication method | Unverified for `firstdeliverygroup.com` (confirm bearer token vs custom header vs login token). |
-| Required credentials | Expected merchant API token from supplier portal (exact fields unconfirmed). |
-| Sandbox availability | Unknown for `firstdeliverygroup.com`. |
-| Shipment creation requirements | Confirm endpoint, request schema, parcel count, product designation, dimensions/weight, and exchange/return flags. |
-| Address & phone formats | Confirm exact Tunisia governorate/delegation spellings/codes and required secondary phone fields. |
-| COD support & required fields | Confirm exact currency/unit (`TND` decimals vs millimes), collection reporting, and remittance statement endpoints. |
-| Label generation support | Confirm whether creation returns a printable PDF/URL (`bordereau`) and whether links expire or require auth. |
-| Tracking support | Confirm tracking/barcode lookup endpoint, status dictionary, and history array format. |
-| Webhook support & signature validation | Confirm availability, payload schema, HMAC/signature header, replay window, and delivery retries. |
-| Cancellation support | Confirm deletion/cancellation endpoint and state restrictions. |
-| Return / exchange support | Confirm return/exchange parcel flow and COD adjustment rules. |
-| Rate limits | Unknown. |
-| Known limitations | No official `firstdeliverygroup.com` spec or authorized credentials exist in the repository. |
-
-### Exact Information Needed from First Delivery Group Tunisia
-1. Official Postman collection / API documentation directly from `firstdeliverygroup.com` (confirming exact production & sandbox base URLs).
-2. Exact auth mechanism and merchant credential acquisition flow.
-3. Tunisia governorate/delegation accepted values and COD precision (`TND` 2 decimals vs 3 decimals vs integer millimes).
-4. Tracking status mapping, label download contract, and cancellation rules.
-5. Webhook documentation (if offered) with signature verification details, plus COD remittance reporting API (if offered).
-6. Authorized test/sandbox merchant credentials.
+| Official documentation URL | `https://www.firstdeliverygroup.com/api/v2/documentation` |
+| Production base URL | `https://www.firstdeliverygroup.com/api/v2` (fixed in code; merchant override disallowed) |
+| Authentication method | `Authorization: Bearer <merchant_token>` stored per-store with AES-256-GCM encryption |
+| Localities endpoint | `GET /localities` cached in `public.delivery_provider_localities` (preserved on carrier outage) |
+| Shipment creation | `POST /create` (primary endpoint; changelog discrepancy `/order/create` documented) |
+| COD ceiling & rules | `Produit.prix` = authoritative outstanding COD including delivery fees (`0.00–999.00 DT`); `> 999.00 DT` and unconfirmed prepaid zero-COD orders fail closed |
+| Label generation | Creation returns `result.link`, validated strictly (`https://www.firstdeliverygroup.com` only, no token params) |
+| Tracking support | Active polling via `POST /etat` (21 documented codes mapped; unknown → `unknown`, never `delivered`) + `POST /filter` helper + durable `delivery.tracking_sync` worker handler |
+| Webhooks | Not documented in API v2 (`Capabilities.Webhooks = false`; no fake webhook endpoint) |
+| Cancellation | `PUT /bulk-cancellation` (max 100 barcodes, pending-only, partial-success safe) |
+| Pickup batches | `POST /pickup` and `POST /request-print/{pickupId}` persisted in `public.delivery_pickup_batches` (`FORCE RLS`) |
+| Bulk creation | `POST /bulk-create` intentionally deferred in this milestone |
+| COD collection/remittance | Not documented in API v2 (`CODCollectionTrack = false`, `CODRemittanceTrack = false`; manual reconciliation only) |
+| Rate limits | Distributed per-integration PostgreSQL limiter (`create`: 1/10s, `etat`: 1/1s, `filter`: 2/10s) |
+| Live verification | **PENDING** authorized merchant credentials (verified against `httptest` mock server and isolated PostgreSQL DB) |
 
 ---
 

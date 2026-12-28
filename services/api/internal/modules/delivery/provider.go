@@ -27,23 +27,29 @@ type ConnectionResult struct {
 
 // CreateShipmentRequest contains normalized, server-validated shipment data sent to a carrier.
 type CreateShipmentRequest struct {
-	IdempotencyKey string
-	OrderID        string
-	OrderNumber    string
-	RecipientName  string
-	RecipientPhone string
-	AddressLine1   string
-	AddressLine2   string
-	City           string
-	StateRegion    string
-	PostalCode     string
-	CountryCode    string
-	Instructions   string
-	CurrencyCode   string
-	IsCOD          bool
-	CODAmount      string
-	ItemsSummary   string
-	ItemCount      int
+	IdempotencyKey   string
+	OrderID          string
+	OrderNumber      string
+	RecipientName    string
+	RecipientPhone   string
+	SecondaryPhone   string
+	LocalityID       int
+	AddressLine1     string
+	AddressLine2     string
+	City             string
+	StateRegion      string
+	PostalCode       string
+	CountryCode      string
+	Instructions     string
+	PackageNotes     string
+	IsFragile        bool
+	AllowOpenPackage bool
+	ExchangeCount    int
+	CurrencyCode     string
+	IsCOD            bool
+	CODAmount        string
+	ItemsSummary     string
+	ItemCount        int
 }
 
 // CreateShipmentResult holds the carrier's normalized response on shipment creation.
@@ -64,6 +70,7 @@ type ShipmentSnapshot struct {
 	ExternalShipmentID string
 	TrackingNumber     string
 	ProviderStatus     string
+	ProviderStateCode  *int
 	NormalizedStatus   string
 	ShippingFee        string
 	CODCollectedAmount string
@@ -136,6 +143,17 @@ type LabelFetcher interface {
 // ShipmentTracker is implemented by carriers supporting active tracking synchronization.
 type ShipmentTracker interface {
 	TrackShipment(ctx context.Context, trackingNumber string, externalShipmentID string) (ShipmentSnapshot, error)
+}
+
+// LocalityFetcher is implemented by carriers exposing a structured locality reference dataset.
+type LocalityFetcher interface {
+	GetLocalities(ctx context.Context) ([]ProviderLocality, error)
+}
+
+// PickupCreator is implemented by carriers supporting manifest/pickup batch creation and printing.
+type PickupCreator interface {
+	RequestPickup(ctx context.Context, barCodes []string) (PickupResult, error)
+	RequestPickupPrint(ctx context.Context, pickupID string) (string, error)
 }
 
 // WebhookVerifier is implemented by carriers with documented signed webhooks.

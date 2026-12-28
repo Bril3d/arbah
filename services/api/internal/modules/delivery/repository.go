@@ -27,6 +27,8 @@ const shipmentSelectCols = `
 	s.provider_status, s.status, s.currency_code::text, s.shipping_fee::text,
 	s.cod_expected_amount::text, s.cod_collected_amount::text, s.cod_remitted_amount::text,
 	s.cod_status, s.label_url, s.label_storage_key, s.label_content_type,
+	s.locality_id, s.is_fragile, s.allow_open_package, s.exchange_count,
+	s.package_notes, s.provider_state_code, s.pickup_batch_id::text,
 	s.attempt_count, s.last_error, s.last_synced_at, s.shipped_at, s.delivered_at,
 	s.cancelled_at, s.created_by::text, s.created_at, s.updated_at`
 
@@ -67,6 +69,11 @@ type CreateShipmentParams struct {
 	CurrencyCode       string
 	CODExpectedAmount  string
 	CODStatus          string
+	LocalityID         *int
+	IsFragile          bool
+	AllowOpenPackage   bool
+	ExchangeCount      int
+	PackageNotes       string
 }
 
 // WebhookIntegrationTarget identifies the owning tenant/store of a signature-verified webhook target.
@@ -98,6 +105,7 @@ type ApplyShipmentEventParams struct {
 	EventType          string
 	ProviderEventID    string
 	ProviderStatus     string
+	ProviderStateCode  *int
 	NormalizedStatus   string
 	Source             string
 	Message            string
@@ -129,9 +137,23 @@ type Repository interface {
 	FinalizeShipmentCreation(ctx context.Context, sc middleware.StoreContext, p FinalizeShipmentCreationParams) (Shipment, error)
 	ApplyShipmentEvent(ctx context.Context, sc middleware.StoreContext, p ApplyShipmentEventParams) (Shipment, bool, error)
 	GetShipment(ctx context.Context, sc middleware.StoreContext, id string) (Shipment, error)
+	GetShipmentsByIDs(ctx context.Context, sc middleware.StoreContext, ids []string) ([]Shipment, error)
 	GetShipmentByExternalOrTracking(ctx context.Context, sc middleware.StoreContext, integrationID, externalID, tracking string) (Shipment, error)
 	ListShipments(ctx context.Context, sc middleware.StoreContext, f ListShipmentsFilter) ([]Shipment, PaginationMeta, error)
 	UpdateShipmentLabel(ctx context.Context, sc middleware.StoreContext, shipmentID, labelURL, contentType string) (Shipment, error)
+
+	UpsertLocalities(ctx context.Context, providerID string, items []ProviderLocality) (int, error)
+	ListLocalities(ctx context.Context, providerID string, f ListLocalitiesFilter) ([]ProviderLocality, *time.Time, error)
+	GetLocality(ctx context.Context, providerID string, localityID int) (ProviderLocality, error)
+
+	TryAcquireRateLimit(ctx context.Context, integrationID, bucket string, minInterval time.Duration) (bool, int, error)
+
+	CreatePickupBatch(ctx context.Context, sc middleware.StoreContext, b PickupBatch, shipmentIDs []string) (PickupBatch, error)
+	ListPickupBatches(ctx context.Context, sc middleware.StoreContext) ([]PickupBatch, error)
+	GetPickupBatch(ctx context.Context, sc middleware.StoreContext, id string) (PickupBatch, error)
+	UpdatePickupBatchReceipt(ctx context.Context, sc middleware.StoreContext, id, receiptURL string) (PickupBatch, error)
+
+	ListShipmentsDueForTracking(ctx context.Context, staleAfter time.Duration, limit int) ([]TrackingDueShipment, error)
 }
 
 // PostgresRepository implements Repository using pgxpool and transaction-local FORCE RLS.
@@ -201,6 +223,8 @@ func scanShipment(row pgx.Row) (Shipment, error) {
 		&s.ProviderStatus, &s.Status, &s.CurrencyCode, &s.ShippingFee,
 		&s.CODExpectedAmount, &s.CODCollectedAmount, &s.CODRemittedAmount,
 		&s.CODStatus, &s.LabelURL, &s.LabelStorageKey, &s.LabelContentType,
+		&s.LocalityID, &s.IsFragile, &s.AllowOpenPackage, &s.ExchangeCount,
+		&s.PackageNotes, &s.ProviderStateCode, &s.PickupBatchID,
 		&s.AttemptCount, &s.LastError, &s.LastSyncedAt, &s.ShippedAt, &s.DeliveredAt,
 		&s.CancelledAt, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt,
 	); err != nil {
@@ -631,16 +655,22 @@ func (r *PostgresRepository) CreateOrGetPendingShipment(ctx context.Context, sc 
 			INSERT INTO public.shipments (
 				id, tenant_id, store_id, order_id, integration_id, provider_id,
 				idempotency_key_hash, status, currency_code,
-				cod_expected_amount, cod_status, attempt_count, created_by
+				cod_expected_amount, cod_status,
+				locality_id, is_fragile, allow_open_package, exchange_count, package_notes,
+				attempt_count, created_by
 			) VALUES (
 				$1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6,
 				$7, 'pending_creation', $8,
-				$9::numeric(12,2), $10, 1, $11::uuid
+				$9::numeric(12,2), $10,
+				$11, $12, $13, $14, $15,
+				1, $16::uuid
 			)
 			ON CONFLICT (store_id, idempotency_key_hash) DO NOTHING
 			RETURNING id::text`,
 			p.ID, sc.TenantID, sc.StoreID, p.OrderID, p.IntegrationID, p.ProviderID,
-			p.IdempotencyKeyHash, p.CurrencyCode, p.CODExpectedAmount, p.CODStatus, nullIfEmpty(sc.UserID),
+			p.IdempotencyKeyHash, p.CurrencyCode, p.CODExpectedAmount, p.CODStatus,
+			p.LocalityID, p.IsFragile, p.AllowOpenPackage, p.ExchangeCount, SanitizeError(p.PackageNotes),
+			nullIfEmpty(sc.UserID),
 		).Scan(&rowID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -851,7 +881,7 @@ func (r *PostgresRepository) ApplyShipmentEvent(ctx context.Context, sc middlewa
 			if p.ProviderStatus != "" {
 				nextProviderStatus = p.ProviderStatus
 			}
-		} else if p.NormalizedStatus == "" && p.ProviderStatus != "" && !IsTerminalShipmentStatus(cur.Status) {
+		} else if (p.NormalizedStatus == "" || p.NormalizedStatus == StatusUnknown) && p.ProviderStatus != "" && !IsTerminalShipmentStatus(cur.Status) {
 			nextProviderStatus = p.ProviderStatus
 		}
 
@@ -875,6 +905,7 @@ func (r *PostgresRepository) ApplyShipmentEvent(ctx context.Context, sc middlewa
 			UPDATE public.shipments
 			SET status = $4::text,
 			    provider_status = $5,
+			    provider_state_code = COALESCE($11::integer, provider_state_code),
 			    shipping_fee = COALESCE($6::numeric(12,2), shipping_fee),
 			    cod_collected_amount = COALESCE($7::numeric(12,2), cod_collected_amount),
 			    cod_remitted_amount = COALESCE($8::numeric(12,2), cod_remitted_amount),
@@ -886,7 +917,7 @@ func (r *PostgresRepository) ApplyShipmentEvent(ctx context.Context, sc middlewa
 			    updated_at = NOW()
 			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid`,
 			cur.ID, sc.TenantID, sc.StoreID,
-			nextStatus, nextProviderStatus, feePtr, colPtr, remPtr, nextCODStatus, occurred,
+			nextStatus, nextProviderStatus, feePtr, colPtr, remPtr, nextCODStatus, occurred, p.ProviderStateCode,
 		); err != nil {
 			return err
 		}
@@ -1184,4 +1215,331 @@ func (r *PostgresRepository) UpdateShipmentLabel(ctx context.Context, sc middlew
 		return nil
 	})
 	return out, err
+}
+
+func (r *PostgresRepository) GetShipmentsByIDs(ctx context.Context, sc middleware.StoreContext, ids []string) ([]Shipment, error) {
+	if len(ids) == 0 {
+		return []Shipment{}, nil
+	}
+	out := make([]Shipment, 0, len(ids))
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT `+shipmentSelectCols+`
+			FROM public.shipments s
+			LEFT JOIN public.orders o ON o.id = s.order_id AND o.tenant_id = s.tenant_id AND o.store_id = s.store_id
+			LEFT JOIN public.store_delivery_integrations i ON i.id = s.integration_id AND i.tenant_id = s.tenant_id AND i.store_id = s.store_id
+			WHERE s.tenant_id = $1::uuid AND s.store_id = $2::uuid AND s.id = ANY($3::uuid[])
+			ORDER BY s.created_at ASC, s.id ASC`,
+			sc.TenantID, sc.StoreID, ids,
+		)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			s, sErr := scanShipment(rows)
+			if sErr != nil {
+				return sErr
+			}
+			out = append(out, s)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+func (r *PostgresRepository) UpsertLocalities(ctx context.Context, providerID string, items []ProviderLocality) (int, error) {
+	if len(items) == 0 {
+		return 0, nil
+	}
+	pid := strings.ToLower(strings.TrimSpace(providerID))
+	tx, err := r.db.Pool().Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	count := 0
+	for _, it := range items {
+		if it.LocalityID <= 0 || strings.TrimSpace(it.LocalityName) == "" {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO public.delivery_provider_localities (
+				provider_id, locality_id, locality_name, delegation_name, governorate_name, synced_at
+			) VALUES ($1, $2, $3, $4, $5, NOW())
+			ON CONFLICT (provider_id, locality_id) DO UPDATE
+			SET locality_name = EXCLUDED.locality_name,
+			    delegation_name = EXCLUDED.delegation_name,
+			    governorate_name = EXCLUDED.governorate_name,
+			    synced_at = NOW()`,
+			pid, it.LocalityID, strings.TrimSpace(it.LocalityName),
+			strings.TrimSpace(it.DelegationName), strings.TrimSpace(it.GovernorateName),
+		); err != nil {
+			return 0, err
+		}
+		count++
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+func (r *PostgresRepository) ListLocalities(ctx context.Context, providerID string, f ListLocalitiesFilter) ([]ProviderLocality, *time.Time, error) {
+	pid := strings.ToLower(strings.TrimSpace(providerID))
+	limit := f.Limit
+	if limit <= 0 || limit > 5000 {
+		limit = 500
+	}
+	clauses := []string{"provider_id = $1"}
+	args := []any{pid}
+	idx := 2
+	if gov := strings.TrimSpace(f.Governorate); gov != "" {
+		clauses = append(clauses, fmt.Sprintf("LOWER(governorate_name) = LOWER($%d)", idx))
+		args = append(args, gov)
+		idx++
+	}
+	if q := strings.TrimSpace(f.Query); q != "" {
+		clauses = append(clauses, fmt.Sprintf("(locality_name ILIKE $%d OR delegation_name ILIKE $%d OR governorate_name ILIKE $%d)", idx, idx, idx))
+		args = append(args, "%"+q+"%")
+		idx++
+	}
+	where := strings.Join(clauses, " AND ")
+
+	var lastSynced *time.Time
+	_ = r.db.Pool().QueryRow(ctx, `
+		SELECT MAX(synced_at) FROM public.delivery_provider_localities WHERE provider_id = $1`, pid,
+	).Scan(&lastSynced)
+
+	args = append(args, limit)
+	rows, err := r.db.Pool().Query(ctx, `
+		SELECT provider_id, locality_id, locality_name, delegation_name, governorate_name, synced_at
+		FROM public.delivery_provider_localities
+		WHERE `+where+`
+		ORDER BY governorate_name ASC, delegation_name ASC, locality_name ASC, locality_id ASC
+		LIMIT $`+fmt.Sprintf("%d", idx), args...)
+	if err != nil {
+		return nil, lastSynced, err
+	}
+	defer rows.Close()
+	out := []ProviderLocality{}
+	for rows.Next() {
+		var loc ProviderLocality
+		if err := rows.Scan(&loc.ProviderID, &loc.LocalityID, &loc.LocalityName, &loc.DelegationName, &loc.GovernorateName, &loc.SyncedAt); err != nil {
+			return nil, lastSynced, err
+		}
+		out = append(out, loc)
+	}
+	return out, lastSynced, rows.Err()
+}
+
+func (r *PostgresRepository) GetLocality(ctx context.Context, providerID string, localityID int) (ProviderLocality, error) {
+	var loc ProviderLocality
+	err := r.db.Pool().QueryRow(ctx, `
+		SELECT provider_id, locality_id, locality_name, delegation_name, governorate_name, synced_at
+		FROM public.delivery_provider_localities
+		WHERE provider_id = $1 AND locality_id = $2`,
+		strings.ToLower(strings.TrimSpace(providerID)), localityID,
+	).Scan(&loc.ProviderID, &loc.LocalityID, &loc.LocalityName, &loc.DelegationName, &loc.GovernorateName, &loc.SyncedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ProviderLocality{}, ErrNotFound
+		}
+		return ProviderLocality{}, err
+	}
+	return loc, nil
+}
+
+func (r *PostgresRepository) TryAcquireRateLimit(ctx context.Context, integrationID, bucket string, minInterval time.Duration) (bool, int, error) {
+	ms := minInterval.Milliseconds()
+	if ms < 100 {
+		ms = 100
+	}
+	var allowed bool
+	var retryAfterMs int
+	err := r.db.Pool().QueryRow(ctx, `
+		SELECT allowed, retry_after_ms
+		FROM public.try_acquire_delivery_rate_limit($1::uuid, $2, ($3::bigint * interval '1 millisecond'))`,
+		integrationID, strings.TrimSpace(bucket), ms,
+	).Scan(&allowed, &retryAfterMs)
+	if err != nil {
+		return false, 0, err
+	}
+	return allowed, retryAfterMs, nil
+}
+
+const pickupBatchSelectCols = `
+	id::text, tenant_id::text, store_id::text, integration_id::text, provider_id,
+	provider_pickup_id, status, receipt_url, shipment_count, metadata, last_error,
+	created_by::text, created_at, updated_at`
+
+func scanPickupBatch(row pgx.Row) (PickupBatch, error) {
+	var b PickupBatch
+	var metaBytes []byte
+	if err := row.Scan(
+		&b.ID, &b.TenantID, &b.StoreID, &b.IntegrationID, &b.ProviderID,
+		&b.ProviderPickupID, &b.Status, &b.ReceiptURL, &b.ShipmentCount,
+		&metaBytes, &b.LastError, &b.CreatedBy, &b.CreatedAt, &b.UpdatedAt,
+	); err != nil {
+		return PickupBatch{}, err
+	}
+	if len(metaBytes) > 0 {
+		_ = json.Unmarshal(metaBytes, &b.Metadata)
+	}
+	if b.Metadata == nil {
+		b.Metadata = map[string]any{}
+	}
+	return b, nil
+}
+
+func (r *PostgresRepository) CreatePickupBatch(ctx context.Context, sc middleware.StoreContext, b PickupBatch, shipmentIDs []string) (PickupBatch, error) {
+	metaBytes, err := json.Marshal(sanitizeMetadataMap(b.Metadata))
+	if err != nil {
+		return PickupBatch{}, err
+	}
+	var out PickupBatch
+	err = r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		created, qErr := scanPickupBatch(tx.QueryRow(ctx, `
+			INSERT INTO public.delivery_pickup_batches (
+				id, tenant_id, store_id, integration_id, provider_id,
+				provider_pickup_id, status, receipt_url, shipment_count,
+				metadata, last_error, created_by
+			) VALUES (
+				$1::uuid, $2::uuid, $3::uuid, $4::uuid, $5,
+				$6, $7, $8, $9,
+				$10::jsonb, $11, $12::uuid
+			)
+			RETURNING `+pickupBatchSelectCols,
+			b.ID, sc.TenantID, sc.StoreID, b.IntegrationID, b.ProviderID,
+			b.ProviderPickupID, b.Status, b.ReceiptURL, b.ShipmentCount,
+			metaBytes, SanitizeError(b.LastError), nullIfEmpty(sc.UserID),
+		))
+		if qErr != nil {
+			return qErr
+		}
+		if len(shipmentIDs) > 0 && b.Status == "created" {
+			if _, err := tx.Exec(ctx, `
+				UPDATE public.shipments
+				SET pickup_batch_id = $4::uuid,
+				    status = CASE WHEN status IN ('pending', 'created', 'label_generated') THEN 'pending_pickup' ELSE status END,
+				    updated_at = NOW()
+				WHERE tenant_id = $1::uuid AND store_id = $2::uuid
+				  AND id = ANY($3::uuid[]) AND pickup_batch_id IS NULL`,
+				sc.TenantID, sc.StoreID, shipmentIDs, created.ID,
+			); err != nil {
+				return err
+			}
+			for _, sid := range shipmentIDs {
+				_, _ = tx.Exec(ctx, `
+					INSERT INTO public.shipment_events (
+						tenant_id, store_id, shipment_id, event_type, normalized_status,
+						source, message, metadata, occurred_at
+					) VALUES (
+						$1::uuid, $2::uuid, $3::uuid, 'provider_status_changed', 'pending_pickup',
+						'merchant', 'Added to carrier pickup batch', $4::jsonb, NOW()
+					)`, sc.TenantID, sc.StoreID, sid, []byte(fmt.Sprintf(`{"pickup_batch_id":%q}`, created.ID)),
+				)
+			}
+		}
+		out = created
+		return nil
+	})
+	return out, err
+}
+
+func (r *PostgresRepository) ListPickupBatches(ctx context.Context, sc middleware.StoreContext) ([]PickupBatch, error) {
+	out := []PickupBatch{}
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT `+pickupBatchSelectCols+`
+			FROM public.delivery_pickup_batches
+			WHERE tenant_id = $1::uuid AND store_id = $2::uuid
+			ORDER BY created_at DESC, id DESC
+			LIMIT 100`,
+			sc.TenantID, sc.StoreID,
+		)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			b, sErr := scanPickupBatch(rows)
+			if sErr != nil {
+				return sErr
+			}
+			out = append(out, b)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+func (r *PostgresRepository) GetPickupBatch(ctx context.Context, sc middleware.StoreContext, id string) (PickupBatch, error) {
+	var out PickupBatch
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		b, qErr := scanPickupBatch(tx.QueryRow(ctx, `
+			SELECT `+pickupBatchSelectCols+`
+			FROM public.delivery_pickup_batches
+			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid`,
+			id, sc.TenantID, sc.StoreID,
+		))
+		if qErr != nil {
+			if errors.Is(qErr, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return qErr
+		}
+		out = b
+		return nil
+	})
+	return out, err
+}
+
+func (r *PostgresRepository) UpdatePickupBatchReceipt(ctx context.Context, sc middleware.StoreContext, id, receiptURL string) (PickupBatch, error) {
+	var out PickupBatch
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		b, qErr := scanPickupBatch(tx.QueryRow(ctx, `
+			UPDATE public.delivery_pickup_batches
+			SET receipt_url = $4,
+			    updated_at = NOW()
+			WHERE id = $1::uuid AND tenant_id = $2::uuid AND store_id = $3::uuid
+			RETURNING `+pickupBatchSelectCols,
+			id, sc.TenantID, sc.StoreID, nullIfEmpty(receiptURL),
+		))
+		if qErr != nil {
+			if errors.Is(qErr, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return qErr
+		}
+		out = b
+		return nil
+	})
+	return out, err
+}
+
+func (r *PostgresRepository) ListShipmentsDueForTracking(ctx context.Context, staleAfter time.Duration, limit int) ([]TrackingDueShipment, error) {
+	secs := int64(staleAfter.Seconds())
+	if secs < 60 {
+		secs = 60
+	}
+	rows, err := r.db.Pool().Query(ctx, `
+		SELECT shipment_id::text, tenant_id::text, store_id::text, integration_id::text, provider_id
+		FROM public.list_shipments_due_for_tracking(($1::bigint * interval '1 second'), $2)`,
+		secs, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TrackingDueShipment{}
+	for rows.Next() {
+		var d TrackingDueShipment
+		if err := rows.Scan(&d.ShipmentID, &d.TenantID, &d.StoreID, &d.IntegrationID, &d.ProviderID); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }

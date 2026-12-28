@@ -181,6 +181,40 @@ describe('OrderDeliveryCard', () => {
     expect(screen.getByRole('button', { name: /Cancel/i })).toBeDisabled();
   });
 
+  it('shows Refresh localities for connected First Delivery Group accounts and renders provider state code with LTR bdi', async () => {
+    const fdgProvider: DeliveryProviderInfo = {
+      ...availableMock,
+      id: 'first_delivery_group',
+      name: 'First Delivery Group',
+      capabilities: {
+        ...availableMock.capabilities,
+        webhooks: false,
+        get_label: false,
+        cod_collection_tracking: false,
+        cod_remittance_tracking: false,
+      },
+    };
+    const fdgInt: DeliveryIntegration = {
+      ...connectedIntegration,
+      id: 'int-fdg-1',
+      provider_id: 'first_delivery_group',
+      name: 'FDG Tunis',
+    };
+    vi.spyOn(adminApi, 'listDeliveryProviders').mockResolvedValue({ providers: [fdgProvider, unavailableNavex] });
+    vi.spyOn(adminApi, 'listDeliveryIntegrations').mockResolvedValue({ integrations: [fdgInt] });
+    const refreshSpy = vi.spyOn(adminApi, 'refreshDeliveryLocalities').mockResolvedValue({
+      synced_count: 1200,
+      synced_at: '2026-12-28T10:00:00Z',
+    });
+
+    wrap(<DeliverySettingsPage />);
+    await waitFor(() => expect(screen.getByText('FDG Tunis')).toBeInTheDocument());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /Refresh localities/i }));
+    await waitFor(() => expect(refreshSpy).toHaveBeenCalledWith('store-1', 'first_delivery_group', 'int-fdg-1'));
+    expect(screen.getByText(/Localities cache updated/i)).toBeInTheDocument();
+  });
+
   it('renders Arabic RTL layout with LTR bdi isolation on tracking numbers', async () => {
     vi.spyOn(adminApi, 'listDeliveryProviders').mockResolvedValue({ providers: [unavailableNavex] });
     vi.spyOn(adminApi, 'listDeliveryIntegrations').mockResolvedValue({ integrations: [] });

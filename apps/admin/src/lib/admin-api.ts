@@ -19,6 +19,8 @@ import type {
   InventoryItem,
   InventoryMovement,
   MediaAsset,
+  PickupBatch,
+  ProviderLocality,
   MembershipSummary,
   Order,
   OrderStatusEvent,
@@ -801,12 +803,55 @@ export const adminApi = {
   createOrderShipment: (
     storeId: string,
     orderId: string,
-    payload: { integration_id: string; idempotency_key?: string },
+    payload: {
+      integration_id: string;
+      idempotency_key?: string;
+      locality_id?: number;
+      secondary_phone?: string;
+      is_fragile?: boolean;
+      allow_open_package?: boolean;
+      exchange_count?: number;
+      package_notes?: string;
+    },
   ) =>
     apiRequest<{ shipment: Shipment }>(`/delivery/orders/${encodeURIComponent(orderId)}/shipments`, {
       method: 'POST',
       storeId,
       body: payload,
+    }),
+  listDeliveryLocalities: (
+    storeId: string,
+    providerId: string,
+    params?: { q?: string; governorate?: string; limit?: number },
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set('q', params.q);
+    if (params?.governorate) qs.set('governorate', params.governorate);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ localities: ProviderLocality[]; synced_at?: string | null }>(
+      `/delivery/providers/${encodeURIComponent(providerId)}/localities${suffix}`,
+      { storeId },
+    );
+  },
+  refreshDeliveryLocalities: (storeId: string, providerId: string, integrationId?: string) =>
+    apiRequest<{ synced_count: number; synced_at?: string | null }>(
+      `/delivery/providers/${encodeURIComponent(providerId)}/localities/refresh`,
+      { method: 'POST', storeId, body: integrationId ? { integration_id: integrationId } : {} },
+    ),
+  listPickupBatches: (storeId: string) =>
+    apiRequest<{ pickups: PickupBatch[] }>('/delivery/pickups', { storeId }),
+  createPickupBatch: (storeId: string, payload: { integration_id: string; shipment_ids: string[] }) =>
+    apiRequest<{ pickup: PickupBatch }>('/delivery/pickups', {
+      method: 'POST',
+      storeId,
+      body: payload,
+    }),
+  printPickupBatch: (storeId: string, pickupId: string) =>
+    apiRequest<{ receipt_url: string }>(`/delivery/pickups/${encodeURIComponent(pickupId)}/print`, {
+      method: 'POST',
+      storeId,
+      body: {},
     }),
   trackShipment: (storeId: string, id: string) =>
     apiRequest<{ shipment: Shipment }>(`/delivery/shipments/${encodeURIComponent(id)}/track`, {

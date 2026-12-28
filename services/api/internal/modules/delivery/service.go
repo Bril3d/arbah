@@ -8,11 +8,21 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
 	"github.com/Bril3d/arbah/services/api/internal/modules/stores"
 	"github.com/Bril3d/arbah/services/api/internal/platform/crypto"
+	"github.com/Bril3d/arbah/services/api/internal/platform/jobs"
+)
+
+// Documented per-integration rate limit intervals for First Delivery Group Tunisia.
+const (
+	fdgCreateInterval = 10 * time.Second
+	fdgEtatInterval   = 1 * time.Second
+	fdgFilterInterval = 5 * time.Second // 2 requests per 10 seconds
+	localitiesTTL     = 24 * time.Hour
 )
 
 // MetricsObserver records low-cardinality operational metrics without PII or secrets.
@@ -43,17 +53,25 @@ type UpdateIntegrationInput struct {
 
 // CreateShipmentInput requests creating a shipment for an order using a store-owned carrier account.
 type CreateShipmentInput struct {
-	IntegrationID  string `json:"integration_id"`
-	IdempotencyKey string `json:"idempotency_key"`
+	IntegrationID    string `json:"integration_id"`
+	IdempotencyKey   string `json:"idempotency_key"`
+	LocalityID       *int   `json:"locality_id,omitempty"`
+	SecondaryPhone   string `json:"secondary_phone,omitempty"`
+	IsFragile        bool   `json:"is_fragile,omitempty"`
+	AllowOpenPackage bool   `json:"allow_open_package,omitempty"`
+	ExchangeCount    int    `json:"exchange_count,omitempty"`
+	PackageNotes     string `json:"package_notes,omitempty"`
 }
 
 // Service coordinates credential encryption, provider clients, shipments, COD tracking, and webhooks.
 type Service struct {
-	repo     Repository
-	registry *Registry
-	sealer   crypto.Sealer
-	observer MetricsObserver
-	now      func() time.Time
+	repo           Repository
+	registry       *Registry
+	sealer         crypto.Sealer
+	observer       MetricsObserver
+	now            func() time.Time
+	refreshMu      sync.Mutex
+	refreshInFight map[string]bool
 }
 
 // NewService constructs a delivery Service. When sealer is nil, UnconfiguredSealer fails closed.
@@ -68,10 +86,11 @@ func NewService(repo Repository, registry *Registry, sealer crypto.Sealer) (*Ser
 		sealer = crypto.UnconfiguredSealer{}
 	}
 	return &Service{
-		repo:     repo,
-		registry: registry,
-		sealer:   sealer,
-		now:      func() time.Time { return time.Now().UTC() },
+		repo:           repo,
+		registry:       registry,
+		sealer:         sealer,
+		now:            func() time.Time { return time.Now().UTC() },
+		refreshInFight: make(map[string]bool),
 	}, nil
 }
 
@@ -280,6 +299,12 @@ func (s *Service) TestConnection(ctx context.Context, sc middleware.StoreContext
 	if uErr != nil {
 		return DeliveryIntegration{}, ConnectionResult{}, uErr
 	}
+	// Best-effort locality cache warm-up on successful test connection (never blocks or fails test).
+	if lf, ok := client.(LocalityFetcher); ok {
+		if locs, lErr := lf.GetLocalities(ctx); lErr == nil && len(locs) > 0 {
+			_, _ = s.repo.UpsertLocalities(ctx, provider.Info().ID, locs)
+		}
+	}
 	return updated, ConnectionResult{OK: true, Message: SanitizeError(res.Message)}, nil
 }
 
@@ -387,6 +412,50 @@ func (s *Service) CreateShipment(ctx context.Context, sc middleware.StoreContext
 		return Shipment{}, false, err
 	}
 
+	if input.ExchangeCount < 0 || input.ExchangeCount > 20 {
+		return Shipment{}, false, fmt.Errorf("%w: exchange_count must be between 0 and 20", ErrInvalidInput)
+	}
+	pkgNotes := strings.TrimSpace(input.PackageNotes)
+	if len(pkgNotes) > 500 {
+		pkgNotes = pkgNotes[:500]
+	}
+
+	// Carriers with structured locality reference datasets (e.g. First Delivery Group) require
+	// an explicit, validated locality_id — never guess silently.
+	reqLocalityID := 0
+	if _, needsLocality := client.(LocalityFetcher); needsLocality {
+		if input.LocalityID == nil || *input.LocalityID <= 0 {
+			return Shipment{}, false, fmt.Errorf("%w: locality_id is required for %s shipments", ErrInvalidInput, provider.Info().Name)
+		}
+		if _, lErr := s.repo.GetLocality(ctx, di.ProviderID, *input.LocalityID); lErr != nil {
+			if errors.Is(lErr, ErrNotFound) {
+				return Shipment{}, false, fmt.Errorf("%w: selected locality_id %d is not found in cached %s localities; refresh localities first", ErrInvalidInput, *input.LocalityID, provider.Info().Name)
+			}
+			return Shipment{}, false, lErr
+		}
+		reqLocalityID = *input.LocalityID
+		// Also fail fast on known FDG COD ceiling / prepaid ambiguity before persisting pending row.
+		if di.ProviderID == FDGProviderID {
+			if !snap.IsCOD {
+				return Shipment{}, false, fmt.Errorf("%w: prepaid zero-collection shipment semantics are unconfirmed with First Delivery Group", ErrOrderIneligible)
+			}
+			if _, pErr := minorToFDGPrix(snap.CODAmountDue); pErr != nil {
+				return Shipment{}, false, pErr
+			}
+		}
+	}
+
+	// Enforce per-integration distributed rate limit before creating a pending shipment attempt.
+	if di.ProviderID == FDGProviderID {
+		allowed, retryMs, rlErr := s.repo.TryAcquireRateLimit(ctx, di.ID, "create", fdgCreateInterval)
+		if rlErr != nil {
+			return Shipment{}, false, rlErr
+		}
+		if !allowed {
+			return Shipment{}, false, fmt.Errorf("%w: carrier create rate limit active; retry in %ds", ErrProviderTransient, (retryMs+999)/1000)
+		}
+	}
+
 	codStatus := CODStatusNotApplicable
 	if snap.IsCOD {
 		codStatus, err = EvaluateCODStatus(snap.CODAmountDue, "", "", provider.Info().Capabilities.CODCollectionTrack)
@@ -409,6 +478,11 @@ func (s *Service) CreateShipment(ctx context.Context, sc middleware.StoreContext
 		CurrencyCode:       snap.CurrencyCode,
 		CODExpectedAmount:  snap.CODAmountDue,
 		CODStatus:          codStatus,
+		LocalityID:         input.LocalityID,
+		IsFragile:          input.IsFragile,
+		AllowOpenPackage:   input.AllowOpenPackage,
+		ExchangeCount:      input.ExchangeCount,
+		PackageNotes:       pkgNotes,
 	})
 	if err != nil {
 		return Shipment{}, false, err
@@ -420,23 +494,29 @@ func (s *Service) CreateShipment(ctx context.Context, sc middleware.StoreContext
 
 	start := s.now()
 	res, callErr := creator.CreateShipment(ctx, CreateShipmentRequest{
-		IdempotencyKey: rawIdemp,
-		OrderID:        snap.OrderID,
-		OrderNumber:    snap.OrderNumber,
-		RecipientName:  snap.CustomerName,
-		RecipientPhone: snap.CustomerPhone,
-		AddressLine1:   snap.AddressLine1,
-		AddressLine2:   snap.AddressLine2,
-		City:           snap.City,
-		StateRegion:    snap.StateRegion,
-		PostalCode:     snap.PostalCode,
-		CountryCode:    snap.CountryCode,
-		Instructions:   snap.Instructions,
-		CurrencyCode:   snap.CurrencyCode,
-		IsCOD:          snap.IsCOD,
-		CODAmount:      snap.CODAmountDue,
-		ItemsSummary:   snap.ItemsSummary,
-		ItemCount:      snap.ItemCount,
+		IdempotencyKey:   rawIdemp,
+		OrderID:          snap.OrderID,
+		OrderNumber:      snap.OrderNumber,
+		RecipientName:    snap.CustomerName,
+		RecipientPhone:   snap.CustomerPhone,
+		SecondaryPhone:   strings.TrimSpace(input.SecondaryPhone),
+		LocalityID:       reqLocalityID,
+		AddressLine1:     snap.AddressLine1,
+		AddressLine2:     snap.AddressLine2,
+		City:             snap.City,
+		StateRegion:      snap.StateRegion,
+		PostalCode:       snap.PostalCode,
+		CountryCode:      snap.CountryCode,
+		Instructions:     snap.Instructions,
+		PackageNotes:     pkgNotes,
+		IsFragile:        input.IsFragile,
+		AllowOpenPackage: input.AllowOpenPackage,
+		ExchangeCount:    input.ExchangeCount,
+		CurrencyCode:     snap.CurrencyCode,
+		IsCOD:            snap.IsCOD,
+		CODAmount:        snap.CODAmountDue,
+		ItemsSummary:     snap.ItemsSummary,
+		ItemCount:        snap.ItemCount,
 	})
 	dur := s.now().Sub(start)
 
@@ -509,6 +589,17 @@ func (s *Service) TrackShipment(ctx context.Context, sc middleware.StoreContext,
 		extID = *sh.ExternalShipmentID
 	}
 
+	// Enforce per-integration distributed tracking rate limit (e.g. FDG POST /etat: 1 req/s).
+	if sh.ProviderID == FDGProviderID {
+		allowed, retryMs, rlErr := s.repo.TryAcquireRateLimit(ctx, sh.IntegrationID, "etat", fdgEtatInterval)
+		if rlErr != nil {
+			return Shipment{}, rlErr
+		}
+		if !allowed {
+			return Shipment{}, fmt.Errorf("%w: carrier tracking rate limit active; retry in %dms", ErrProviderTransient, retryMs)
+		}
+	}
+
 	snap, err := tracker.TrackShipment(ctx, trk, extID)
 	if err != nil {
 		if s.observer != nil {
@@ -527,14 +618,28 @@ func (s *Service) TrackShipment(ctx context.Context, sc middleware.StoreContext,
 		}
 	}
 
+	// Suppress duplicate tracking events when status/code/label have not changed
+	// (including repeated identical unknown state codes where sh.Status is preserved).
+	sameCode := sameIntPtr(snap.ProviderStateCode, sh.ProviderStateCode)
+	sameLabel := strings.TrimSpace(snap.ProviderStatus) == strings.TrimSpace(sh.ProviderStatus)
+	if sameCode && sameLabel && (snap.NormalizedStatus == sh.Status || (snap.NormalizedStatus == StatusUnknown && snap.ProviderStateCode != nil)) {
+		return sh, nil
+	}
+
 	evType := EventTypeForStatus(snap.NormalizedStatus)
+	var meta map[string]any
+	if snap.ProviderStateCode != nil {
+		meta = map[string]any{"provider_state_code": *snap.ProviderStateCode}
+	}
 	updated, _, err := s.repo.ApplyShipmentEvent(ctx, sc, ApplyShipmentEventParams{
 		ShipmentID:         sh.ID,
 		EventType:          evType,
 		ProviderStatus:     snap.ProviderStatus,
+		ProviderStateCode:  snap.ProviderStateCode,
 		NormalizedStatus:   snap.NormalizedStatus,
 		Source:             SourceTrackingSync,
 		Message:            "Tracking refreshed from carrier",
+		Metadata:           meta,
 		ShippingFee:        snap.ShippingFee,
 		CODCollectedAmount: snap.CODCollectedAmount,
 		CODRemittedAmount:  snap.CODRemittedAmount,
@@ -914,4 +1019,261 @@ func classifyProviderErr(err error) error {
 		return ErrProviderTransient
 	}
 	return ErrProviderPermanent
+}
+
+func sameIntPtr(a, b *int) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
+// ListLocalities returns cached carrier localities (non-tenant reference data).
+func (s *Service) ListLocalities(ctx context.Context, providerID string, f ListLocalitiesFilter) ([]ProviderLocality, *time.Time, error) {
+	provider, err := s.registry.Get(providerID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.repo.ListLocalities(ctx, provider.Info().ID, f)
+}
+
+// GetLocality returns one cached locality by carrier ID.
+func (s *Service) GetLocality(ctx context.Context, providerID string, localityID int) (ProviderLocality, error) {
+	provider, err := s.registry.Get(providerID)
+	if err != nil {
+		return ProviderLocality{}, err
+	}
+	if localityID <= 0 {
+		return ProviderLocality{}, fmt.Errorf("%w: locality_id must be positive", ErrInvalidInput)
+	}
+	return s.repo.GetLocality(ctx, provider.Info().ID, localityID)
+}
+
+// RefreshLocalities fetches official localities using a store-owned carrier account and updates
+// the reference cache without wiping cached data if the carrier is unreachable.
+func (s *Service) RefreshLocalities(ctx context.Context, sc middleware.StoreContext, providerID, integrationID string) (int, *time.Time, error) {
+	provider, err := s.registry.Get(providerID)
+	if err != nil {
+		return 0, nil, err
+	}
+	pid := provider.Info().ID
+	var targetID string
+	if strings.TrimSpace(integrationID) != "" {
+		nid, ok := normalizeUUID(integrationID)
+		if !ok {
+			return 0, nil, fmt.Errorf("%w: invalid integration_id", ErrInvalidInput)
+		}
+		targetID = nid
+	} else {
+		list, lErr := s.repo.ListIntegrations(ctx, sc)
+		if lErr != nil {
+			return 0, nil, lErr
+		}
+		for _, di := range list {
+			if di.ProviderID == pid && di.Enabled && di.CredentialsPresent {
+				targetID = di.ID
+				break
+			}
+		}
+		if targetID == "" {
+			return 0, nil, fmt.Errorf("%w: connect an enabled %s account before refreshing localities", ErrConflict, provider.Info().Name)
+		}
+	}
+
+	// Prevent thundering-herd refresh stampedes.
+	s.refreshMu.Lock()
+	if s.refreshInFight[pid] {
+		s.refreshMu.Unlock()
+		return 0, nil, fmt.Errorf("%w: locality refresh already in progress", ErrConflict)
+	}
+	s.refreshInFight[pid] = true
+	s.refreshMu.Unlock()
+	defer func() {
+		s.refreshMu.Lock()
+		delete(s.refreshInFight, pid)
+		s.refreshMu.Unlock()
+	}()
+
+	_, _, client, err := s.buildClientForIntegration(ctx, sc, targetID, true)
+	if err != nil {
+		return 0, nil, err
+	}
+	fetcher, ok := client.(LocalityFetcher)
+	if !ok {
+		return 0, nil, fmt.Errorf("%w: %s does not expose a localities endpoint", ErrUnsupportedOp, provider.Info().Name)
+	}
+	locs, err := fetcher.GetLocalities(ctx)
+	if err != nil {
+		return 0, nil, fmt.Errorf("%w: %s", classifyProviderErr(err), SanitizeError(err.Error()))
+	}
+	count, err := s.repo.UpsertLocalities(ctx, pid, locs)
+	if err != nil {
+		return 0, nil, err
+	}
+	now := s.now()
+	return count, &now, nil
+}
+
+// ListPickupBatches lists store-scoped carrier pickup manifests.
+func (s *Service) ListPickupBatches(ctx context.Context, sc middleware.StoreContext) ([]PickupBatch, error) {
+	return s.repo.ListPickupBatches(ctx, sc)
+}
+
+// CreatePickupBatch validates selected shipments belong to the store/integration, are eligible,
+// and not yet assigned to a pickup batch, then calls POST /pickup and stores the batch manifest.
+func (s *Service) CreatePickupBatch(ctx context.Context, sc middleware.StoreContext, input CreatePickupInput) (PickupBatch, error) {
+	normIntID, ok := normalizeUUID(input.IntegrationID)
+	if !ok {
+		return PickupBatch{}, fmt.Errorf("%w: valid integration_id is required", ErrInvalidInput)
+	}
+	if len(input.ShipmentIDs) == 0 || len(input.ShipmentIDs) > fdgMaxBulkCancel {
+		return PickupBatch{}, fmt.Errorf("%w: select between 1 and %d shipments", ErrInvalidInput, fdgMaxBulkCancel)
+	}
+	seen := make(map[string]bool, len(input.ShipmentIDs))
+	normIDs := make([]string, 0, len(input.ShipmentIDs))
+	for _, raw := range input.ShipmentIDs {
+		id, valid := normalizeUUID(raw)
+		if !valid {
+			return PickupBatch{}, fmt.Errorf("%w: invalid shipment id", ErrInvalidInput)
+		}
+		if !seen[id] {
+			seen[id] = true
+			normIDs = append(normIDs, id)
+		}
+	}
+
+	di, provider, client, err := s.buildClientForIntegration(ctx, sc, normIntID, true)
+	if err != nil {
+		return PickupBatch{}, err
+	}
+	pc, ok := client.(PickupCreator)
+	if !ok {
+		return PickupBatch{}, fmt.Errorf("%w: %s does not support pickup batches", ErrUnsupportedOp, provider.Info().Name)
+	}
+
+	shipments, err := s.repo.GetShipmentsByIDs(ctx, sc, normIDs)
+	if err != nil {
+		return PickupBatch{}, err
+	}
+	if len(shipments) != len(normIDs) {
+		return PickupBatch{}, fmt.Errorf("%w: one or more shipments not found in this store", ErrNotFound)
+	}
+
+	barCodes := make([]string, 0, len(shipments))
+	for _, sh := range shipments {
+		if sh.IntegrationID != di.ID {
+			return PickupBatch{}, fmt.Errorf("%w: all selected shipments must belong to the same carrier account", ErrConflict)
+		}
+		if sh.PickupBatchID != nil && *sh.PickupBatchID != "" {
+			return PickupBatch{}, fmt.Errorf("%w: shipment %s is already assigned to a pickup batch", ErrConflict, sh.ID)
+		}
+		if sh.Status != StatusPending && sh.Status != StatusCreated && sh.Status != StatusLabelGenerated {
+			return PickupBatch{}, fmt.Errorf("%w: shipment in status %s is not eligible for pickup", ErrConflict, sh.Status)
+		}
+		if sh.TrackingNumber == nil || strings.TrimSpace(*sh.TrackingNumber) == "" {
+			return PickupBatch{}, fmt.Errorf("%w: shipment %s is missing a carrier barcode", ErrConflict, sh.ID)
+		}
+		barCodes = append(barCodes, strings.TrimSpace(*sh.TrackingNumber))
+	}
+
+	res, err := pc.RequestPickup(ctx, barCodes)
+	if err != nil {
+		return PickupBatch{}, fmt.Errorf("%w: %s", classifyProviderErr(err), SanitizeError(err.Error()))
+	}
+	batchID, err := stores.NewUUIDv4()
+	if err != nil {
+		return PickupBatch{}, err
+	}
+	pid := res.ProviderPickupID
+	var receiptPtr *string
+	if strings.TrimSpace(res.ReceiptURL) != "" {
+		ru := strings.TrimSpace(res.ReceiptURL)
+		receiptPtr = &ru
+	}
+	return s.repo.CreatePickupBatch(ctx, sc, PickupBatch{
+		ID:               batchID,
+		IntegrationID:    di.ID,
+		ProviderID:       di.ProviderID,
+		ProviderPickupID: &pid,
+		Status:           "created",
+		ReceiptURL:       receiptPtr,
+		ShipmentCount:    len(normIDs),
+		Metadata:         map[string]any{"bar_codes": barCodes, "message": res.Message},
+	}, normIDs)
+}
+
+// PrintPickupBatch refreshes/returns a validated receipt link for an existing pickup batch.
+func (s *Service) PrintPickupBatch(ctx context.Context, sc middleware.StoreContext, pickupBatchID string) (string, error) {
+	normID, ok := normalizeUUID(pickupBatchID)
+	if !ok {
+		return "", fmt.Errorf("%w: valid pickup batch id is required", ErrInvalidInput)
+	}
+	batch, err := s.repo.GetPickupBatch(ctx, sc, normID)
+	if err != nil {
+		return "", err
+	}
+	if batch.ProviderPickupID == nil || strings.TrimSpace(*batch.ProviderPickupID) == "" {
+		return "", fmt.Errorf("%w: pickup batch has no carrier pickup ID", ErrConflict)
+	}
+	_, provider, client, err := s.buildClientForIntegration(ctx, sc, batch.IntegrationID, true)
+	if err != nil {
+		return "", err
+	}
+	pc, ok := client.(PickupCreator)
+	if !ok {
+		return "", fmt.Errorf("%w: %s does not support pickup printing", ErrUnsupportedOp, provider.Info().Name)
+	}
+	link, err := pc.RequestPickupPrint(ctx, *batch.ProviderPickupID)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s", classifyProviderErr(err), SanitizeError(err.Error()))
+	}
+	if link != "" {
+		_, _ = s.repo.UpdatePickupBatchReceipt(ctx, sc, batch.ID, link)
+	}
+	return link, nil
+}
+
+// ListShipmentsDueForTracking delegates to the narrow SECURITY DEFINER scheduler query.
+func (s *Service) ListShipmentsDueForTracking(ctx context.Context, staleAfter time.Duration, limit int) ([]TrackingDueShipment, error) {
+	return s.repo.ListShipmentsDueForTracking(ctx, staleAfter, limit)
+}
+
+// ProcessTrackingSyncJob executes one durable delivery.tracking_sync job safely inside tenant RLS.
+func (s *Service) ProcessTrackingSyncJob(ctx context.Context, job jobs.Job) error {
+	var payload TrackingSyncJobPayload
+	if err := json.Unmarshal(job.Payload, &payload); err != nil {
+		return jobs.Permanent(fmt.Errorf("invalid tracking_sync payload: %w", err))
+	}
+	if strings.TrimSpace(payload.ShipmentID) == "" {
+		return jobs.Permanent(errors.New("tracking_sync payload missing shipment_id"))
+	}
+	sc := middleware.StoreContext{
+		TenantID: job.TenantID,
+		StoreID:  job.StoreID,
+	}
+	sh, err := s.repo.GetShipment(ctx, sc, payload.ShipmentID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return jobs.Permanent(err)
+		}
+		return err
+	}
+	// Terminal shipments never need polling again.
+	if IsTerminalShipmentStatus(sh.Status) {
+		return nil
+	}
+	_, err = s.TrackShipment(ctx, sc, sh.ID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnsupportedOp) || errors.Is(err, ErrProviderUnavailable) || errors.Is(err, ErrConflict) {
+			return jobs.Permanent(err)
+		}
+		if errors.Is(err, ErrProviderPermanent) {
+			return jobs.Permanent(err)
+		}
+		return err // transient (429 / rate limit / timeout / 5xx) — worker retries with backoff
+	}
+	return nil
 }

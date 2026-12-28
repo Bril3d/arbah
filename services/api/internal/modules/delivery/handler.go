@@ -70,6 +70,9 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 	grp := v1.Group("/delivery", authRequired)
 	{
 		grp.GET("/providers", readStore, h.handleListProviders)
+		grp.GET("/providers/:providerID/localities", readStore, h.handleListLocalities)
+		grp.GET("/providers/:providerID/localities/:localityID", readStore, h.handleGetLocality)
+		grp.POST("/providers/:providerID/localities/refresh", csrfRequired, manageStore, h.handleRefreshLocalities)
 
 		grp.GET("/integrations", readStore, h.handleListIntegrations)
 		grp.POST("/integrations", csrfRequired, manageStore, h.handleCreateIntegration)
@@ -85,12 +88,113 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		grp.GET("/shipments/:id/label", readStore, h.handleGetLabel)
 		grp.POST("/shipments/:id/cancel", csrfRequired, operateStore, h.handleCancelShipment)
 		grp.POST("/shipments/:id/cod-reconcile", csrfRequired, manageStore, h.handleReconcileCOD)
+
+		grp.GET("/pickups", readStore, h.handleListPickups)
+		grp.POST("/pickups", csrfRequired, operateStore, h.handleCreatePickup)
+		grp.POST("/pickups/:pickupID/print", csrfRequired, readStore, h.handlePrintPickup)
 	}
 }
 
 func (h *Handler) handleListProviders(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"providers": h.svc.ListProviders()})
+}
+
+func (h *Handler) handleListLocalities(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	items, syncedAt, err := h.svc.ListLocalities(c.Request.Context(), c.Param("providerID"), ListLocalitiesFilter{
+		Query:       c.Query("q"),
+		Governorate: c.Query("governorate"),
+		Limit:       limit,
+	})
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"localities": items, "synced_at": syncedAt})
+}
+
+func (h *Handler) handleGetLocality(c *gin.Context) {
+	lid, err := strconv.Atoi(c.Param("localityID"))
+	if err != nil || lid <= 0 {
+		writeError(c, http.StatusBadRequest, "invalid_input", "localityID must be a positive integer")
+		return
+	}
+	loc, err := h.svc.GetLocality(c.Request.Context(), c.Param("providerID"), lid)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"locality": loc})
+}
+
+func (h *Handler) handleRefreshLocalities(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	var req struct {
+		IntegrationID string `json:"integration_id"`
+	}
+	if c.Request.ContentLength > 0 {
+		if !middleware.DecodeStrictJSON(c, &req) {
+			return
+		}
+	}
+	count, syncedAt, err := h.svc.RefreshLocalities(c.Request.Context(), sc, c.Param("providerID"), req.IntegrationID)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"synced_count": count, "synced_at": syncedAt})
+}
+
+func (h *Handler) handleListPickups(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	items, err := h.svc.ListPickupBatches(c.Request.Context(), sc)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"pickups": items})
+}
+
+func (h *Handler) handleCreatePickup(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	var req CreatePickupInput
+	if !middleware.DecodeStrictJSON(c, &req) {
+		return
+	}
+	batch, err := h.svc.CreatePickupBatch(c.Request.Context(), sc, req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"pickup": batch})
+}
+
+func (h *Handler) handlePrintPickup(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		writeError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+	link, err := h.svc.PrintPickupBatch(c.Request.Context(), sc, c.Param("pickupID"))
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"receipt_url": link})
 }
 
 func (h *Handler) handleListIntegrations(c *gin.Context) {

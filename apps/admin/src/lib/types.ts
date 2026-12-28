@@ -928,6 +928,13 @@ export interface Shipment {
   cod_status: string;
   label_url?: string | null;
   label_content_type?: string | null;
+  locality_id?: number | null;
+  is_fragile?: boolean;
+  allow_open_package?: boolean;
+  exchange_count?: number;
+  package_notes?: string;
+  provider_state_code?: number | null;
+  pickup_batch_id?: string | null;
   attempt_count: number;
   needs_reconciliation?: boolean;
   last_error?: string;
@@ -938,4 +945,30 @@ export interface Shipment {
   created_at: string;
   updated_at: string;
   events?: ShipmentEvent[];
+}
+
+export interface ProviderLocality {
+  provider_id: string;
+  locality_id: number;
+  locality_name: string;
+  delegation_name: string;
+  governorate_name: string;
+  synced_at?: string;
+}
+
+export interface PickupBatch {
+  id: string;
+  tenant_id: string;
+  store_id: string;
+  integration_id: string;
+  provider_id: string;
+  provider_pickup_id?: string | null;
+  status: string;
+  receipt_url?: string | null;
+  shipment_count: number;
+  metadata?: Record<string, unknown>;
+  last_error?: string;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
 }

@@ -7,6 +7,7 @@ import {
   KeyRound,
   Plug,
   Power,
+  RefreshCw,
   ShieldAlert,
   Trash2,
   Truck,
@@ -133,6 +134,18 @@ export function DeliverySettingsPage() {
           : res.result.message || t('settings.delivery.connectionTestFailed'),
       });
       void invalidate();
+    },
+    onError: (err: Error) => setFeedback({ tone: 'error', msg: err.message }),
+  });
+
+  const refreshLocalitiesMutation = useMutation({
+    mutationFn: ({ providerId, integrationId }: { providerId: string; integrationId: string }) =>
+      adminApi.refreshDeliveryLocalities(store.id, providerId, integrationId),
+    onSuccess: (res) => {
+      setFeedback({
+        tone: 'success',
+        msg: `${t('settings.delivery.localitiesRefreshed')} (${res.synced_count})`,
+      });
     },
     onError: (err: Error) => setFeedback({ tone: 'error', msg: err.message }),
   });
@@ -351,6 +364,17 @@ export function DeliverySettingsPage() {
                         <CheckCircle2 className="h-3.5 w-3.5 me-1" />
                         {t('settings.delivery.testBtn')}
                       </Button>
+                      {di.provider_id === 'first_delivery_group' && di.credentials_configured && di.enabled && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={refreshLocalitiesMutation.isPending}
+                          onClick={() => refreshLocalitiesMutation.mutate({ providerId: di.provider_id, integrationId: di.id })}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5 me-1" />
+                          {t('settings.delivery.refreshLocalities')}
+                        </Button>
+                      )}
                       <Button size="sm" variant="outline" onClick={() => openEdit(di)}>
                         {t('settings.delivery.editBtn')}
                       </Button>

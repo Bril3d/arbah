@@ -122,10 +122,10 @@ func SanitizeError(msg string) string {
 func normalizeShipmentStatus(raw string) (string, error) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	switch s {
-	case StatusPendingCreation, StatusCreated, StatusLabelGenerated,
-		StatusPickedUp, StatusInTransit, StatusOutForDelivery,
-		StatusDelivered, StatusDeliveryFailed, StatusReturned,
-		StatusCancelled, StatusCreationFailed:
+	case StatusPendingCreation, StatusPending, StatusCreated, StatusLabelGenerated,
+		StatusPendingPickup, StatusPickedUp, StatusInTransit, StatusOutForDelivery,
+		StatusDelivered, StatusDeliveryFailed, StatusExchange, StatusException,
+		StatusUnknown, StatusReturned, StatusCancelled, StatusCreationFailed:
 		return s, nil
 	default:
 		return "", fmt.Errorf("%w: invalid shipment status %q", ErrInvalidInput, raw)

@@ -11,13 +11,18 @@ import (
 // Normalized shipment statuses.
 const (
 	StatusPendingCreation = "pending_creation"
+	StatusPending         = "pending"
 	StatusCreated         = "created"
 	StatusLabelGenerated  = "label_generated"
+	StatusPendingPickup   = "pending_pickup"
 	StatusPickedUp        = "picked_up"
 	StatusInTransit       = "in_transit"
 	StatusOutForDelivery  = "out_for_delivery"
 	StatusDelivered       = "delivered"
 	StatusDeliveryFailed  = "delivery_failed"
+	StatusExchange        = "exchange"
+	StatusException       = "exception"
+	StatusUnknown         = "unknown"
 	StatusReturned        = "returned"
 	StatusCancelled       = "cancelled"
 	StatusCreationFailed  = "creation_failed"
@@ -172,6 +177,13 @@ type Shipment struct {
 	LabelURL            *string         `json:"label_url,omitempty"`
 	LabelStorageKey     *string         `json:"-"`
 	LabelContentType    *string         `json:"label_content_type,omitempty"`
+	LocalityID          *int            `json:"locality_id,omitempty"`
+	IsFragile           bool            `json:"is_fragile"`
+	AllowOpenPackage    bool            `json:"allow_open_package"`
+	ExchangeCount       int             `json:"exchange_count"`
+	PackageNotes        string          `json:"package_notes,omitempty"`
+	ProviderStateCode   *int            `json:"provider_state_code,omitempty"`
+	PickupBatchID       *string         `json:"pickup_batch_id,omitempty"`
 	AttemptCount        int             `json:"attempt_count"`
 	NeedsReconciliation bool            `json:"needs_reconciliation,omitempty"`
 	LastError           string          `json:"last_error,omitempty"`
@@ -240,6 +252,63 @@ type ListShipmentsFilter struct {
 	Limit      int
 }
 
+// ProviderLocality represents a cached carrier locality reference entry (non-tenant, zero PII).
+type ProviderLocality struct {
+	ProviderID      string    `json:"provider_id"`
+	LocalityID      int       `json:"locality_id"`
+	LocalityName    string    `json:"locality_name"`
+	DelegationName  string    `json:"delegation_name"`
+	GovernorateName string    `json:"governorate_name"`
+	SyncedAt        time.Time `json:"synced_at,omitempty"`
+}
+
+// ListLocalitiesFilter controls cached locality search/filtering.
+type ListLocalitiesFilter struct {
+	Query       string
+	Governorate string
+	Limit       int
+}
+
+// PickupBatch represents a store-owned carrier pickup manifest batch.
+type PickupBatch struct {
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	StoreID          string         `json:"store_id"`
+	IntegrationID    string         `json:"integration_id"`
+	ProviderID       string         `json:"provider_id"`
+	ProviderPickupID *string        `json:"provider_pickup_id,omitempty"`
+	Status           string         `json:"status"`
+	ReceiptURL       *string        `json:"receipt_url,omitempty"`
+	ShipmentCount    int            `json:"shipment_count"`
+	Metadata         map[string]any `json:"metadata,omitempty"`
+	LastError        string         `json:"last_error,omitempty"`
+	CreatedBy        *string        `json:"created_by,omitempty"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+}
+
+// PickupResult holds the carrier's response to requesting a pickup manifest.
+type PickupResult struct {
+	ProviderPickupID string
+	ReceiptURL       string
+	Message          string
+}
+
+// CreatePickupInput requests a carrier pickup batch for one or more pending shipments.
+type CreatePickupInput struct {
+	IntegrationID string   `json:"integration_id"`
+	ShipmentIDs   []string `json:"shipment_ids"`
+}
+
+// TrackingDueShipment identifies a non-terminal shipment due for background tracking sync.
+type TrackingDueShipment struct {
+	ShipmentID    string
+	TenantID      string
+	StoreID       string
+	IntegrationID string
+	ProviderID    string
+}
+
 // PaginationMeta matches repository pagination response format.
 type PaginationMeta struct {
 	Page  int `json:"page"`
@@ -252,18 +321,24 @@ func StatusRank(status string) int {
 	switch status {
 	case StatusPendingCreation, StatusCreationFailed:
 		return 0
-	case StatusCreated:
+	case StatusUnknown:
+		return 5
+	case StatusPending, StatusCreated:
 		return 10
 	case StatusLabelGenerated:
 		return 20
+	case StatusPendingPickup:
+		return 25
 	case StatusPickedUp:
 		return 30
 	case StatusInTransit:
 		return 40
 	case StatusOutForDelivery:
 		return 50
-	case StatusDeliveryFailed:
+	case StatusDeliveryFailed, StatusException:
 		return 55
+	case StatusExchange:
+		return 60
 	case StatusDelivered, StatusReturned, StatusCancelled:
 		return 100
 	default:
@@ -277,6 +352,10 @@ func CanAdvanceStatus(current, next string) bool {
 	if current == next {
 		return false
 	}
+	// Unknown provider states are recorded as immutable events without overwriting known status.
+	if next == StatusUnknown {
+		return false
+	}
 	curRank := StatusRank(current)
 	nextRank := StatusRank(next)
 	if curRank < 0 || nextRank < 0 {
@@ -286,8 +365,14 @@ func CanAdvanceStatus(current, next string) bool {
 	if curRank >= 100 {
 		return false
 	}
-	// A delivery attempt failure can occur before out_for_delivery/delivered/returned.
-	if current == StatusDeliveryFailed && (next == StatusOutForDelivery || next == StatusInTransit || next == StatusDelivered || next == StatusReturned || next == StatusCancelled) {
+	// A delivery attempt failure or exception can transition back into active delivery or terminal outcomes.
+	if (current == StatusDeliveryFailed || current == StatusException) &&
+		(next == StatusOutForDelivery || next == StatusInTransit || next == StatusExchange || next == StatusDelivered || next == StatusReturned || next == StatusCancelled) {
+		return true
+	}
+	// An exchange parcel can move back to transit, exception, delivered, or returned.
+	if current == StatusExchange &&
+		(next == StatusInTransit || next == StatusException || next == StatusDelivered || next == StatusReturned) {
 		return true
 	}
 	// Cancellation is only permitted before pickup/delivery.
@@ -300,7 +385,7 @@ func CanAdvanceStatus(current, next string) bool {
 // EventTypeForStatus maps a normalized shipment status to its append-only event type.
 func EventTypeForStatus(status string) string {
 	switch status {
-	case StatusCreated:
+	case StatusPending, StatusCreated:
 		return EventShipmentCreated
 	case StatusCreationFailed:
 		return EventShipmentCreationFailed
@@ -347,6 +432,8 @@ type CODReconciliationInput struct {
 
 // TrackingSyncJobPayload defines the JSON payload for background tracking refresh jobs.
 type TrackingSyncJobPayload struct {
+	TenantID      string `json:"tenant_id,omitempty"`
+	StoreID       string `json:"store_id,omitempty"`
 	ShipmentID    string `json:"shipment_id"`
 	IntegrationID string `json:"integration_id"`
 }
