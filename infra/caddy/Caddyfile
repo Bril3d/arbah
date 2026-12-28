@@ -5,6 +5,7 @@
 # Required environment variables:
 #   API_DOMAIN            e.g. api.example.com
 #   ADMIN_DOMAIN          e.g. admin.example.com
+#   MARKETING_DOMAIN      e.g. arbah.tn (optional — remove block if hosted on Vercel/Cloudflare)
 #   PLATFORM_BASE_DOMAIN  e.g. example.com
 #   ACME_EMAIL            operator email for Let's Encrypt notifications
 
@@ -49,13 +50,33 @@
 	}
 }
 
+# Public Marketing Website (static Astro build served via unprivileged Nginx)
+{$MARKETING_DOMAIN:localhost:8089} {
+	import security_headers
+	encode zstd gzip
+	reverse_proxy marketing:8080 {
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}
+
 # Merchant Custom Domains & Wildcard/Storefront Domains
 # Unknown, unverified, or suspended hostnames are denied by on_demand_tls.ask before TLS issuance.
+# Note: Only the read-only, zero-PII /showcase/* demo route permits framing via CSP frame-ancestors
+# emitted by the storefront itself; all real merchant routes keep X-Frame-Options: DENY.
 https:// {
 	tls {
 		on_demand
 	}
-	import security_headers
+	@not_showcase not path /showcase/* /en/showcase/* /fr/showcase/* /ar/showcase/*
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	header @not_showcase X-Frame-Options "DENY"
 	encode zstd gzip
 	reverse_proxy storefront:4321 {
 		header_up X-Forwarded-Host {host}

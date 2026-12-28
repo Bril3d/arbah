@@ -1,0 +1,79 @@
+---
+import ScheduledThemePreview from '@/components/ScheduledThemePreview.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { getLocaleDirection, type SupportedLocale } from '@/i18n/config';
+import { buildShowcaseDemo, isShowcaseThemeKey } from '@/lib/showcase-demo';
+import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
+import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
+
+const rawTheme = Astro.params.theme;
+if (!isShowcaseThemeKey(rawTheme)) {
+  Astro.response.status = 404;
+}
+
+const rawLocale = Astro.locals.urlLocale ?? Astro.url.searchParams.get('lang');
+const locale: SupportedLocale = rawLocale === 'ar' ? 'ar' : rawLocale === 'fr' ? 'fr' : 'en';
+const dir = getLocaleDirection(locale);
+
+// Only the zero-PII, non-authenticated /showcase/* demo route permits framing
+// by the configured marketing origin allowlist.
+const defaultAncestors =
+  'http://localhost:4322 http://127.0.0.1:4322 https://arbah.tn https://www.arbah.tn';
+const envAncestors = (
+  (typeof process !== 'undefined' ? process.env?.STOREFRONT_SHOWCASE_FRAME_ANCESTORS : undefined) ??
+  defaultAncestors
+)
+  .split(/[,\s]+/)
+  .map((x) => x.trim())
+  .filter((x) => /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(x));
+const frameAncestors = ["'self'", ...envAncestors].join(' ');
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=300');
+Astro.response.headers.set('X-Content-Type-Options', 'nosniff');
+Astro.response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+Astro.response.headers.set('Content-Security-Policy', `frame-ancestors ${frameAncestors};`);
+
+const demo = isShowcaseThemeKey(rawTheme) ? buildShowcaseDemo(rawTheme, locale) : null;
+---
+
+{!demo ? (
+  <html lang={locale} dir={dir}>
+    <head>
+      <meta charset="utf-8" />
+      <title>Theme preview not found</title>
+    </head>
+    <body style="font-family:system-ui,sans-serif;padding:3rem;text-align:center;">
+      <h1>Theme preview not found</h1>
+      <p>Choose moto, pulse, atelier, or maison.</p>
+    </body>
+  </html>
+) : demo.mode === 'live' ? (
+  <StoreLayout ctx={demo.ctx} title={`${demo.definition.name} — Arbah Demo Preview`} description={demo.definition.description}>
+    <div style="background:#11131F;color:#fff;font-size:11px;padding:6px 12px;text-align:center;letter-spacing:0.04em;">
+      {locale === 'ar'
+        ? `معاينة تفاعلية مباشرة لقالب ${demo.definition.name} · بيانات تجريبية`
+        : locale === 'fr'
+          ? `Aperçu réel du thème ${demo.definition.name} · Données de démonstration`
+          : `Live ${demo.definition.name} theme preview · Fictional demo data`}
+    </div>
+    {demo.ctx.themeKey === 'pulse' ? (
+      <PulseSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : (
+      <MotoSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    )}
+  </StoreLayout>
+) : (
+  <ScheduledThemePreview preview={demo.preview} locale={locale} dir={dir} />
+)}

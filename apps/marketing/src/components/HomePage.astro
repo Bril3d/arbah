@@ -1,0 +1,366 @@
+---
+import type { MarketingCopy } from '@/i18n';
+import {
+  buildShowcaseUrl,
+  getEarlyAccessConfig,
+  localePath,
+} from '@/lib/site-config';
+import ThemeShowcase from './ThemeShowcase.astro';
+
+interface Props {
+  copy: MarketingCopy;
+}
+
+const { copy } = Astro.props;
+const earlyAccess = getEarlyAccessConfig();
+const motoHeroPreviewUrl = buildShowcaseUrl('moto', copy.lang);
+const themesHref = localePath('/themes/', copy.lang);
+---
+
+<!-- Asymmetric Hero (Reference B composition + tangible Arbah storefront deck) -->
+<section class="relative overflow-x-clip">
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-12 pb-16 lg:pt-20 lg:pb-20">
+    <div class="grid items-center gap-12 lg:grid-cols-12">
+      <div class="lg:col-span-6 space-y-6">
+        <p class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-4 py-1.5 text-xs font-semibold text-ink-muted bento-shadow">
+          <span class="h-2 w-2 rounded-full bg-accent"></span>
+          {copy.hero.eyebrow}
+        </p>
+
+        <h1 class="font-display text-4xl sm:text-5xl lg:text-[3.45rem] font-extrabold tracking-tight leading-[1.06] text-ink">
+          {copy.hero.title}
+        </h1>
+
+        <p class="text-base sm:text-lg text-ink-muted leading-relaxed max-w-xl">
+          {copy.hero.subtitle}
+        </p>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a
+            href="#early-access"
+            class="inline-flex items-center justify-center rounded-full bg-accent px-7 py-3.5 text-sm font-semibold text-white hover:bg-accent-hover transition-colors bento-shadow"
+          >
+            {copy.hero.primaryCta}
+          </a>
+          <a
+            href="#themes"
+            class="inline-flex items-center justify-center gap-2 rounded-full border border-hairline bg-surface px-7 py-3.5 text-sm font-semibold text-ink hover:border-obsidian/40 transition-colors"
+          >
+            <span>{copy.hero.secondaryCta}</span>
+            <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+            </svg>
+          </a>
+        </div>
+
+        <ul class="flex flex-wrap gap-x-5 gap-y-2 pt-2 text-xs font-medium text-ink-muted">
+          {copy.hero.trustItems.map((item) => (
+            <li class="inline-flex items-center gap-2">
+              <span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-mint/15 text-mint">
+                <svg class="h-2.5 w-2.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.5 6.2l2.3 2.3L9.5 3.5" />
+                </svg>
+              </span>
+              {item}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <!-- Sculpted Obsidian Display Deck (lightweight static preview card; zero heavy initial iframe!) -->
+      <div class="lg:col-span-6">
+        <div class="relative rounded-[28px] bg-obsidian p-4 sm:p-5 deck-shadow">
+          <div class="flex items-center justify-between gap-2 pb-3 px-1 text-[11px] text-white/70">
+            <span class="inline-flex items-center gap-1.5 font-medium">
+              <span class="h-2 w-2 rounded-full bg-mint"></span>
+              {copy.hero.deckLabel}
+            </span>
+            <span class="rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-[10px] text-white/80">
+              <bdi dir="ltr">moto · pulse</bdi>
+            </span>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <a
+              href="#themes"
+              class="group rounded-2xl bg-surface p-4 space-y-3 transition-transform hover:-translate-y-0.5"
+            >
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-display font-bold text-ink">Moto</span>
+                <span class="rounded-full bg-mint/15 px-2 py-0.5 text-[10px] font-semibold text-mint">
+                  {copy.showcase.liveBadge}
+                </span>
+              </div>
+              <div class="rounded-xl bg-[#14181F] p-3 text-white space-y-2">
+                <div class="h-1.5 w-12 rounded-full bg-[#C83E1D]"></div>
+                <div class="font-display text-sm font-bold leading-snug">MotoZone</div>
+                <div class="grid grid-cols-2 gap-1.5 pt-1">
+                  <div class="h-9 rounded-lg bg-white/10"></div>
+                  <div class="h-9 rounded-lg bg-white/10"></div>
+                </div>
+              </div>
+              <p class="text-[11px] text-ink-muted">{copy.showcase.items[0]?.businessType}</p>
+            </a>
+
+            <a
+              href="#themes"
+              class="group rounded-2xl bg-obsidian-soft border border-obsidian-line p-4 space-y-3 transition-transform hover:-translate-y-0.5"
+            >
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-display font-bold text-white">Pulse</span>
+                <span class="rounded-full bg-accent/25 px-2 py-0.5 text-[10px] font-semibold text-[#C6C4FF]">
+                  {copy.showcase.liveBadge}
+                </span>
+              </div>
+              <div class="rounded-xl bg-white p-3 text-ink space-y-2">
+                <div class="h-1.5 w-14 rounded-full bg-[#D4FF00]"></div>
+                <div class="font-display text-sm font-extrabold tracking-tight">PULSE</div>
+                <div class="grid grid-cols-2 gap-1.5 pt-1">
+                  <div class="h-9 rounded-lg bg-ink/8"></div>
+                  <div class="h-9 rounded-lg bg-ink/8"></div>
+                </div>
+              </div>
+              <p class="text-[11px] text-white/65">{copy.showcase.items[1]?.businessType}</p>
+            </a>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-obsidian-line bg-obsidian-soft/90 px-4 py-3 text-xs">
+            <span class="text-white/75">{copy.hero.deckHint}</span>
+            <a
+              href={motoHeroPreviewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 font-semibold text-[#C6C4FF] hover:text-white"
+            >
+              {copy.hero.deckAction}
+              <svg class="h-3.5 w-3.5 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+              </svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Interactive Live Theme Showcase Carousel -->
+<ThemeShowcase copy={copy} />
+
+<!-- Platform Overview Bento Grid (alternating white & obsidian rounded-3xl cards per Reference B) -->
+<section id="platform" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-20 lg:py-24 scroll-mt-20">
+  <div class="max-w-2xl space-y-3 mb-10">
+    <p class="inline-flex items-center gap-2 rounded-full bg-surface border border-hairline px-3.5 py-1 text-xs font-semibold text-ink-muted">
+      {copy.platform.eyebrow}
+    </p>
+    <h2 class="font-display text-3xl sm:text-4xl font-bold tracking-tight leading-[1.12] text-ink">
+      {copy.platform.title}
+    </h2>
+    <p class="text-base text-ink-muted leading-relaxed">{copy.platform.subtitle}</p>
+  </div>
+
+  <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+    {copy.platform.cards.map((card, idx) => {
+      const dark = card.tone === 'dark';
+      const chipColor = idx % 3 === 0 ? 'bg-accent/15 text-accent' : idx % 3 === 1 ? 'bg-mint/15 text-mint' : 'bg-peach/20 text-[#B86E3D]';
+      return (
+        <article
+          class={`rounded-3xl p-7 flex flex-col justify-between gap-6 border transition-transform hover:-translate-y-0.5 ${
+            dark
+              ? 'bg-obsidian border-obsidian-line text-white deck-shadow'
+              : 'bg-surface border-hairline text-ink bento-shadow'
+          }`}
+        >
+          <div class="space-y-4">
+            <span class={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold ${dark ? 'bg-white/10 text-white/90' : chipColor}`}>
+              {card.tag}
+            </span>
+            <h3 class="font-display text-xl font-bold tracking-tight">{card.title}</h3>
+            <p class={`text-sm leading-relaxed ${dark ? 'text-white/75' : 'text-ink-muted'}`}>
+              {card.description}
+            </p>
+          </div>
+          <div class={`h-1 w-10 rounded-full ${idx % 3 === 0 ? 'bg-accent' : idx % 3 === 1 ? 'bg-mint' : 'bg-peach'}`}></div>
+        </article>
+      );
+    })}
+  </div>
+</section>
+
+<!-- How It Works -->
+<section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16">
+  <div class="rounded-3xl border border-hairline bg-surface p-8 sm:p-12 bento-shadow">
+    <div class="max-w-2xl space-y-2 mb-10">
+      <p class="text-xs font-semibold uppercase tracking-wider text-accent">{copy.howItWorks.eyebrow}</p>
+      <h2 class="font-display text-3xl font-bold tracking-tight text-ink">{copy.howItWorks.title}</h2>
+    </div>
+    <div class="grid gap-8 md:grid-cols-3">
+      {copy.howItWorks.steps.map((step) => (
+        <div class="space-y-3 border-t border-hairline pt-5">
+          <span class="font-mono text-sm font-bold text-accent"><bdi dir="ltr">{step.num}</bdi></span>
+          <h3 class="font-display text-lg font-bold text-ink">{step.title}</h3>
+          <p class="text-sm text-ink-muted leading-relaxed">{step.description}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<!-- Delivery Management + Localization Side-by-Side Bento -->
+<section id="delivery" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 scroll-mt-20">
+  <div class="grid gap-6 lg:grid-cols-12">
+    <div class="lg:col-span-7 rounded-3xl bg-obsidian p-8 sm:p-10 text-white deck-shadow space-y-6">
+      <div class="space-y-2">
+        <p class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#C6C4FF]">
+          {copy.delivery.eyebrow}
+        </p>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight">{copy.delivery.title}</h2>
+        <p class="text-sm text-white/75 leading-relaxed">{copy.delivery.subtitle}</p>
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        {copy.delivery.carriers.map((carrier) => (
+          <div class="rounded-2xl border border-obsidian-line bg-obsidian-soft p-5 space-y-2.5">
+            <span
+              class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                carrier.tone === 'pending' ? 'bg-accent/25 text-[#C6C4FF]' : 'bg-peach/20 text-peach'
+              }`}
+            >
+              <span class={`h-1.5 w-1.5 rounded-full ${carrier.tone === 'pending' ? 'bg-accent' : 'bg-peach'}`}></span>
+              {carrier.status}
+            </span>
+            <h3 class="font-display text-base font-bold text-white">{carrier.name}</h3>
+            <p class="text-xs text-white/70 leading-relaxed">{carrier.description}</p>
+          </div>
+        ))}
+      </div>
+
+      <p class="text-xs text-white/60 border-t border-obsidian-line pt-4">{copy.delivery.principle}</p>
+    </div>
+
+    <div class="lg:col-span-5 rounded-3xl border border-hairline bg-surface p-8 sm:p-10 bento-shadow flex flex-col justify-between gap-6">
+      <div class="space-y-3">
+        <p class="inline-flex items-center rounded-full bg-mint/15 px-3 py-1 text-xs font-semibold text-mint">
+          {copy.localization.eyebrow}
+        </p>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+          {copy.localization.title}
+        </h2>
+        <p class="text-sm text-ink-muted leading-relaxed">{copy.localization.subtitle}</p>
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between rounded-2xl border border-hairline bg-canvas px-4 py-3 text-sm" dir="ltr">
+          <span class="font-semibold">English</span>
+          <span class="font-mono text-xs text-ink-muted">LTR · /</span>
+        </div>
+        <div class="flex items-center justify-between rounded-2xl border border-hairline bg-canvas px-4 py-3 text-sm" dir="ltr">
+          <span class="font-semibold">Français</span>
+          <span class="font-mono text-xs text-ink-muted">LTR · /fr/</span>
+        </div>
+        <div class="flex items-center justify-between rounded-2xl border border-obsidian bg-obsidian px-4 py-3 text-sm text-white" dir="rtl">
+          <span class="font-semibold">العربية</span>
+          <span class="font-mono text-xs text-white/70"><bdi dir="ltr">RTL · /ar/</bdi></span>
+        </div>
+      </div>
+
+      <p class="text-xs text-ink-muted">{copy.localization.note}</p>
+    </div>
+  </div>
+</section>
+
+<!-- Transparent Early-Access Pricing -->
+<section id="pricing" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 scroll-mt-20">
+  <div class="rounded-3xl border border-hairline bg-surface p-8 sm:p-12 bento-shadow grid gap-8 lg:grid-cols-12 items-center">
+    <div class="lg:col-span-6 space-y-3">
+      <p class="text-xs font-semibold uppercase tracking-wider text-accent">{copy.pricing.eyebrow}</p>
+      <h2 class="font-display text-3xl font-bold tracking-tight text-ink">{copy.pricing.title}</h2>
+      <p class="text-sm sm:text-base text-ink-muted leading-relaxed">{copy.pricing.subtitle}</p>
+    </div>
+    <div class="lg:col-span-6 rounded-2xl bg-canvas border border-hairline p-6 sm:p-7 space-y-4">
+      <h3 class="font-display text-lg font-bold text-ink">{copy.pricing.cardTitle}</h3>
+      <p class="text-sm text-ink-muted leading-relaxed">{copy.pricing.cardBody}</p>
+      <ul class="space-y-2 text-sm text-ink">
+        {copy.pricing.points.map((pt) => (
+          <li class="flex items-start gap-2.5">
+            <span class="mt-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+              <svg class="h-2.5 w-2.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.5 6.2l2.3 2.3L9.5 3.5" />
+              </svg>
+            </span>
+            <span>{pt}</span>
+          </li>
+        ))}
+      </ul>
+      <div class="pt-2">
+        <a
+          href="#early-access"
+          class="inline-flex items-center justify-center rounded-full bg-obsidian px-6 py-3 text-sm font-semibold text-white hover:bg-obsidian-soft transition-colors"
+        >
+          {copy.pricing.cta}
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ Accordion -->
+<section id="faq" class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 scroll-mt-20">
+  <div class="text-center space-y-2 mb-10">
+    <p class="text-xs font-semibold uppercase tracking-wider text-accent">{copy.faq.eyebrow}</p>
+    <h2 class="font-display text-3xl font-bold tracking-tight text-ink">{copy.faq.title}</h2>
+  </div>
+  <div class="space-y-3">
+    {copy.faq.items.map((item) => (
+      <details class="group rounded-2xl border border-hairline bg-surface px-6 py-4 bento-shadow">
+        <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-display font-semibold text-ink text-sm sm:text-base">
+          <span>{item.q}</span>
+          <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-soft text-ink-muted transition-transform group-open:rotate-45">
+            +
+          </span>
+        </summary>
+        <p class="pt-3 text-sm text-ink-muted leading-relaxed">{item.a}</p>
+      </details>
+    ))}
+  </div>
+</section>
+
+<!-- Final Early-Access CTA (honest configurable destination — never silently discards submissions) -->
+<section id="early-access" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 pb-24 scroll-mt-20">
+  <div class="rounded-[32px] bg-obsidian p-8 sm:p-14 text-center text-white deck-shadow space-y-6">
+    <p class="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1 text-xs font-semibold text-[#C6C4FF]">
+      {copy.earlyAccess.eyebrow}
+    </p>
+    <h2 class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight max-w-2xl mx-auto">
+      {copy.earlyAccess.title}
+    </h2>
+    <p class="text-sm sm:text-base text-white/75 max-w-xl mx-auto leading-relaxed">
+      {copy.earlyAccess.subtitle}
+    </p>
+    <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+      {earlyAccess.configured && earlyAccess.href ? (
+        <a
+          href={earlyAccess.href}
+          class="inline-flex items-center justify-center rounded-full bg-accent px-8 py-3.5 text-sm font-semibold text-white hover:bg-accent-hover transition-colors"
+        >
+          {earlyAccess.kind === 'email' ? copy.earlyAccess.emailLabel : copy.earlyAccess.primaryCta}
+        </a>
+      ) : (
+        <span class="inline-flex items-center justify-center rounded-full bg-white/15 px-7 py-3 text-sm font-semibold text-white/85">
+          {copy.earlyAccess.primaryCta}
+        </span>
+      )}
+      <a
+        href={themesHref}
+        class="inline-flex items-center justify-center rounded-full border border-white/25 px-7 py-3.5 text-sm font-semibold text-white hover:bg-white/10 transition-colors"
+      >
+        {copy.earlyAccess.secondaryLink}
+      </a>
+    </div>
+    {!earlyAccess.configured && (
+      <p class="text-[11px] text-white/55 max-w-xl mx-auto">
+        {copy.earlyAccess.pendingNotice}
+      </p>
+    )}
+  </div>
+</section>
