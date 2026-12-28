@@ -492,7 +492,7 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 	}
 	if current.ObjectKey == "" || strings.HasPrefix(current.ObjectKey, StagingKeyPrefix) {
 		msg := "promoted object key is invalid or still in staging"
-		_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, msg, true)
+		s.recordProcessingFailureDetached(ctx, sc, mediaID, msg, true)
 		s.observeProc("failed", "permanent", 0, time.Since(start))
 		return jobs.Permanent(errors.New(msg))
 	}
@@ -508,7 +508,7 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			msg := "verified original object not found in storage"
-			_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, msg, true)
+			s.recordProcessingFailureDetached(ctx, sc, mediaID, msg, true)
 			s.observeProc("failed", "permanent", 0, time.Since(start))
 			return jobs.Permanent(errors.New(msg))
 		}
@@ -522,7 +522,7 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 		sum := sha256.Sum256(body)
 		if !strings.EqualFold(hex.EncodeToString(sum[:]), current.VerifiedSHA256) {
 			msg := "promoted object checksum mismatch"
-			_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, msg, true)
+			s.recordProcessingFailureDetached(ctx, sc, mediaID, msg, true)
 			s.observeProc("failed", "permanent", 0, time.Since(start))
 			return jobs.Permanent(errors.New(msg))
 		}
@@ -531,7 +531,7 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 	generatedVariants, err := GenerateResponsiveVariants(body, current.MimeType, s.optOpts)
 	if err != nil {
 		if errors.Is(err, ErrInvalidContent) {
-			_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, "image decode failed during optimization", true)
+			s.recordProcessingFailureDetached(ctx, sc, mediaID, "image decode failed during optimization", true)
 			s.observeProc("failed", "permanent", 0, time.Since(start))
 			return jobs.Permanent(err)
 		}
@@ -539,8 +539,14 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 		s.observeProc("failed", "transient", 0, time.Since(start))
 		return err
 	}
+	if s.optOpts.Enabled && current.MimeType != "image/gif" && len(generatedVariants) == 0 {
+		msg := "no responsive variants generated for static image"
+		s.recordProcessingFailureDetached(ctx, sc, mediaID, msg, true)
+		s.observeProc("failed", "permanent", 0, time.Since(start))
+		return jobs.Permanent(errors.New(msg))
+	}
 
-	uploadedVariantKeys := make([]string, 0, len(generatedVariants))
+	newlyUploadedVariantKeys := make([]string, 0, len(generatedVariants))
 	variantInputs := make([]MarkReadyVariantInput, 0, len(generatedVariants))
 	for _, gv := range generatedVariants {
 		vid, idErr := stores.NewUUIDv4()
@@ -548,17 +554,39 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 			return idErr
 		}
 		vKey := BuildVariantObjectKey(current.TenantID, current.StoreID, mediaID, promotionID, gv.Name)
-		if _, putErr := s.store.PutObject(ctx, storage.PutObjectInput{
-			ObjectKey:    vKey,
-			ContentType:  gv.MimeType,
-			Body:         gv.Data,
-			CacheControl: immutableReadyCacheControlValue,
-		}); putErr != nil {
-			s.recordJobAttemptFailure(ctx, sc, mediaID, job, "failed to upload optimized variant")
-			s.observeProc("failed", "transient", 0, time.Since(start))
-			return fmt.Errorf("media: upload %s variant: %w", gv.Name, putErr)
+
+		// Reuse an already-uploaded valid variant at the deterministic key on retry.
+		expectedSize := int64(len(gv.Data))
+		existingMeta, headErr := s.store.HeadObject(ctx, vKey)
+		reusable := headErr == nil &&
+			existingMeta.Size == expectedSize &&
+			NormalizeContentTypeHeader(existingMeta.ContentType) == gv.MimeType
+
+		if !reusable {
+			if _, putErr := s.store.PutObject(ctx, storage.PutObjectInput{
+				ObjectKey:    vKey,
+				ContentType:  gv.MimeType,
+				Body:         gv.Data,
+				CacheControl: immutableReadyCacheControlValue,
+			}); putErr != nil {
+				s.recordJobAttemptFailure(ctx, sc, mediaID, job, "failed to upload optimized variant")
+				s.observeProc("failed", "transient", 0, time.Since(start))
+				return fmt.Errorf("media: upload %s variant: %w", gv.Name, putErr)
+			}
+			newlyUploadedVariantKeys = append(newlyUploadedVariantKeys, vKey)
+
+			// Verify uploaded variant exists with exact expected size before finalizing ready.
+			verifiedMeta, verifyErr := s.store.HeadObject(ctx, vKey)
+			if verifyErr != nil || verifiedMeta.Size != expectedSize {
+				s.recordJobAttemptFailure(ctx, sc, mediaID, job, "failed to verify uploaded optimized variant")
+				s.observeProc("failed", "transient", 0, time.Since(start))
+				if verifyErr != nil {
+					return fmt.Errorf("media: verify %s variant: %w", gv.Name, verifyErr)
+				}
+				return fmt.Errorf("media: verify %s variant size mismatch: got %d want %d", gv.Name, verifiedMeta.Size, expectedSize)
+			}
 		}
-		uploadedVariantKeys = append(uploadedVariantKeys, vKey)
+
 		variantInputs = append(variantInputs, MarkReadyVariantInput{
 			ID:             vid,
 			Name:           gv.Name,
@@ -566,7 +594,7 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 			MimeType:       gv.MimeType,
 			Width:          gv.Width,
 			Height:         gv.Height,
-			FileSizeBytes:  int64(len(gv.Data)),
+			FileSizeBytes:  expectedSize,
 			VerifiedSHA256: gv.VerifiedSHA256,
 		})
 	}
@@ -575,12 +603,12 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			// Media was deleted while we generated/uploaded variants: clean up orphan keys!
-			s.deleteObjectsBestEffort(ctx, uploadedVariantKeys)
+			s.deleteObjectsBestEffort(ctx, newlyUploadedVariantKeys)
 			s.observeProc("completed", "deleted", 0, time.Since(start))
 			return nil
 		}
 		if errors.Is(err, ErrConflict) {
-			s.deleteObjectsBestEffort(ctx, uploadedVariantKeys)
+			s.deleteObjectsBestEffort(ctx, newlyUploadedVariantKeys)
 			return nil
 		}
 		s.recordJobAttemptFailure(ctx, sc, mediaID, job, "failed to finalize processed media")
@@ -595,9 +623,15 @@ func (s *Service) ProcessMediaOptimizeJob(ctx context.Context, job jobs.Job) err
 	return nil
 }
 
+func (s *Service) recordProcessingFailureDetached(ctx context.Context, sc middleware.StoreContext, mediaID, safeMsg string, markFailed bool) {
+	failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultCleanupTimeout)
+	defer cancel()
+	_ = s.repo.RecordProcessingFailure(failCtx, sc, mediaID, safeMsg, markFailed)
+}
+
 func (s *Service) recordJobAttemptFailure(ctx context.Context, sc middleware.StoreContext, mediaID string, job jobs.Job, safeMsg string) {
 	exhausted := job.MaxAttempts > 0 && job.AttemptCount >= job.MaxAttempts
-	_ = s.repo.RecordProcessingFailure(ctx, sc, mediaID, safeMsg, exhausted)
+	s.recordProcessingFailureDetached(ctx, sc, mediaID, safeMsg, exhausted)
 }
 
 func (s *Service) observeProc(outcome, failureReason string, variants int, dur time.Duration) {

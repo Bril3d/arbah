@@ -66,29 +66,30 @@ type MediaVariant struct {
 
 // Media represents a store-scoped image asset record (binaries live in S3/MinIO/R2, never PostgreSQL).
 type Media struct {
-	ID                 string         `json:"id"`
-	TenantID           string         `json:"tenant_id"`
-	StoreID            string         `json:"store_id"`
-	ObjectKey          string         `json:"object_key"`
-	StagingObjectKey   string         `json:"-"`
-	PromotionID        string         `json:"-"`
-	VerifiedSHA256     string         `json:"-"`
-	OriginalFilename   string         `json:"original_filename"`
-	MimeType           string         `json:"mime_type"`
-	FileSizeBytes      int64          `json:"file_size_bytes"`
-	Width              *int           `json:"width,omitempty"`
-	Height             *int           `json:"height,omitempty"`
-	AltText            string         `json:"alt_text"`
-	UploadStatus       UploadStatus   `json:"upload_status"`
-	ProcessingError    string         `json:"processing_error,omitempty"`
-	ProcessingAttempts int            `json:"processing_attempts,omitempty"`
-	ProcessedAt        *time.Time     `json:"processed_at,omitempty"`
-	URL                string         `json:"url,omitempty"`
-	Variants           []MediaVariant `json:"variants,omitempty"`
-	ExpiresAt          time.Time      `json:"expires_at"`
-	CreatedBy          string         `json:"created_by"`
-	CreatedAt          time.Time      `json:"created_at"`
-	UpdatedAt          time.Time      `json:"updated_at"`
+	ID                  string         `json:"id"`
+	TenantID            string         `json:"tenant_id"`
+	StoreID             string         `json:"store_id"`
+	ObjectKey           string         `json:"object_key"`
+	StagingObjectKey    string         `json:"-"`
+	PromotionID         string         `json:"-"`
+	VerifiedSHA256      string         `json:"-"`
+	OriginalFilename    string         `json:"original_filename"`
+	MimeType            string         `json:"mime_type"`
+	FileSizeBytes       int64          `json:"file_size_bytes"`
+	Width               *int           `json:"width,omitempty"`
+	Height              *int           `json:"height,omitempty"`
+	AltText             string         `json:"alt_text"`
+	UploadStatus        UploadStatus   `json:"upload_status"`
+	ProcessingJobStatus string         `json:"processing_job_status,omitempty"`
+	ProcessingError     string         `json:"processing_error,omitempty"`
+	ProcessingAttempts  int            `json:"processing_attempts,omitempty"`
+	ProcessedAt         *time.Time     `json:"processed_at,omitempty"`
+	URL                 string         `json:"url,omitempty"`
+	Variants            []MediaVariant `json:"variants,omitempty"`
+	ExpiresAt           time.Time      `json:"expires_at"`
+	CreatedBy           string         `json:"created_by"`
+	CreatedAt           time.Time      `json:"created_at"`
+	UpdatedAt           time.Time      `json:"updated_at"`
 }
 
 // CreatePendingInput holds server-generated keys and validated upload metadata.

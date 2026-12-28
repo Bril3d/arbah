@@ -236,7 +236,7 @@ func (w *Worker) executeJob(parentCtx context.Context, workerID string, job Job)
 
 	if err == nil {
 		doneCtx, doneCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_, compErr := w.repo.Complete(doneCtx, job.ID, workerID)
+		completed, compErr := w.repo.Complete(doneCtx, job.ID, workerID)
 		doneCancel()
 		if compErr != nil {
 			w.cfg.Logger.Error("failed to mark background job completed",
@@ -244,6 +244,22 @@ func (w *Worker) executeJob(parentCtx context.Context, workerID string, job Job)
 				slog.String("job_type", job.Type),
 				slog.String("error", compErr.Error()),
 			)
+			if w.cfg.Observer != nil {
+				w.cfg.Observer.ObserveJobProcessed(job.Type, "complete_error", time.Since(start), waitDur)
+			}
+			return
+		}
+		if !completed {
+			w.cfg.Logger.Warn("background job lease lost before completion",
+				slog.String("job_id", job.ID),
+				slog.String("job_type", job.Type),
+				slog.String("worker_id", workerID),
+				slog.Int("attempt", job.AttemptCount),
+			)
+			if w.cfg.Observer != nil {
+				w.cfg.Observer.ObserveJobProcessed(job.Type, "lease_lost", time.Since(start), waitDur)
+			}
+			return
 		}
 		if w.cfg.Observer != nil {
 			w.cfg.Observer.ObserveJobProcessed(job.Type, "completed", time.Since(start), waitDur)
