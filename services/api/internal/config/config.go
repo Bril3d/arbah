@@ -125,6 +125,7 @@ type DomainConfig struct {
 	PublicResolutionCacheTTL time.Duration
 	VerifyRateLimitPerMinute int
 	VerifyRateLimitBurst     int
+	PlatformBaseDomain       string
 }
 
 // StorageConfig holds provider-independent S3-compatible object storage configuration.
@@ -653,6 +654,17 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		} else {
 			cfg.Domains.VerifyRateLimitBurst = int(n)
 		}
+	}
+
+	if raw, ok := lookup("PLATFORM_BASE_DOMAIN"); ok {
+		dom := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), ".")
+		if dom != "" && (strings.ContainsAny(dom, " /\\:@?#") || strings.HasPrefix(dom, ".") || strings.Contains(dom, "..")) {
+			errs = append(errs, errors.New("PLATFORM_BASE_DOMAIN must be a valid domain suffix without scheme or path"))
+		} else {
+			cfg.Domains.PlatformBaseDomain = dom
+		}
+	} else if !isDeployed {
+		cfg.Domains.PlatformBaseDomain = "localhost"
 	}
 
 	if raw, ok := lookup("ORDERS_LOOKUP_RATE_LIMIT_PER_MINUTE"); ok {

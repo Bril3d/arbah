@@ -2,8 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Check,
+  Copy,
   ExternalLink,
   Eye,
+  EyeOff,
+  Globe,
   Paintbrush,
   RefreshCw,
   RotateCcw,
@@ -12,9 +16,11 @@ import {
 } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import { ApiError } from '@/lib/api-client';
+import { useI18n } from '@/i18n';
 import { useStoreSession } from '@/lib/store-context';
 import {
   DEFAULT_ALLOWED_SECTIONS,
+  buildPreviewOrigin,
   buildPreviewUrl,
   validateThemeConfig,
 } from '@/lib/theme-validation';
@@ -25,7 +31,9 @@ import type {
   ThemeConfigDocument,
   ThemeKey,
 } from '@/lib/types';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -50,8 +58,64 @@ function cloneDoc(doc: ThemeConfigDocument): ThemeConfigDocument {
   return JSON.parse(JSON.stringify(doc)) as ThemeConfigDocument;
 }
 
+const PUB_COPY = {
+  en: {
+    unpublishedTitle: 'Your store is unpublished',
+    unpublishedDesc: 'Configure your storefront and preview it privately before making it public.',
+    liveTitle: 'Your store is live',
+    liveDesc: 'Public visitors can browse and order from this storefront.',
+    unpublishedChanges: 'You have unpublished draft edits.',
+    previewBtn: 'Preview store',
+    publishBtn: 'Publish store',
+    unpublishBtn: 'Unpublish',
+    openStoreBtn: 'Open store',
+    copyLinkBtn: 'Copy link',
+    copiedBtn: 'Copied',
+    unpublishConfirmTitle: 'Unpublish your storefront?',
+    unpublishConfirmDesc: 'Public visitors will stop seeing your storefront until you publish again. Your draft, products, orders, and admin access are preserved.',
+    unpublishConfirmLabel: 'Unpublish store',
+    unpublishSuccess: 'Storefront unpublished. Public access is now disabled while your data and draft remain intact.',
+  },
+  fr: {
+    unpublishedTitle: 'Votre boutique est non publiée',
+    unpublishedDesc: 'Configurez votre boutique et prévisualisez-la en privé avant de la rendre publique.',
+    liveTitle: 'Votre boutique est en ligne',
+    liveDesc: 'Les visiteurs peuvent parcourir votre boutique et passer commande.',
+    unpublishedChanges: 'Vous avez des modifications brouillon non publiées.',
+    previewBtn: 'Prévisualiser',
+    publishBtn: 'Publier la boutique',
+    unpublishBtn: 'Dépublier',
+    openStoreBtn: 'Ouvrir la boutique',
+    copyLinkBtn: 'Copier le lien',
+    copiedBtn: 'Copié',
+    unpublishConfirmTitle: 'Dépublier votre boutique ?',
+    unpublishConfirmDesc: 'Les visiteurs ne verront plus votre boutique jusqu’à une nouvelle publication. Votre brouillon, vos produits, vos commandes et votre accès admin sont conservés.',
+    unpublishConfirmLabel: 'Dépublier',
+    unpublishSuccess: 'Boutique dépubliée. L’accès public est désactivé et toutes vos données restent conservées.',
+  },
+  ar: {
+    unpublishedTitle: 'متجرك غير منشور بعد',
+    unpublishedDesc: 'اضبط مظهر متجرك وعاينه بشكل خاص قبل نشره للعملاء.',
+    liveTitle: 'متجرك منشور ومتاح الآن',
+    liveDesc: 'يمكن للزوار تصفح المتجر وإتمام الطلبات مباشرة.',
+    unpublishedChanges: 'لديك تعديلات مسودة غير منشورة.',
+    previewBtn: 'معاينة المتجر',
+    publishBtn: 'نشر المتجر',
+    unpublishBtn: 'إلغاء النشر',
+    openStoreBtn: 'فتح المتجر',
+    copyLinkBtn: 'نسخ الرابط',
+    copiedBtn: 'تم النسخ',
+    unpublishConfirmTitle: 'إلغاء نشر المتجر؟',
+    unpublishConfirmDesc: 'لن يتمكن الزوار من رؤية المتجر حتى تعيد نشره. تبقى المسودة والمنتجات والطلبات ولوحة التحكم محفوظة بالكامل.',
+    unpublishConfirmLabel: 'إلغاء النشر',
+    unpublishSuccess: 'تم إلغاء نشر المتجر مع الاحتفاظ بجميع بياناتك ومسودتك.',
+  },
+} as const;
+
 export function ThemesPage() {
   const { store, canManage } = useStoreSession();
+  const { locale, dir } = useI18n();
+  const pubCopy = PUB_COPY[locale] ?? PUB_COPY.en;
   const qc = useQueryClient();
 
   const [draft, setDraft] = useState<ThemeConfigDocument | null>(null);
@@ -71,9 +135,11 @@ export function ThemesPage() {
   } | null>(null);
 
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [unpublishConfirmOpen, setUnpublishConfirmOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [pendingSwitchKey, setPendingSwitchKey] = useState<ThemeKey | null>(null);
   const [dirtyPreviewPromptOpen, setDirtyPreviewPromptOpen] = useState(false);
+  const [copiedStoreUrl, setCopiedStoreUrl] = useState(false);
 
   const [previewSession, setPreviewSession] = useState<PreviewSessionCreated | null>(null);
   const [previewZeroDomainsError, setPreviewZeroDomainsError] = useState(false);
@@ -232,6 +298,28 @@ export function ThemesPage() {
     onError: (err) => {
       setPublishConfirmOpen(false);
       handleMutationError(err, 'Unable to publish theme.');
+    },
+  });
+
+  const unpublishMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeConfig) throw new Error('Theme config is not loaded.');
+      return adminApi.unpublishTheme(store.id, activeConfig.theme_key, {
+        expected_revision: activeConfig.revision,
+      });
+    },
+    onSuccess: (res) => {
+      setUnpublishConfirmOpen(false);
+      applyUpdatedThemeConfig(res.theme);
+      void qc.invalidateQueries({ queryKey: ['store', store.id, 'themes'] });
+      setFeedback({
+        tone: 'info',
+        msg: pubCopy.unpublishSuccess,
+      });
+    },
+    onError: (err) => {
+      setUnpublishConfirmOpen(false);
+      handleMutationError(err, 'Unable to unpublish storefront.');
     },
   });
 
@@ -433,6 +521,112 @@ export function ThemesPage() {
         }
       />
 
+      {activeConfig && (() => {
+        const isLive = Boolean(activeConfig.published_revision && activeConfig.published_revision > 0);
+        const primaryDomain = verifiedDomains?.find((d) => d.is_primary)?.domain ?? verifiedDomains?.[0]?.domain ?? null;
+        const publicUrl = primaryDomain ? buildPreviewOrigin(primaryDomain) : null;
+        return (
+          <Card
+            dir={dir}
+            data-storefront-publication-card
+            data-publication-state={isLive ? 'published' : 'unpublished'}
+            className={isLive ? 'border-emerald-200 bg-emerald-50/40' : 'border-amber-200 bg-amber-50/40'}
+          >
+            <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Globe className={`h-4 w-4 shrink-0 ${isLive ? 'text-emerald-700' : 'text-amber-700'}`} />
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {isLive ? pubCopy.liveTitle : pubCopy.unpublishedTitle}
+                  </h2>
+                  <Badge variant={isLive ? 'success' : 'secondary'}>
+                    {isLive ? 'Live' : 'Draft'}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {isLive ? pubCopy.liveDesc : pubCopy.unpublishedDesc}
+                  {isLive && (isDirty || activeConfig.has_unpublished_changes) ? ` ${pubCopy.unpublishedChanges}` : ''}
+                </p>
+                {publicUrl && (
+                  <p className="text-xs font-mono text-foreground/80 truncate" dir="ltr">
+                    {publicUrl}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isLive && publicUrl ? (
+                  <>
+                    <Button asChild size="sm" variant="default">
+                      <a href={publicUrl} target="_blank" rel="noopener noreferrer" data-open-store-link>
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        {pubCopy.openStoreBtn}
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(publicUrl).then(() => {
+                          setCopiedStoreUrl(true);
+                          window.setTimeout(() => setCopiedStoreUrl(false), 1800);
+                        });
+                      }}
+                    >
+                      {copiedStoreUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedStoreUrl ? pubCopy.copiedBtn : pubCopy.copyLinkBtn}
+                    </Button>
+                    {canManage && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={unpublishMutation.isPending}
+                        onClick={() => {
+                          setFeedback(null);
+                          setUnpublishConfirmOpen(true);
+                        }}
+                      >
+                        <EyeOff className="h-3.5 w-3.5" />
+                        {pubCopy.unpublishBtn}
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={previewMutation.isPending || saveMutation.isPending || (canManage && hasConfirmedZeroDomains)}
+                      onClick={handlePreviewClick}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      {pubCopy.previewBtn}
+                    </Button>
+                    {canManage && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isDirty || validationIssues.length > 0 || publishMutation.isPending || saveMutation.isPending}
+                        onClick={() => {
+                          setFeedback(null);
+                          setPublishConfirmOpen(true);
+                        }}
+                      >
+                        <UploadCloud className="h-3.5 w-3.5" />
+                        {pubCopy.publishBtn}
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
+
       {!canManage && (
         <InlineBanner
           tone="info"
@@ -584,6 +778,18 @@ export function ThemesPage() {
         confirmTone="default"
         busy={publishMutation.isPending}
         onConfirm={() => publishMutation.mutate()}
+      />
+
+      {/* Confirm Unpublish */}
+      <ConfirmActionDialog
+        open={unpublishConfirmOpen}
+        onOpenChange={setUnpublishConfirmOpen}
+        title={pubCopy.unpublishConfirmTitle}
+        description={pubCopy.unpublishConfirmDesc}
+        confirmLabel={pubCopy.unpublishConfirmLabel}
+        confirmTone="destructive"
+        busy={unpublishMutation.isPending}
+        onConfirm={() => unpublishMutation.mutate()}
       />
 
       {/* Confirm Reset Draft */}

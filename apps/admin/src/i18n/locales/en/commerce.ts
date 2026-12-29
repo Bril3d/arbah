@@ -2,6 +2,7 @@ export const commerce = {
   overview: {
     title: 'Overview',
     subtitle: 'Store-wide revenue, orders, cash flow, and inventory signals.',
+    manageCatalog: 'Manage catalog',
     presets: {
       today: 'Today',
       d7: '7 days',

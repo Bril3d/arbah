@@ -219,7 +219,7 @@ export function OverviewPage() {
             {canManage && (
               <Button asChild size="sm">
                 <Link to="/stores/$storeId/products" params={{ storeId: store.id }}>
-                  Manage catalog
+                  {t('commerce.overview.manageCatalog')}
                 </Link>
               </Button>
             )}

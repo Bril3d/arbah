@@ -268,7 +268,8 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			return err
 		}
 		onboardingSvc, err := onboarding.NewService(onboardingRepo, identityHasher, onboarding.ServiceConfig{
-			SessionTTL: cfg.Auth.SessionTTL,
+			SessionTTL:         cfg.Auth.SessionTTL,
+			PlatformBaseDomain: cfg.Domains.PlatformBaseDomain,
 		})
 		if err != nil {
 			logger.Error("failed to initialize onboarding service", slog.Any("error", err))

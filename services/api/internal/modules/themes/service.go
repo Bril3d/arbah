@@ -135,6 +135,7 @@ func (s *Service) GetStoreThemes(ctx context.Context, sc middleware.StoreContext
 	return StoreThemesOverview{
 		ActiveThemeKey:    activeKey,
 		SelectionRevision: selectionRev,
+		HasPreviewed:      bundle.HasPreviewed,
 		Registry:          regList,
 		Configs:           configs,
 	}, nil
@@ -243,6 +244,43 @@ func (s *Service) PublishTheme(
 		return StoreThemeConfig{}, "", err
 	}
 	return cfg, sel.ActiveThemeKey, nil
+}
+
+// UnpublishTheme removes published_config from the specified theme and immediately
+// invalidates the store's public theme cache so public visitors can no longer access it.
+func (s *Service) UnpublishTheme(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	storeID, rawThemeKey string,
+	expectedRevision *int,
+) (StoreThemeConfig, error) {
+	normStoreID, ok := stores.NormalizeUUID(storeID)
+	if !ok || normStoreID != sc.StoreID {
+		return StoreThemeConfig{}, ErrForbidden
+	}
+	meta, err := ParseThemeKey(s.registry, rawThemeKey)
+	if err != nil {
+		return StoreThemeConfig{}, err
+	}
+	if expectedRevision != nil && *expectedRevision < 0 {
+		return StoreThemeConfig{}, fmt.Errorf("%w: expected_revision must be >= 0", ErrInvalidInput)
+	}
+
+	stored, err := s.repo.UnpublishTheme(ctx, sc, meta.Key, expectedRevision)
+	if err != nil {
+		return StoreThemeConfig{}, err
+	}
+	s.invalidateStoreCache(ctx, normStoreID)
+
+	bundle, err := s.repo.GetStoreThemeBundle(ctx, sc)
+	if err != nil {
+		return StoreThemeConfig{}, err
+	}
+	activeKey := ThemeKeyMoto
+	if bundle.Selection != nil {
+		activeKey = bundle.Selection.ActiveThemeKey
+	}
+	return s.buildStoreThemeConfig(meta, bundle.StoreName, bundle.LegacyPublicSettings, stored, true, meta.Key == activeKey)
 }
 
 // ResetDraftToPublished restores draft_config from published_config (or defaults if never published).

@@ -15,16 +15,18 @@ const maxSlugAttempts = 5
 
 // ServiceConfig configures session TTL and clock for onboarding.
 type ServiceConfig struct {
-	SessionTTL time.Duration
-	Clock      func() time.Time
+	SessionTTL         time.Duration
+	PlatformBaseDomain string
+	Clock              func() time.Time
 }
 
 // Service coordinates validated public merchant registration and plan catalog lookup.
 type Service struct {
-	repo       Repository
-	hasher     *identity.PasswordHasher
-	sessionTTL time.Duration
-	now        func() time.Time
+	repo               Repository
+	hasher             *identity.PasswordHasher
+	sessionTTL         time.Duration
+	platformBaseDomain string
+	now                func() time.Time
 }
 
 // NewService constructs an onboarding Service reusing the identity PasswordHasher.
@@ -42,10 +44,11 @@ func NewService(repo Repository, hasher *identity.PasswordHasher, cfg ServiceCon
 		cfg.Clock = func() time.Time { return time.Now().UTC() }
 	}
 	return &Service{
-		repo:       repo,
-		hasher:     hasher,
-		sessionTTL: cfg.SessionTTL,
-		now:        cfg.Clock,
+		repo:               repo,
+		hasher:             hasher,
+		sessionTTL:         cfg.SessionTTL,
+		platformBaseDomain: strings.TrimSuffix(strings.ToLower(strings.TrimSpace(cfg.PlatformBaseDomain)), "."),
+		now:                cfg.Clock,
 	}, nil
 }
 
@@ -143,6 +146,7 @@ func (s *Service) RegisterMerchant(ctx context.Context, input RegisterMerchantIn
 			Phone:           phone,
 			StoreName:       storeName,
 			Slug:            slug,
+			PlatformDomain:  s.buildPlatformDomain(slug),
 			BusinessType:    businessType,
 			PlanID:          planID,
 			BillingInterval: billing,
@@ -227,6 +231,7 @@ func (s *Service) CreateAdditionalStore(ctx context.Context, userID string, inpu
 			Phone:           phone,
 			StoreName:       storeName,
 			Slug:            slug,
+			PlatformDomain:  s.buildPlatformDomain(slug),
 			BusinessType:    businessType,
 			PlanID:          planID,
 			BillingInterval: billing,
@@ -243,4 +248,11 @@ func (s *Service) CreateAdditionalStore(ctx context.Context, userID string, inpu
 	}
 
 	return CreateAdditionalStoreResult{}, ErrConflict
+}
+
+func (s *Service) buildPlatformDomain(slug string) string {
+	if s.platformBaseDomain == "" || slug == "" {
+		return ""
+	}
+	return slug + "." + s.platformBaseDomain
 }

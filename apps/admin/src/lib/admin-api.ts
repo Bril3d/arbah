@@ -627,6 +627,19 @@ export const adminApi = {
         body: payload,
       },
     ),
+  unpublishTheme: (
+    storeId: string,
+    themeKey: ThemeKey,
+    payload: { expected_revision?: number } = {},
+  ) =>
+    apiRequest<{ theme: StoreThemeConfig }>(
+      `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}/unpublish`,
+      {
+        method: 'POST',
+        storeId,
+        body: payload,
+      },
+    ),
   resetThemeDraft: (storeId: string, themeKey: ThemeKey, payload: { expected_revision: number }) =>
     apiRequest<{ theme: StoreThemeConfig }>(
       `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}/reset-draft`,

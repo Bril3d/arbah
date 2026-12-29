@@ -822,6 +822,7 @@ export interface StoreThemeConfig {
 export interface StoreThemesOverview {
   active_theme_key: ThemeKey;
   selection_revision: number;
+  has_previewed?: boolean;
   registry: ThemeMetadata[];
   configs: StoreThemeConfig[];
 }

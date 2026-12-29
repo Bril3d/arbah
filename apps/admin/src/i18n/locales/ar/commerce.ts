@@ -2,6 +2,7 @@ export const commerce = {
   overview: {
     title: 'نظرة عامة',
     subtitle: 'إحصائيات المبيعات والطلبات والتدفقات النقدية وتنبيهات المخزون.',
+    manageCatalog: 'إدارة الكتالوج',
     presets: {
       today: 'اليوم',
       d7: '7 أيام',

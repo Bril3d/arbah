@@ -24,6 +24,7 @@ type ProvisionParams struct {
 	Phone           string
 	StoreName       string
 	Slug            string
+	PlatformDomain  string
 	BusinessType    string
 	PlanID          string
 	BillingInterval string
@@ -220,6 +221,20 @@ func (r *PostgresRepository) ProvisionMerchant(ctx context.Context, p ProvisionP
 		return RegisterMerchantResult{}, fmt.Errorf("insert store settings: %w", err)
 	}
 
+	if p.PlatformDomain != "" {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO public.store_domains (
+				tenant_id, store_id, domain, verification_status, is_primary, verified_at
+			)
+			VALUES ($1::uuid, $2::uuid, $3, 'verified', true, NOW())
+		`, p.TenantID, store.ID, p.PlatformDomain); err != nil {
+			if isUniqueViolation(err, "store_domains_verified_domain_unique") || isUniqueViolation(err, "store_domains_store_domain_unique") {
+				return RegisterMerchantResult{}, ErrConflict
+			}
+			return RegisterMerchantResult{}, fmt.Errorf("insert platform subdomain: %w", err)
+		}
+	}
+
 	var sub SubscriptionSummary
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO public.tenant_subscriptions (
@@ -329,6 +344,20 @@ func (r *PostgresRepository) ProvisionAdditionalStore(ctx context.Context, userI
 		VALUES ($1::uuid, $2::uuid, jsonb_build_object('business_type', $3::text, 'contact_phone', $4::text))
 	`, store.ID, p.TenantID, p.BusinessType, p.Phone); err != nil {
 		return CreateAdditionalStoreResult{}, fmt.Errorf("insert store settings: %w", err)
+	}
+
+	if p.PlatformDomain != "" {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO public.store_domains (
+				tenant_id, store_id, domain, verification_status, is_primary, verified_at
+			)
+			VALUES ($1::uuid, $2::uuid, $3, 'verified', true, NOW())
+		`, p.TenantID, store.ID, p.PlatformDomain); err != nil {
+			if isUniqueViolation(err, "store_domains_verified_domain_unique") || isUniqueViolation(err, "store_domains_store_domain_unique") {
+				return CreateAdditionalStoreResult{}, ErrConflict
+			}
+			return CreateAdditionalStoreResult{}, fmt.Errorf("insert platform subdomain: %w", err)
+		}
 	}
 
 	var sub SubscriptionSummary

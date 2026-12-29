@@ -127,14 +127,6 @@ function writeDismissed(storeId: string, hidden: boolean) {
   }
 }
 
-function readPreviewed(storeId: string): boolean {
-  try {
-    return window.localStorage.getItem(`arbah_onboarding_previewed_${storeId}`) === '1';
-  } catch {
-    return false;
-  }
-}
-
 export function OnboardingChecklist({
   storeId,
   storeName,
@@ -203,7 +195,7 @@ export function OnboardingChecklist({
     (shippingZonesQuery.data?.zones?.length ?? 0) > 0 ||
     (deliveryIntQuery.data?.integrations?.some((i) => i.enabled) ?? false);
   const hasPayment = paymentMethodsQuery.data?.payment_methods?.some((pm) => pm.enabled) ?? false;
-  const hasPreviewed = isPublished || readPreviewed(storeId);
+  const hasPreviewed = isPublished || Boolean(themesQuery.data?.has_previewed);
 
   const steps = [
     { id: 'theme', done: themeCustomized, icon: Palette, to: '/stores/$storeId/themes' as const, ...c.steps.theme },
@@ -327,19 +319,7 @@ export function OnboardingChecklist({
               </div>
 
               <Button asChild size="sm" variant={step.done ? 'ghost' : 'outline'} className="shrink-0 self-start sm:self-center">
-                <Link
-                  to={step.to}
-                  params={{ storeId }}
-                  onClick={() => {
-                    if (step.id === 'preview') {
-                      try {
-                        window.localStorage.setItem(`arbah_onboarding_previewed_${storeId}`, '1');
-                      } catch {
-                        // ignore
-                      }
-                    }
-                  }}
-                >
+                <Link to={step.to} params={{ storeId }}>
                   <span className="text-xs">{step.cta}</span>
                   <ArrowRight className="h-3 w-3 rtl-flip" />
                 </Link>

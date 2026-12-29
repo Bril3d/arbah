@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { resolvePublicStore } from '@/lib/api-server';
+import { fetchPublicTheme, unwrapThemeResolution } from '@/lib/api-server';
 import { buildCanonicalUrl } from '@/lib/format';
 import { extractValidatedHost } from '@/lib/tenant';
 
@@ -15,12 +15,13 @@ export const GET: APIRoute = async ({ request }) => {
     return new Response('User-agent: *\nDisallow: /\n', { status: 400, headers });
   }
 
-  const res = await resolvePublicStore(host);
-  if (!res.ok || !res.data?.store) {
+  const res = await fetchPublicTheme(host);
+  const theme = res.ok ? unwrapThemeResolution(res.data) : null;
+  if (!theme) {
     return new Response('User-agent: *\nDisallow: /\n', { status: 404, headers });
   }
 
-  const sitemapUrl = buildCanonicalUrl(res.data.store.domain, '/sitemap.xml');
+  const sitemapUrl = buildCanonicalUrl(theme.domain, '/sitemap.xml');
   const body = [
     'User-agent: *',
     'Allow: /',

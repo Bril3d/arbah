@@ -2,6 +2,7 @@ export const commerce = {
   overview: {
     title: 'Vue d’ensemble',
     subtitle: 'Chiffre d’affaires, commandes, trésorerie et alertes de stock.',
+    manageCatalog: 'Gérer le catalogue',
     presets: {
       today: 'Aujourd’hui',
       d7: '7 jours',

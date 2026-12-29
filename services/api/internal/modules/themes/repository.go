@@ -23,6 +23,7 @@ type Repository interface {
 	GetStoreThemeBundle(ctx context.Context, sc middleware.StoreContext) (StoreThemeBundle, error)
 	SaveDraft(ctx context.Context, sc middleware.StoreContext, themeKey ThemeKey, themeVersion string, expectedRevision int, draftJSON []byte) (StoredThemeConfig, error)
 	PublishTheme(ctx context.Context, sc middleware.StoreContext, themeKey ThemeKey, themeVersion string, expectedRevision *int, activate bool, buildDefault DefaultConfigBuilder) (StoredThemeConfig, StoredThemeSelection, error)
+	UnpublishTheme(ctx context.Context, sc middleware.StoreContext, themeKey ThemeKey, expectedRevision *int) (StoredThemeConfig, error)
 	ResetDraftToPublished(ctx context.Context, sc middleware.StoreContext, themeKey ThemeKey, themeVersion string, expectedRevision int, buildDefault DefaultConfigBuilder) (StoredThemeConfig, error)
 	SwitchActiveTheme(ctx context.Context, sc middleware.StoreContext, themeKey ThemeKey, themeVersion string, expectedSelectionRevision *int, buildDefault DefaultConfigBuilder) (StoredThemeSelection, StoredThemeConfig, error)
 
@@ -92,7 +93,16 @@ func (r *PostgresRepository) GetStoreThemeBundle(ctx context.Context, sc middlew
 			}
 			bundle.Configs[cfg.ThemeKey] = cfg
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+
+		return tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM public.store_theme_preview_sessions
+				WHERE store_id = $1::uuid
+			)`, sc.StoreID,
+		).Scan(&bundle.HasPreviewed)
 	})
 	if err != nil {
 		return StoreThemeBundle{}, fmt.Errorf("themes: get store theme bundle: %w", err)
@@ -283,6 +293,57 @@ func (r *PostgresRepository) PublishTheme(
 		return StoredThemeConfig{}, StoredThemeSelection{}, err
 	}
 	return outCfg, outSel, nil
+}
+
+// UnpublishTheme clears published_config/published_revision/published_at while preserving
+// draft_config, store products, orders, domains, and merchant admin access.
+func (r *PostgresRepository) UnpublishTheme(
+	ctx context.Context,
+	sc middleware.StoreContext,
+	themeKey ThemeKey,
+	expectedRevision *int,
+) (StoredThemeConfig, error) {
+	var outCfg StoredThemeConfig
+	err := r.db.WithTenantTx(ctx, toTenantContext(sc), func(ctx context.Context, tx pgx.Tx) error {
+		if _, _, err := loadStoreMetaAndLegacy(ctx, tx, sc.StoreID, true); err != nil {
+			return err
+		}
+
+		current, found, err := lockThemeConfig(ctx, tx, sc.StoreID, themeKey)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return ErrNotFound
+		}
+		if expectedRevision != nil && current.Revision != *expectedRevision {
+			return fmt.Errorf("%w: revision conflict (expected %d, current %d)", ErrConflict, *expectedRevision, current.Revision)
+		}
+
+		updated, err := scanStoredThemeConfig(tx.QueryRow(ctx, `
+			UPDATE public.store_theme_configs
+			SET published_config = NULL,
+			    published_revision = NULL,
+			    published_at = NULL,
+			    published_by = NULL,
+			    revision = revision + 1,
+			    updated_at = NOW(),
+			    updated_by = $2::uuid
+			WHERE id = $1::uuid
+			RETURNING id::text, theme_key, theme_version, draft_config, published_config,
+			          revision, published_revision, published_at, updated_at`,
+			current.ID, sc.UserID,
+		))
+		if err != nil {
+			return err
+		}
+		outCfg = updated
+		return nil
+	})
+	if err != nil {
+		return StoredThemeConfig{}, err
+	}
+	return outCfg, nil
 }
 
 // ResetDraftToPublished restores draft_config from published_config (or theme defaults if unpublished).

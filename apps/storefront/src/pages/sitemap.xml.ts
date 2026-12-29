@@ -3,7 +3,8 @@ import { buildLocalizedPathname, resolveStoreLocaleConfig } from '@/i18n/config'
 import {
   fetchPublicCategories,
   fetchPublicProducts,
-  resolvePublicStore,
+  fetchPublicTheme,
+  unwrapThemeResolution,
 } from '@/lib/api-server';
 import { buildCanonicalUrl } from '@/lib/format';
 import { extractValidatedHost } from '@/lib/tenant';
@@ -32,16 +33,17 @@ export const GET: APIRoute = async ({ request }) => {
     });
   }
 
-  const storeRes = await resolvePublicStore(host);
-  if (!storeRes.ok || !storeRes.data?.store) {
+  const themeRes = await fetchPublicTheme(host);
+  const theme = themeRes.ok ? unwrapThemeResolution(themeRes.data) : null;
+  if (!theme) {
     return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>', {
       status: 404,
       headers,
     });
   }
 
-  const domain = storeRes.data.store.domain;
-  const localeConfig = resolveStoreLocaleConfig(storeRes.data.store.public_settings?.['locale']);
+  const domain = theme.domain;
+  const localeConfig = resolveStoreLocaleConfig(theme.locale);
   const [catRes, prodRes] = await Promise.all([
     fetchPublicCategories(host),
     fetchPublicProducts(host, { limit: 100 }),
