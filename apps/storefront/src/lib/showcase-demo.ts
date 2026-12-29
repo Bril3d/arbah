@@ -31,16 +31,20 @@ export function isShowcaseThemeKey(raw: string | undefined): raw is ShowcaseThem
 export interface ScheduledThemePreview {
   themeKey: 'atelier' | 'maison';
   name: string;
-  badge: string;
+  brandWordmark: string;
+  eyebrow: string;
   headline: string;
   subtitle: string;
+  heroImage: string;
+  heroAlt: string;
+  ctaLabel: string;
   accent: string;
   canvas: string;
   surface: string;
   ink: string;
   muted: string;
   categories: string[];
-  items: Array<{ title: string; meta: string; price: string; swatch: string }>;
+  items: Array<{ title: string; meta: string; price: string; image: string; alt: string }>;
 }
 
 function motoImageUrl(assetId: string, w = 800, h = 1000): string {
@@ -625,56 +629,112 @@ export function getScheduledThemePreview(
     return {
       themeKey,
       name: 'Atelier',
-      badge: isAr ? 'قريبًا · قالب مجدول' : isFr ? 'Bientôt · Thème planifié' : 'Coming soon · Scheduled theme',
-      headline: isAr ? 'دار صوفية — أزياء تحريرية' : isFr ? 'Maison Sofia — Mode éditoriale' : 'Atelier Sofia — Editorial Fashion',
+      brandWordmark: 'ATELIER SOFIA',
+      eyebrow: isAr ? 'مجموعة ربيع وصيف 2026' : isFr ? 'Collection Printemps · Été' : 'Spring · Summer Capsule',
+      headline: isAr ? 'قصّات هادئة. أناقة يومية.' : isFr ? 'Lignes pures. Allure méditerranéenne.' : 'Quiet tailoring. Sunlit form.',
       subtitle: isAr
-        ? 'معاينة اتجاه التصميم لقالب Atelier المخصص للبوتيكات ودور الأزياء.'
+        ? 'أزياء معاصرة مصنوعة من الكتان والحرير الطبيعي بتصاميم خالدة.'
         : isFr
-          ? 'Aperçu de la direction artistique du thème Atelier pour les boutiques de mode.'
-          : 'Design-system preview for the upcoming Atelier theme crafted for fashion boutiques and capsule houses.',
-      accent: '#8E5A46',
+          ? 'Prêt-à-porter en lin lavé et soie naturelle, dessiné en petites séries à Tunis.'
+          : 'Contemporary silhouettes in washed linen, fluid wool, and natural silk crafted in small runs.',
+      heroImage: '/images/showcase/atelier-hero.webp',
+      heroAlt: 'Atelier Sofia linen maxi dress under sunlit Mediterranean arches',
+      ctaLabel: isAr ? 'اكتشف المجموعة' : isFr ? 'Découvrir la collection' : 'Shop the collection',
+      accent: '#7D4E3D',
       canvas: '#FAF7F3',
       surface: '#FFFFFF',
-      ink: '#1F1B18',
+      ink: '#1E1A17',
       muted: '#6E6259',
       categories: isAr
-        ? ['فساتين', 'كتان', 'معاطف', 'إكسسوارات']
+        ? ['الفساتين', 'المعاطف', 'الحقائب', 'الأزياء الحريرية']
         : isFr
-          ? ['Robes', 'Lin lavé', 'Manteaux', 'Accessoires']
-          : ['Dresses', 'Washed Linen', 'Tailoring', 'Accessories'],
+          ? ['Robes', 'Manteaux', 'Maroquinerie', 'Soie']
+          : ['Dresses', 'Outerwear', 'Leather', 'Silk'],
       items: [
-        { title: isAr ? 'فستان كتان رملي' : isFr ? 'Robe en lin sable' : 'Sand Linen Dress', meta: 'SS26 Capsule', price: '245.00 TND', swatch: '#E8DDD1' },
-        { title: isAr ? 'معطف صوف خفيف' : isFr ? 'Manteau laine fluide' : 'Fluid Wool Coat', meta: 'Tailored', price: '420.00 TND', swatch: '#D6C8BC' },
-        { title: isAr ? 'حقيبة جلد طبيعي' : isFr ? 'Cabas cuir naturel' : 'Natural Leather Tote', meta: 'Artisanal', price: '310.00 TND', swatch: '#C9B29F' },
-        { title: isAr ? 'قميص حرير عاجي' : isFr ? 'Chemise soie ivoire' : 'Ivory Silk Shirt', meta: 'Core Edit', price: '195.00 TND', swatch: '#EFEAE3' },
+        {
+          title: isAr ? 'فستان كتان رملي' : isFr ? 'Robe en lin sable' : 'Sand Linen Maxi Dress',
+          meta: isAr ? 'كتان طبيعي' : isFr ? 'Lin lavé' : 'Washed Linen',
+          price: '245.00 TND',
+          image: '/images/showcase/atelier-hero.webp',
+          alt: 'Sand Linen Maxi Dress',
+        },
+        {
+          title: isAr ? 'معطف صوف ناعم' : isFr ? 'Manteau laine fluide' : 'Tailored Taupe Wool Coat',
+          meta: isAr ? 'إصدار محدود' : isFr ? 'Série limitée' : 'Tailored Edit',
+          price: '420.00 TND',
+          image: '/images/showcase/atelier-coat.webp',
+          alt: 'Tailored Taupe Wool Coat',
+        },
+        {
+          title: isAr ? 'حقيبة جلد كونياك' : isFr ? 'Cabas cuir cognac' : 'Cognac Leather Tote',
+          meta: isAr ? 'صناعة يدوية' : isFr ? 'Artisanal' : 'Vegetable-Tanned',
+          price: '310.00 TND',
+          image: '/images/showcase/atelier-tote.webp',
+          alt: 'Cognac Leather Tote',
+        },
+        {
+          title: isAr ? 'قميص حرير عاجي' : isFr ? 'Chemise soie ivoire' : 'Ivory Mulberry Silk Shirt',
+          meta: isAr ? 'حرير طبيعي' : isFr ? 'Soie naturelle' : 'Core Wardrobe',
+          price: '195.00 TND',
+          image: '/images/showcase/atelier-silk.webp',
+          alt: 'Ivory Mulberry Silk Shirt',
+        },
       ],
     };
   }
   return {
     themeKey,
     name: 'Maison',
-    badge: isAr ? 'قريبًا · قالب مجدول' : isFr ? 'Bientôt · Thème planifié' : 'Coming soon · Scheduled theme',
-    headline: isAr ? 'دار قرطاج — منزل ومعيشة' : isFr ? 'Dar Carthage — Maison & Objet' : 'Maison Carthage — Home & Living',
+    brandWordmark: 'DAR CARTHAGE',
+    eyebrow: isAr ? 'منزل ومعيشة · تونس' : isFr ? 'Maison & Art de vivre' : 'Home & Objects · Tunisia',
+    headline: isAr ? 'مواد أصيلة لمساحات دافئة.' : isFr ? 'Matières brutes, intérieurs apaisés.' : 'Tactile craft for calm living.',
     subtitle: isAr
-      ? 'معاينة اتجاه التصميم لقالب Maison المخصص للديكور والأثاث والخزف.'
+      ? 'قطع خشب زيتون، خزف يدوي ومنسوجات طبيعية تضفي هدوءًا معماريًا على منزلك.'
       : isFr
-        ? 'Aperçu de la direction artistique du thème Maison pour la décoration et le mobilier.'
-        : 'Design-system preview for the upcoming Maison theme built for ceramics, linen, furniture, and home objects.',
-    accent: '#4F6255',
+        ? 'Céramiques façonnées à la main, bois d’olivier et textiles naturels de créateurs tunisiens.'
+        : 'Hand-thrown ceramics, sculpted olivewood furniture, and natural woven textiles from Tunisian ateliers.',
+    heroImage: '/images/showcase/maison-table.webp',
+    heroAlt: 'Sculpted Tunisian olivewood side table in sunlit plaster interior',
+    ctaLabel: isAr ? 'استعرض القطع' : isFr ? 'Voir les objets' : 'Explore objects',
+    accent: '#465A4D',
     canvas: '#F5F4EF',
     surface: '#FFFFFF',
     ink: '#1C221E',
     muted: '#5D665F',
     categories: isAr
-      ? ['خزف', 'سجاد', 'إضاءة', 'منسوجات']
+      ? ['الأثاث', 'الإضاءة', 'المنسوجات', 'الخزف']
       : isFr
-        ? ['Céramique', 'Tapis', 'Luminaires', 'Linge']
-        : ['Ceramics', 'Rugs', 'Lighting', 'Linens'],
+        ? ['Mobilier', 'Luminaires', 'Textiles', 'Céramique']
+        : ['Furniture', 'Lighting', 'Textiles', 'Ceramics'],
     items: [
-      { title: isAr ? 'مزهرية طين يدوية' : isFr ? 'Vase terre façonnée' : 'Hand-Thrown Clay Vase', meta: 'Nabeul Studio', price: '115.00 TND', swatch: '#DCE0D9' },
-      { title: isAr ? 'مصباح خيزران معلق' : isFr ? 'Suspension rotin tressé' : 'Woven Pendant Lamp', meta: 'Lighting', price: '280.00 TND', swatch: '#E6E1D5' },
-      { title: isAr ? 'طقم مناشف قطن' : isFr ? 'Parure coton gaufré' : 'Waffle Cotton Throw', meta: 'Textiles', price: '165.00 TND', swatch: '#D2D9D2' },
-      { title: isAr ? 'طاولة قهوة زيتون' : isFr ? 'Table basse bois d’olivier' : 'Olivewood Side Table', meta: 'Furniture', price: '540.00 TND', swatch: '#DDD5C7' },
+      {
+        title: isAr ? 'طاولة جانبية خشب زيتون' : isFr ? 'Table basse bois d’olivier' : 'Olivewood Side Table',
+        meta: isAr ? 'أثاث منحوت' : isFr ? 'Pièce unique' : 'Carved Furniture',
+        price: '540.00 TND',
+        image: '/images/showcase/maison-table.webp',
+        alt: 'Sculpted olivewood side table',
+      },
+      {
+        title: isAr ? 'مصباح خيزران منسوج' : isFr ? 'Suspension rotin tressé' : 'Woven Rattan Pendant',
+        meta: isAr ? 'إضاءة طبيعية' : isFr ? 'Luminaire' : 'Natural Lighting',
+        price: '280.00 TND',
+        image: '/images/showcase/maison-lamp.webp',
+        alt: 'Woven rattan pendant lamp',
+      },
+      {
+        title: isAr ? 'بطانية قطن وافل' : isFr ? 'Plaid coton gaufré' : 'Sage Waffle Cotton Throw',
+        meta: isAr ? 'منسوجات ناعمة' : isFr ? 'Linge de maison' : 'Soft Textiles',
+        price: '165.00 TND',
+        image: '/images/showcase/maison-throw.webp',
+        alt: 'Sage waffle cotton throw blanket',
+      },
+      {
+        title: isAr ? 'مزهرية طين نابل' : isFr ? 'Vase céramique Nabeul' : 'Glazed Clay Vessel',
+        meta: isAr ? 'خزف يدوي' : isFr ? 'Atelier Nabeul' : 'Wheel-Thrown',
+        price: '115.00 TND',
+        image: '/images/showcase/maison-ceramic.webp',
+        alt: 'Glazed Tunisian clay ceramic vessel',
+      },
     ],
   };
 }

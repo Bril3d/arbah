@@ -48,14 +48,7 @@ const demo = isShowcaseThemeKey(rawTheme) ? buildShowcaseDemo(rawTheme, locale) 
     </body>
   </html>
 ) : demo.mode === 'live' ? (
-  <StoreLayout ctx={demo.ctx} title={`${demo.definition.name} — Arbah Demo Preview`} description={demo.definition.description}>
-    <div style="background:#11131F;color:#fff;font-size:11px;padding:6px 12px;text-align:center;letter-spacing:0.04em;">
-      {locale === 'ar'
-        ? `معاينة تفاعلية مباشرة لقالب ${demo.definition.name} · بيانات تجريبية`
-        : locale === 'fr'
-          ? `Aperçu réel du thème ${demo.definition.name} · Données de démonstration`
-          : `Live ${demo.definition.name} theme preview · Fictional demo data`}
-    </div>
+  <StoreLayout ctx={demo.ctx} title={`${demo.definition.name} — Arbah Demo`} description={demo.definition.description}>
     {demo.ctx.themeKey === 'pulse' ? (
       <PulseSectionRenderer
         ctx={demo.ctx}

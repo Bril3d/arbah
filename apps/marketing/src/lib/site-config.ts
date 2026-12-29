@@ -33,7 +33,7 @@ export function getSiteUrl(): string {
 }
 
 /**
- * Strictly allowlisted storefront origin serving the zero-PII /showcase/* route.
+ * Strictly allowlisted storefront origin serving the isolated /showcase/* demo stores.
  * Visitors can never supply arbitrary preview URLs.
  */
 export function getStorefrontPreviewOrigin(): string {
@@ -49,18 +49,22 @@ export function buildShowcaseUrl(themeKey: ShowcaseThemeKey, locale: Locale): st
   return `${origin}${prefix}/showcase/${themeKey}`;
 }
 
-export interface EarlyAccessConfig {
+export interface OnboardingAction {
   configured: boolean;
   href: string | null;
   kind: 'url' | 'email' | 'none';
 }
 
-export function getEarlyAccessConfig(): EarlyAccessConfig {
+export function getOnboardingAction(): OnboardingAction {
   const rawUrl = (import.meta.env.PUBLIC_EARLY_ACCESS_URL ?? '').trim();
   if (rawUrl) {
     try {
       const parsed = new URL(rawUrl);
-      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) {
+      if (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        !parsed.username &&
+        !parsed.password
+      ) {
         return { configured: true, href: parsed.toString(), kind: 'url' };
       }
     } catch {

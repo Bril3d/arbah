@@ -64,12 +64,17 @@ const themesHref = localePath('/themes/', copy.lang);
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Arbah" />
     <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={`${siteUrl}/images/editorial/hero-editorial.webp`} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={`${siteUrl}/images/editorial/hero-editorial.webp`} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href={fontHref} rel="stylesheet" />
+    {basePath === '/' && (
+      <link rel="preload" as="image" href="/images/editorial/hero-editorial.webp" fetchpriority="high" />
+    )}
     <script is:inline type="application/ld+json" set:html={jsonLd} />
   </head>
   <body class="min-h-screen flex flex-col bg-canvas text-ink selection:bg-accent selection:text-white">
@@ -80,23 +85,22 @@ const themesHref = localePath('/themes/', copy.lang);
       {copy.nav.skipToContent}
     </a>
 
-    <header class="sticky top-0 z-40 border-b border-hairline/80 bg-canvas/90 backdrop-blur-md">
+    <header class="sticky top-0 z-40 border-b border-hairline/80 bg-surface/92 backdrop-blur-md">
       <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 h-[72px]">
         <a href={homeHref} class="flex items-center gap-2.5 shrink-0">
           <img src="/favicon.svg" alt="" width="32" height="32" class="h-8 w-8" />
-          <span class="font-display text-lg font-bold tracking-tight text-ink">Arbah</span>
+          <span class="font-display text-lg font-extrabold tracking-tight text-ink">Arbah</span>
         </a>
 
-        <nav aria-label={copy.nav.menuLabel} class="hidden lg:flex items-center gap-7 text-sm font-medium text-ink-muted">
+        <nav aria-label={copy.nav.menuLabel} class="hidden lg:flex items-center gap-8 text-sm font-medium text-ink-muted">
           <a href={`${homeHref}#themes`} class="hover:text-ink transition-colors">{copy.nav.themes}</a>
           <a href={`${homeHref}#platform`} class="hover:text-ink transition-colors">{copy.nav.platform}</a>
-          <a href={`${homeHref}#delivery`} class="hover:text-ink transition-colors">{copy.nav.delivery}</a>
-          <a href={`${homeHref}#pricing`} class="hover:text-ink transition-colors">{copy.nav.pricing}</a>
+          <a href={`${homeHref}#operations`} class="hover:text-ink transition-colors">{copy.nav.operations}</a>
           <a href={`${homeHref}#faq`} class="hover:text-ink transition-colors">{copy.nav.faq}</a>
         </nav>
 
         <div class="flex items-center gap-2 sm:gap-3">
-          <div class="inline-flex items-center rounded-full border border-hairline bg-surface p-0.5 text-xs font-semibold">
+          <div class="inline-flex items-center rounded-full border border-hairline bg-canvas p-0.5 text-xs font-semibold">
             {SUPPORTED_LOCALES.map((loc) => {
               const active = loc === copy.lang;
               return (
@@ -113,7 +117,7 @@ const themesHref = localePath('/themes/', copy.lang);
             })}
           </div>
           <a
-            href={`${homeHref}#early-access`}
+            href={`${homeHref}#themes`}
             class="hidden sm:inline-flex items-center justify-center rounded-full bg-obsidian px-5 py-2.5 text-xs font-semibold text-white hover:bg-obsidian-soft transition-colors"
           >
             {copy.nav.cta}
@@ -131,7 +135,7 @@ const themesHref = localePath('/themes/', copy.lang);
         <div class="md:col-span-2 space-y-4">
           <a href={homeHref} class="inline-flex items-center gap-2.5">
             <img src="/favicon.svg" alt="" width="28" height="28" class="h-7 w-7" />
-            <span class="font-display text-lg font-bold tracking-tight">Arbah</span>
+            <span class="font-display text-lg font-extrabold tracking-tight">Arbah</span>
           </a>
           <p class="text-sm text-ink-muted max-w-sm leading-relaxed">{copy.footer.tagline}</p>
         </div>
@@ -140,17 +144,15 @@ const themesHref = localePath('/themes/', copy.lang);
           <h3 class="font-semibold text-ink">{copy.footer.productHeading}</h3>
           <ul class="space-y-2 text-ink-muted">
             <li><a href={`${homeHref}#platform`} class="hover:text-ink transition-colors">{copy.nav.platform}</a></li>
-            <li><a href={`${homeHref}#delivery`} class="hover:text-ink transition-colors">{copy.nav.delivery}</a></li>
-            <li><a href={`${homeHref}#pricing`} class="hover:text-ink transition-colors">{copy.nav.pricing}</a></li>
+            <li><a href={`${homeHref}#operations`} class="hover:text-ink transition-colors">{copy.nav.operations}</a></li>
             <li><a href={`${homeHref}#faq`} class="hover:text-ink transition-colors">{copy.nav.faq}</a></li>
           </ul>
         </div>
 
         <div class="space-y-3 text-sm">
-          <h3 class="font-semibold text-ink">{copy.footer.resourcesHeading}</h3>
+          <h3 class="font-semibold text-ink">{copy.footer.themesHeading}</h3>
           <ul class="space-y-2 text-ink-muted">
             <li><a href={themesHref} class="hover:text-ink transition-colors">{copy.footer.allThemes}</a></li>
-            <li><a href={`${homeHref}#early-access`} class="hover:text-ink transition-colors">{copy.nav.cta}</a></li>
             <li class="pt-1 flex gap-2">
               {SUPPORTED_LOCALES.map((loc) => (
                 <a href={localePath(basePath, loc)} class="uppercase text-xs font-semibold hover:text-ink">
