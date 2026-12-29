@@ -37,7 +37,7 @@ const isEditorialStarter = Boolean(ctx.theme.heroImageUrl?.startsWith('/images/s
     return <PulseHeroSection ctx={ctx} settings={section.settings} leadProduct={leadProduct} />;
   }
   if (section.type === 'category_grid') {
-    return <PulseCategoryGridSection settings={section.settings} categories={ctx.categories} />;
+    return <PulseCategoryGridSection ctx={ctx} settings={section.settings} categories={ctx.categories} />;
   }
   if (section.type === 'featured_products') {
     const items =
@@ -63,7 +63,13 @@ const isEditorialStarter = Boolean(ctx.theme.heroImageUrl?.startsWith('/images/s
     return <PulsePromoBannerSection settings={section.settings} leadProduct={leadProduct} />;
   }
   if (section.type === 'brand_story') {
-    return <PulseBrandStorySection settings={section.settings} />;
+    return (
+      <PulseBrandStorySection
+        ctx={ctx}
+        settings={section.settings}
+        isEditorialStarter={isEditorialStarter}
+      />
+    );
   }
   if (section.type === 'faq_or_notices') {
     return <PulseFaqOrNoticesSection settings={section.settings} />;

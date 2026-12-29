@@ -657,6 +657,26 @@ describe('Admin dashboard workflows & isolation', () => {
         return jsonRes({ user: userB, csrf_token: 'csrf-b' }, 200);
       }
       if (url.endsWith('/auth/stores')) {
+        if (sessionState === 'a') {
+          return jsonRes({
+            stores: [
+              {
+                id: storeA.id,
+                tenant_id: storeA.tenant_id,
+                tenant_name: 'Tenant A Corp',
+                tenant_slug: 'tenant-a',
+                tenant_status: 'active',
+                name: storeA.name,
+                slug: storeA.slug,
+                status: 'active',
+                currency_code: 'USD',
+                time_zone: 'UTC',
+                role: 'owner',
+                created_at: '2026-01-01T00:00:00Z',
+              },
+            ],
+          });
+        }
         return jsonRes({
           stores: [
             {
@@ -724,6 +744,7 @@ describe('Admin dashboard workflows & isolation', () => {
 
     await screen.findByText('Sign in to your account');
     expect(router.state.location.pathname).toBe('/login');
+    expect(qc.getQueryData(['auth', 'stores', 'user-a'])).toBeUndefined();
     expect(qc.getQueryData(['tenant', 'tenant-a', 'stores'])).toBeUndefined();
     expect(
       qc.getQueryCache().getAll().some((q) => JSON.stringify(q.state.data ?? '').includes('ORD-SECRET-A')),

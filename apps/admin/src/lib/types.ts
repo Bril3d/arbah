@@ -624,7 +624,16 @@ export type SectionType =
 
 export type PageKey = 'home' | 'catalog' | 'product';
 
-export type PalettePreset = 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'custom';
+export type PalettePreset =
+  | 'paddock_light'
+  | 'asphalt_contrast'
+  | 'pulse_acid'
+  | 'fashion_editorial'
+  | 'beauty_soft'
+  | 'home_warm'
+  | 'tech_clean'
+  | 'arbah_neutral'
+  | 'custom';
 export type FontPreset = 'moto_industrial' | 'moto_technical' | 'pulse_condensed' | 'editorial' | 'modern';
 export type RadiusPreset = 'flat' | 'machined' | 'sharp' | 'soft';
 export type FeatureStripIcon = 'wrench' | 'shield' | 'truck' | 'gauge' | 'check';

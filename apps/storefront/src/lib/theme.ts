@@ -333,6 +333,30 @@ function applySectionCopyTranslations(
     return null;
   };
 
+  const pickCallouts = (sectionId: string): Array<{ label?: string; value?: string }> | null => {
+    const order: Array<SupportedLocale | undefined> = [locale, defaultLocale];
+    for (const loc of order) {
+      if (!loc) continue;
+      const arr = translations[loc]?.sections?.[sectionId]?.callouts;
+      if (Array.isArray(arr) && arr.length > 0) {
+        return arr.slice(0, 3);
+      }
+    }
+    return null;
+  };
+
+  const pickFeatureItems = (sectionId: string): Array<{ title?: string; description?: string }> | null => {
+    const order: Array<SupportedLocale | undefined> = [locale, defaultLocale];
+    for (const loc of order) {
+      if (!loc) continue;
+      const arr = translations[loc]?.sections?.[sectionId]?.items;
+      if (Array.isArray(arr) && arr.length > 0) {
+        return arr.slice(0, 4);
+      }
+    }
+    return null;
+  };
+
   return sections.map((sec) => {
     const id = sec.id;
     switch (sec.type) {
@@ -406,6 +430,23 @@ function applySectionCopyTranslations(
         const heading = pickField(id, 'heading');
         const body = pickField(id, 'body');
         const imageAlt = pickField(id, 'image_alt');
+        const calloutPatches = pickCallouts(id);
+        const callouts = calloutPatches
+          ? sec.settings.callouts.map((c, idx) => {
+              const patch = calloutPatches[idx];
+              if (!patch) return c;
+              return {
+                label:
+                  typeof patch.label === 'string' && patch.label.trim()
+                    ? sanitizeText(patch.label, c.label, 40)
+                    : c.label,
+                value:
+                  typeof patch.value === 'string' && patch.value.trim()
+                    ? sanitizeText(patch.value, c.value, 60)
+                    : c.value,
+              };
+            })
+          : sec.settings.callouts;
         return {
           ...sec,
           settings: {
@@ -413,16 +454,36 @@ function applySectionCopyTranslations(
             heading: heading ? sanitizeText(heading, sec.settings.heading, 120) : sec.settings.heading,
             body: body ? sanitizeMultiLineText(body, sec.settings.body, 1200) : sec.settings.body,
             image_alt: imageAlt ? sanitizeText(imageAlt, sec.settings.image_alt, 160) : sec.settings.image_alt,
+            callouts,
           },
         };
       }
       case 'feature_strip': {
         const heading = pickField(id, 'heading');
+        const itemPatches = pickFeatureItems(id);
+        const items = itemPatches
+          ? sec.settings.items.map((it, idx) => {
+              const patch = itemPatches[idx];
+              if (!patch) return it;
+              return {
+                ...it,
+                title:
+                  typeof patch.title === 'string' && patch.title.trim()
+                    ? sanitizeText(patch.title, it.title, 60)
+                    : it.title,
+                description:
+                  typeof patch.description === 'string' && patch.description.trim()
+                    ? sanitizeText(patch.description, it.description, 160)
+                    : it.description,
+              };
+            })
+          : sec.settings.items;
         return {
           ...sec,
           settings: {
             ...sec.settings,
             heading: heading ? sanitizeText(heading, sec.settings.heading ?? '', 120) : sec.settings.heading,
+            items,
           },
         };
       }

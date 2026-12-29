@@ -23,20 +23,35 @@ type ThemeGlobalCopyTranslation struct {
 	SupportNote       string `json:"support_note,omitempty"`
 }
 
+// ThemeFeatureItemPatch holds optional translated copy for one item in feature_strip.items.
+// Icons and item order remain owned by the structural section config.
+type ThemeFeatureItemPatch struct {
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// ThemeCalloutPatch holds optional translated copy for one entry in brand_story.callouts.
+type ThemeCalloutPatch struct {
+	Label string `json:"label,omitempty"`
+	Value string `json:"value,omitempty"`
+}
+
 // ThemeSectionCopyPatch holds optional translated merchant-editable copy fields for one section ID.
 // Structural settings, URLs, tokens, icons, and layout options are never translatable here.
 type ThemeSectionCopyPatch struct {
-	Heading           string   `json:"heading,omitempty"`
-	Subheading        string   `json:"subheading,omitempty"`
-	Label             string   `json:"label,omitempty"`
-	Title             string   `json:"title,omitempty"`
-	Description       string   `json:"description,omitempty"`
-	PrimaryCTALabel   string   `json:"primary_cta_label,omitempty"`
-	SecondaryCTALabel string   `json:"secondary_cta_label,omitempty"`
-	CTALabel          string   `json:"cta_label,omitempty"`
-	Body              string   `json:"body,omitempty"`
-	ImageAlt          string   `json:"image_alt,omitempty"`
-	Highlights        []string `json:"highlights,omitempty"`
+	Heading           string                  `json:"heading,omitempty"`
+	Subheading        string                  `json:"subheading,omitempty"`
+	Label             string                  `json:"label,omitempty"`
+	Title             string                  `json:"title,omitempty"`
+	Description       string                  `json:"description,omitempty"`
+	PrimaryCTALabel   string                  `json:"primary_cta_label,omitempty"`
+	SecondaryCTALabel string                  `json:"secondary_cta_label,omitempty"`
+	CTALabel          string                  `json:"cta_label,omitempty"`
+	Body              string                  `json:"body,omitempty"`
+	ImageAlt          string                  `json:"image_alt,omitempty"`
+	Highlights        []string                `json:"highlights,omitempty"`
+	Items             []ThemeFeatureItemPatch `json:"items,omitempty"`
+	Callouts          []ThemeCalloutPatch     `json:"callouts,omitempty"`
 }
 
 func validateThemeTranslations(raw map[string]ThemeLocaleTranslation) (map[string]ThemeLocaleTranslation, error) {
@@ -183,9 +198,47 @@ func validateSectionCopyPatch(in ThemeSectionCopyPatch, prefix string) (ThemeSec
 		}
 	}
 
+	var items []ThemeFeatureItemPatch
+	if len(in.Items) > 0 {
+		if len(in.Items) > 4 {
+			return ThemeSectionCopyPatch{}, false, fmt.Errorf("%w: %s.items must contain at most 4 entries", ErrInvalidInput, prefix)
+		}
+		items = make([]ThemeFeatureItemPatch, 0, len(in.Items))
+		for i, raw := range in.Items {
+			t, err := validateSingleLineText(raw.Title, fmt.Sprintf("%s.items[%d].title", prefix, i), 0, maxFeatureTitleLen)
+			if err != nil {
+				return ThemeSectionCopyPatch{}, false, err
+			}
+			d, err := validateSingleLineText(raw.Description, fmt.Sprintf("%s.items[%d].description", prefix, i), 0, maxFeatureDescLen)
+			if err != nil {
+				return ThemeSectionCopyPatch{}, false, err
+			}
+			items = append(items, ThemeFeatureItemPatch{Title: t, Description: d})
+		}
+	}
+
+	var callouts []ThemeCalloutPatch
+	if len(in.Callouts) > 0 {
+		if len(in.Callouts) > 3 {
+			return ThemeSectionCopyPatch{}, false, fmt.Errorf("%w: %s.callouts must contain at most 3 entries", ErrInvalidInput, prefix)
+		}
+		callouts = make([]ThemeCalloutPatch, 0, len(in.Callouts))
+		for i, raw := range in.Callouts {
+			l, err := validateSingleLineText(raw.Label, fmt.Sprintf("%s.callouts[%d].label", prefix, i), 0, maxCalloutLabelLen)
+			if err != nil {
+				return ThemeSectionCopyPatch{}, false, err
+			}
+			v, err := validateSingleLineText(raw.Value, fmt.Sprintf("%s.callouts[%d].value", prefix, i), 0, maxCalloutValueLen)
+			if err != nil {
+				return ThemeSectionCopyPatch{}, false, err
+			}
+			callouts = append(callouts, ThemeCalloutPatch{Label: l, Value: v})
+		}
+	}
+
 	hasAny := heading != "" || subheading != "" || label != "" || title != "" ||
 		description != "" || primaryCTA != "" || secondaryCTA != "" || ctaLabel != "" ||
-		body != "" || imageAlt != "" || len(highlights) > 0
+		body != "" || imageAlt != "" || len(highlights) > 0 || len(items) > 0 || len(callouts) > 0
 
 	return ThemeSectionCopyPatch{
 		Heading:           heading,
@@ -199,5 +252,7 @@ func validateSectionCopyPatch(in ThemeSectionCopyPatch, prefix string) (ThemeSec
 		Body:              body,
 		ImageAlt:          imageAlt,
 		Highlights:        highlights,
+		Items:             items,
+		Callouts:          callouts,
 	}, hasAny, nil
 }

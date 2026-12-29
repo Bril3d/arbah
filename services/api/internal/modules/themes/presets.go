@@ -74,50 +74,26 @@ type starterCopy struct {
 }
 
 // ResolvePresetForBusinessType maps any registration business_type to its
-// canonical starter PresetKey with a safe neutral general fallback.
+// canonical starter PresetKey via the centralized RecommendationRegistry.
 func ResolvePresetForBusinessType(businessType string) PresetKey {
-	switch strings.ToLower(strings.TrimSpace(businessType)) {
-	case "fashion", "accessories":
-		return PresetFashion
-	case "beauty_cosmetics", "health_wellness":
-		return PresetBeauty
-	case "home_living", "gifts_handmade":
-		return PresetHomeLiving
-	case "automotive":
-		return PresetAutomotive
-	case "electronics", "sports":
-		return PresetElectronics
-	default:
-		return PresetGeneral
-	}
+	rule := DefaultRecommendationRegistry().LookupRule(businessType)
+	return rule.FallbackPreset
 }
 
 // RecommendForBusinessType returns the initial selectable theme and starter
-// ThemeConfigDocument for a newly provisioned store. Only implemented selectable
-// themes (moto, pulse) are ever returned.
+// ThemeConfigDocument for a newly provisioned store via DefaultRecommendationRegistry.
+// Only implemented selectable themes are ever returned.
 func RecommendForBusinessType(businessType, storeName string) ThemeRecommendation {
-	preset := ResolvePresetForBusinessType(businessType)
-	brandName := strings.TrimSpace(storeName)
-	if brandName == "" {
-		brandName = "Arbah Store"
+	rec, err := DefaultRecommendationRegistry().Resolve(DefaultRegistry(), businessType, storeName)
+	if err == nil {
+		return rec
 	}
-	brandName = truncateRunes(brandName, maxBrandNameLen)
-
-	if preset == PresetAutomotive {
-		return ThemeRecommendation{
-			ThemeKey:     ThemeKeyMoto,
-			ThemeVersion: defaultMotoVersion,
-			PresetKey:    PresetAutomotive,
-			Config:       DefaultThemeConfig(ThemeKeyMoto, brandName, nil),
-		}
-	}
-
-	spec := starterSpecFor(preset)
+	// Ultimate defensive fallback (never returns a planned theme).
 	return ThemeRecommendation{
-		ThemeKey:     spec.ThemeKey,
+		ThemeKey:     ThemeKeyPulse,
 		ThemeVersion: "1.0.0",
-		PresetKey:    spec.PresetKey,
-		Config:       buildStarterConfig(brandName, spec),
+		PresetKey:    PresetGeneral,
+		Config:       buildStarterConfig(truncateRunes(strings.TrimSpace(storeName), maxBrandNameLen), starterSpecFor(PresetGeneral)),
 	}
 }
 
@@ -201,6 +177,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "Les dernières pièces ajoutées au catalogue.",
 				StoryHeading:      "Pensé pour tous les jours",
 				StoryBody:         "Des pièces faciles à associer, conçues pour allier confort, allure et durabilité au fil des saisons.",
+				StoryCallouts:     [][2]string{{"Style", "Intemporel"}, {"Catalogue", "Sélection choisie"}},
+				StripHeading:      "Votre expérience d’achat",
+				StripItems: [][3]string{
+					{"Tailles détaillées", "Chaque fiche indique les options disponibles.", "check"},
+					{"Totaux transparents", "Prix et frais de livraison calculés à la commande.", "shield"},
+					{"Suivi de commande", "Suivez chaque commande avec votre référence.", "truck"},
+				},
 			},
 			AR: starterCopy{
 				Tagline:           "أزياء يومية وتصاميم مختارة بعناية لإطلالتك.",
@@ -217,6 +200,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "القطع المضافة حديثًا والمتوفرة للطلب.",
 				StoryHeading:      "مصمّمة لإطلالتك اليومية",
 				StoryBody:         "نركّز على قطع عملية وأنيقة سهلة التنسيق لترافقك براحة وأناقة كل يوم.",
+				StoryCallouts:     [][2]string{{"الأسلوب", "يومي أنيق"}, {"المجموعة", "اختيارات منتقاة"}},
+				StripHeading:      "مزايا التسوق معنا",
+				StripItems: [][3]string{
+					{"تفاصيل واضحة", "تظهر المقاسات والخيارات المتاحة في كل صفحة منتج.", "check"},
+					{"أسعار شفافة", "تُحسب الأسعار وتكلفة التوصيل بوضوح عند الدفع.", "shield"},
+					{"تتبّع الطلب", "تابع حالة طلبك مباشرة باستخدام رمز الطلب.", "truck"},
+				},
 			},
 		}
 
@@ -225,7 +215,7 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 			PresetKey:       PresetBeauty,
 			ThemeKey:        ThemeKeyPulse,
 			PalettePreset:   "beauty_soft",
-			FontPreset:      "moto_technical",
+			FontPreset:      "moto_industrial",
 			RadiusPreset:    "soft",
 			BgCanvas:        "#FBF8F6",
 			BgSurface:       "#FFFFFF",
@@ -280,6 +270,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "Produits beauté et bien-être récemment ajoutés.",
 				StoryHeading:      "Une routine tout en douceur",
 				StoryBody:         "Des fiches claires et une sélection dédiée aux essentiels du quotidien.",
+				StoryCallouts:     [][2]string{{"Focus", "Rituels du jour"}, {"Catalogue", "Détails clairs"}},
+				StripHeading:      "Présenté avec soin",
+				StripItems: [][3]string{
+					{"Infos produits claires", "Consultez descriptions et options avant de commander.", "check"},
+					{"Prix transparents", "Tous les frais sont affichés avant confirmation.", "shield"},
+					{"Suivi simple", "Vérifiez le statut de votre commande à tout moment.", "truck"},
+				},
 			},
 			AR: starterCopy{
 				Tagline:           "روتين عناية يومي ومنتجات جمال مختارة بعناية.",
@@ -296,6 +293,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "مستحضرات العناية المضافة حديثًا.",
 				StoryHeading:      "جمال يبدأ بالبساطة",
 				StoryBody:         "نقدّم أوصافًا واضحة وتشكيلة مختارة تساعدك على اختيار الأنسب لروتينك اليومي.",
+				StoryCallouts:     [][2]string{{"التركيز", "روتين يومي"}, {"الكتالوج", "معلومات واضحة"}},
+				StripHeading:      "معروض بعناية",
+				StripItems: [][3]string{
+					{"معلومات واضحة", "اقرأ الأوصاف والخيارات المتاحة قبل الطلب.", "check"},
+					{"أسعار شفافة", "تظهر جميع التكاليف ورسوم التوصيل بوضوح.", "shield"},
+					{"تتبّع سهل", "تحقّق من حالة طلبك في أي وقت.", "truck"},
+				},
 			},
 		}
 
@@ -359,6 +363,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "Objets récemment ajoutés au catalogue.",
 				StoryHeading:      "Des objets pensés pour durer",
 				StoryBody:         "Des formes sobres et des matières agréables pour composer un intérieur à votre image.",
+				StoryCallouts:     [][2]string{{"Palette", "Tons neutres"}, {"Espaces", "Salon & table"}},
+				StripHeading:      "Nos engagements",
+				StripItems: [][3]string{
+					{"Dimensions détaillées", "Chaque fiche indique les caractéristiques utiles.", "check"},
+					{"Commande transparente", "Prix et livraison calculés clairement.", "shield"},
+					{"Suivi de livraison", "Suivez votre commande grâce à votre référence.", "truck"},
+				},
 			},
 			AR: starterCopy{
 				Tagline:           "قطع ديكور وأساسيات دافئة لمساحات مريحة وأنيقة.",
@@ -375,6 +386,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "القطع المضافة حديثًا إلى المتجر.",
 				StoryHeading:      "قطع تعيش معك كل يوم",
 				StoryBody:         "تصاميم متوازنة وأشكال بسيطة تساعدك على تنسيق منزل عملي ودافئ.",
+				StoryCallouts:     [][2]string{{"الألوان", "درجات دافئة"}, {"المساحات", "المعيشة والضيافة"}},
+				StripHeading:      "معايير المتجر",
+				StripItems: [][3]string{
+					{"أبعاد واضحة", "تظهر المواصفات في كل صفحة منتج.", "check"},
+					{"دفع شفاف", "الأسعار ورسوم التوصيل محسوبة بوضوح.", "shield"},
+					{"تتبّع الطلب", "تابع التوصيل باستخدام رمز الطلب.", "truck"},
+				},
 			},
 		}
 
@@ -383,7 +401,7 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 			PresetKey:       PresetElectronics,
 			ThemeKey:        ThemeKeyPulse,
 			PalettePreset:   "tech_clean",
-			FontPreset:      "moto_technical",
+			FontPreset:      "moto_industrial",
 			RadiusPreset:    "sharp",
 			BgCanvas:        "#FFFFFF",
 			BgSurface:       "#FFFFFF",
@@ -438,6 +456,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "Les derniers articles disponibles.",
 				StoryHeading:      "La clarté avant tout",
 				StoryBody:         "Des fiches techniques lisibles, des tarifs transparents et un suivi de commande direct.",
+				StoryCallouts:     [][2]string{{"Fiches", "Claires et utiles"}, {"Commande", "Vérifiée serveur"}},
+				StripHeading:      "Notre fonctionnement",
+				StripItems: [][3]string{
+					{"Disponibilité réelle", "Le stock reflète l’inventaire de la boutique.", "gauge"},
+					{"Totaux vérifiés", "Livraison et remises calculées côté serveur.", "shield"},
+					{"Suivi de commande", "Consultez le statut grâce à votre référence.", "truck"},
+				},
 			},
 			AR: starterCopy{
 				Tagline:           "إلكترونيات وإكسسوارات عملية للاستخدام اليومي.",
@@ -454,6 +479,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "أحدث المنتجات المتوفرة للطلب.",
 				StoryHeading:      "وضوح في كل تفصيل",
 				StoryBody:         "نعرض المواصفات والأسعار بشفافية مع تجربة تتبّع سهلة بعد كل طلب.",
+				StoryCallouts:     [][2]string{{"المواصفات", "موضّحة بالكامل"}, {"الإجمالي", "محسوب بدقة"}},
+				StripHeading:      "كيف نعمل",
+				StripItems: [][3]string{
+					{"توفر فعلي", "تعكس حالة المخزون المتاح بدقة.", "gauge"},
+					{"إجمالي موثّق", "تحسب رسوم التوصيل والخصومات تلقائيًا.", "shield"},
+					{"تتبّع الطلب", "تابع حالة طلبك برمز المرجع.", "truck"},
+				},
 			},
 		}
 
@@ -517,6 +549,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "Produits récemment ajoutés.",
 				StoryHeading:      "Pensé pour le quotidien",
 				StoryBody:         "Chaque article est présenté avec des informations claires et une commande simple.",
+				StoryCallouts:     [][2]string{{"Catalogue", "Essentiels"}, {"Commandes", "Suivi simple"}},
+				StripHeading:      "Nos engagements",
+				StripItems: [][3]string{
+					{"Infos claires", "Consultez options et disponibilité avant achat.", "check"},
+					{"Paiement transparent", "Totaux et livraison affichés à la commande.", "shield"},
+					{"Suivi de commande", "Suivez votre colis avec votre référence.", "truck"},
+				},
 			},
 			AR: starterCopy{
 				Tagline:           "تشكيلة مختارة بعناية لاحتياجاتك اليومية.",
@@ -533,6 +572,13 @@ func starterSpecFor(preset PresetKey) starterPresetSpec {
 				ProdSubheading:    "أحدث المنتجات المضافة إلى المتجر.",
 				StoryHeading:      "لتفاصيل يومك بكل سهولة",
 				StoryBody:         "نقدّم كل منتج بمعلومات واضحة وأسعار شفافة وتجربة طلب ميسّرة.",
+				StoryCallouts:     [][2]string{{"الكتالوج", "أساسيات يومية"}, {"الطلبات", "تتبّع بسيط"}},
+				StripHeading:      "معايير المتجر",
+				StripItems: [][3]string{
+					{"تفاصيل واضحة", "راجع الخيارات والتوفر قبل تأكيد الطلب.", "check"},
+					{"أسعار شفافة", "تظهر التكلفة ورسوم التوصيل بوضوح.", "shield"},
+					{"تتبّع الطلب", "تابع حالة طلبك باستخدام رمز المرجع.", "truck"},
+				},
 			},
 		}
 	}
@@ -686,6 +732,20 @@ func buildStarterConfig(brandName string, spec starterPresetSpec) ThemeConfigDoc
 }
 
 func buildLocaleTranslation(c starterCopy, heroAlt string) ThemeLocaleTranslation {
+	var callouts []ThemeCalloutPatch
+	if len(c.StoryCallouts) > 0 {
+		callouts = make([]ThemeCalloutPatch, 0, len(c.StoryCallouts))
+		for _, pair := range c.StoryCallouts {
+			callouts = append(callouts, ThemeCalloutPatch{Label: pair[0], Value: pair[1]})
+		}
+	}
+	var stripItems []ThemeFeatureItemPatch
+	if len(c.StripItems) > 0 {
+		stripItems = make([]ThemeFeatureItemPatch, 0, len(c.StripItems))
+		for _, it := range c.StripItems {
+			stripItems = append(stripItems, ThemeFeatureItemPatch{Title: it[0], Description: it[1]})
+		}
+	}
 	return ThemeLocaleTranslation{
 		GlobalSettings: &ThemeGlobalCopyTranslation{
 			Tagline:           c.Tagline,
@@ -710,8 +770,13 @@ func buildLocaleTranslation(c starterCopy, heroAlt string) ThemeLocaleTranslatio
 				Subheading: c.ProdSubheading,
 			},
 			"brand-story": {
-				Heading: c.StoryHeading,
-				Body:    c.StoryBody,
+				Heading:  c.StoryHeading,
+				Body:     c.StoryBody,
+				Callouts: callouts,
+			},
+			"store-standards": {
+				Heading: c.StripHeading,
+				Items:   stripItems,
 			},
 		},
 	}

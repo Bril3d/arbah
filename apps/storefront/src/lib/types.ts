@@ -207,6 +207,16 @@ export interface ThemeGlobalCopyTranslation {
   support_note?: string;
 }
 
+export interface ThemeFeatureItemPatch {
+  title?: string;
+  description?: string;
+}
+
+export interface ThemeCalloutPatch {
+  label?: string;
+  value?: string;
+}
+
 export interface ThemeSectionCopyPatch {
   heading?: string;
   subheading?: string;
@@ -219,6 +229,8 @@ export interface ThemeSectionCopyPatch {
   body?: string;
   image_alt?: string;
   highlights?: string[];
+  items?: ThemeFeatureItemPatch[];
+  callouts?: ThemeCalloutPatch[];
 }
 
 export interface ThemeLocaleTranslation {

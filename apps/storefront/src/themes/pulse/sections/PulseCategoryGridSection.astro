@@ -1,15 +1,20 @@
 ---
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import type { CategoryGridSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
 import type { PublicCategory } from '@/lib/types';
 import { resolvePulseCategoryImage } from '../demo-media';
 
 interface Props {
+  ctx?: StorefrontContext;
   settings: CategoryGridSettings;
   categories: PublicCategory[];
 }
 
-const { settings, categories } = Astro.props;
+const { ctx, settings, categories } = Astro.props;
+const locale = ctx?.locale ?? 'en';
+const shopNowLabel =
+  locale === 'ar' ? 'تسوّق الآن' : locale === 'fr' ? 'Découvrir' : 'Shop now';
 const visibleCategories = categories.slice(0, Math.min(Math.max(settings.max_items, 2), 8));
 const carouselId = `pulse-cat-rail-${Math.random().toString(36).slice(2, 8)}`;
 ---
@@ -90,8 +95,8 @@ const carouselId = `pulse-cat-rail-${Math.random().toString(36).slice(2, 8)}`;
                   {cat.name}
                 </span>
                 <span class="inline-flex items-center gap-1.5 bg-header text-header-ink px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] group-hover:bg-accent group-hover:text-accent-ink transition-colors">
-                  Shop now
-                  <svg class="w-3 h-3 transition-transform duration-200 group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                  {shopNowLabel}
+                  <svg class="w-3 h-3 transition-transform duration-200 group-hover:translate-x-0.5 rtl-flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
                     <path stroke-linecap="square" d="M5 12h14m-6-6 6 6-6 6" />
                   </svg>
                 </span>

@@ -40,8 +40,8 @@ func TestResolvePresetForBusinessType(t *testing.T) {
 			t.Fatalf("recommended theme %q must be registered and selectable", rec.ThemeKey)
 		}
 
-		// Every preset config MUST pass full strict theme validation.
-		raw, err := MarshalRecommendedJSON(rec)
+		// Every preset config MUST pass full strict theme validation (no silent fallback!).
+		raw, err := MarshalConfigJSON(rec.ThemeKey, rec.Config)
 		if err != nil {
 			t.Fatalf("businessType=%q failed strict validation: %v", tc.businessType, err)
 		}
