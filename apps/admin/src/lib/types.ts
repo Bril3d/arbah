@@ -609,7 +609,7 @@ export interface ApiErrorEnvelope {
 
 // --- Multi-Theme Storefront Engine Types ---
 
-export type ThemeKey = 'moto' | 'pulse' | 'atelier' | 'maison';
+export type ThemeKey = 'moto' | 'pulse' | 'volt' | 'atelier' | 'maison';
 
 export type ThemeStatus = 'implemented' | 'planned';
 
@@ -628,13 +628,20 @@ export type PalettePreset =
   | 'paddock_light'
   | 'asphalt_contrast'
   | 'pulse_acid'
+  | 'volt_electric'
   | 'fashion_editorial'
   | 'beauty_soft'
   | 'home_warm'
   | 'tech_clean'
   | 'arbah_neutral'
   | 'custom';
-export type FontPreset = 'moto_industrial' | 'moto_technical' | 'pulse_condensed' | 'editorial' | 'modern';
+export type FontPreset =
+  | 'moto_industrial'
+  | 'moto_technical'
+  | 'pulse_condensed'
+  | 'volt_geometric'
+  | 'editorial'
+  | 'modern';
 export type RadiusPreset = 'flat' | 'machined' | 'sharp' | 'soft';
 export type FeatureStripIcon = 'wrench' | 'shield' | 'truck' | 'gauge' | 'check';
 

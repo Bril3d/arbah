@@ -120,6 +120,20 @@ func TestRecommendationRegistry_FutureThemeActivationRequiresNoOnboardingChange(
 			},
 		},
 		ThemeMetadata{
+			Key:           ThemeKeyVolt,
+			Name:          "Volt Electronics",
+			Version:       "1.0.0",
+			Status:        ThemeStatusImplemented,
+			Selectable:    true,
+			FontPresets:   []string{"volt_geometric", "modern"},
+			RadiusPresets: []string{"rounded", "soft"},
+			AllowedSections: map[PageKey][]string{
+				PageKeyHome:    append([]string(nil), defaultHomeAllowedSections...),
+				PageKeyCatalog: append([]string(nil), defaultCatalogAllowedSections...),
+				PageKeyProduct: append([]string(nil), defaultProductAllowedSections...),
+			},
+		},
+		ThemeMetadata{
 			Key:           ThemeKeyAtelier,
 			Name:          "Atelier",
 			Version:       "2.0.0",

@@ -3,6 +3,7 @@ import type { StorefrontContext } from '@/lib/store-context';
 import { resolveThemeDefinition } from '@/lib/theme-registry';
 import MotoLayout from '@/themes/moto/MotoLayout.astro';
 import PulseLayout from '@/themes/pulse/PulseLayout.astro';
+import VoltLayout from '@/themes/volt/VoltLayout.astro';
 
 interface Props {
   ctx: StorefrontContext;
@@ -24,6 +25,10 @@ const resolved = resolveThemeDefinition(ctx.themeKey);
   <PulseLayout ctx={ctx} {...rest}>
     <slot />
   </PulseLayout>
+) : resolved.resolvedKey === 'volt' ? (
+  <VoltLayout ctx={ctx} {...rest}>
+    <slot />
+  </VoltLayout>
 ) : (
   <MotoLayout ctx={ctx} {...rest}>
     <slot />

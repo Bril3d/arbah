@@ -14,7 +14,7 @@ import type {
 } from './types';
 
 export interface PalettePresetDefinition {
-  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid';
+  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'volt_electric';
   label: string;
   description: string;
   tokens: Omit<ThemeTokens, 'palette_preset' | 'font_preset' | 'radius_preset'>;
@@ -67,6 +67,22 @@ export const PALETTE_PRESETS: PalettePresetDefinition[] = [
       border_hairline: '#E4E4E7',
       accent_primary: '#D4F500',
       accent_secondary: '#000000',
+    },
+  },
+  {
+    key: 'volt_electric',
+    label: 'Volt Electric Violet',
+    description: 'Optic-white canvas, deep obsidian spotlights, and electric violet accent built for electronics.',
+    tokens: {
+      bg_canvas: '#FFFFFF',
+      bg_surface: '#FFFFFF',
+      bg_muted: '#F5F4FA',
+      header_bg: '#FFFFFF',
+      text_ink: '#0A0A14',
+      text_muted: '#5B5B73',
+      border_hairline: '#E6E6F0',
+      accent_primary: '#5B2EFF',
+      accent_secondary: '#0A0A14',
     },
   },
 ];

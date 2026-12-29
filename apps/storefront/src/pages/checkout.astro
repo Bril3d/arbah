@@ -72,6 +72,35 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
             defaultLocale={ctx.localeConfig.default_locale}
           />
         </>
+      ) : ctx.theme.themeKey === 'volt' ? (
+        <>
+          <div class="rounded-[20px] bg-[#0A0A14] text-white px-6 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="space-y-1">
+              <span class="inline-block rounded-full bg-accent text-accent-ink px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em]">
+                {ctx.theme.brandName}
+              </span>
+              <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                {ctx.t('checkout.title')}
+              </h1>
+            </div>
+            <a
+              href={ctx.localeHref('/cart')}
+              class="rounded-full border border-white/25 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10 transition-colors"
+            >
+              {ctx.t('product.viewCart')}
+            </a>
+          </div>
+          <div class="rounded-[24px] border border-hairline bg-[#FAF9FE] p-5 sm:p-8">
+            <CheckoutIsland
+              client:load
+              initialCart={initialCart}
+              paymentMethods={paymentMethods}
+              storeCurrency={ctx.store.currency_code}
+              locale={ctx.locale}
+              defaultLocale={ctx.localeConfig.default_locale}
+            />
+          </div>
+        </>
       ) : (
         <>
           <div class="border-b border-hairline pb-5 flex items-baseline justify-between">

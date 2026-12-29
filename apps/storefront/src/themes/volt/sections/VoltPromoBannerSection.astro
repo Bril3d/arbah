@@ -1,0 +1,176 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import type { PromoBannerSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: PromoBannerSettings;
+}
+
+const { ctx, settings } = Astro.props;
+const locale = ctx.locale;
+
+const copy =
+  locale === 'ar'
+    ? {
+        laptopLabel: 'إصدار مميز',
+        laptopTitle: 'أداء فائق للعمل والإبداع.',
+        laptopSub: 'حواسيب نحيفة وشاشات فائقة الوضوح.',
+        laptopCta: 'تسوّق الحواسيب',
+        audioVioletLabel: 'مختارات الصوت',
+        audioVioletTitle: 'صوت نقي بلا حدود.',
+        audioVioletSub: 'سماعات لاسلكية وعزل ضوضاء متقدّم.',
+        audioVioletCta: 'اكتشف الصوتيات',
+        audioIceTitle: 'صوت يرافقك في كل لحظة.',
+        audioIceSub: 'تجربة استماع متوازنة ومريحة يوميًا.',
+        audioIceCta: 'تصفّح الصوتيات',
+        camTitle: 'التقط كل تفصيل بدقة.',
+        camSub: 'كاميرات وعدسات للمبدعين والمصوّرين.',
+        camCta: 'تصفّح الكاميرات',
+      }
+    : locale === 'fr'
+      ? {
+          laptopLabel: 'Sélection phare',
+          laptopTitle: 'Puissance et finesse.',
+          laptopSub: 'Ordinateurs portables conçus pour créer et travailler.',
+          laptopCta: 'Voir les PC',
+          audioVioletLabel: 'Focus audio',
+          audioVioletTitle: 'Son studio sans fil.',
+          audioVioletSub: 'Casques et écouteurs haute précision.',
+          audioVioletCta: 'Voir l’audio',
+          audioIceTitle: 'Un son qui vous suit partout.',
+          audioIceSub: 'Confort d’écoute pensé pour chaque instant.',
+          audioIceCta: 'Explorer l’audio',
+          camTitle: 'Capturez chaque détail.',
+          camSub: 'Boîtiers et optiques pour créateurs exigeants.',
+          camCta: 'Voir la photo',
+        }
+      : {
+          laptopLabel: 'Featured Pick',
+          laptopTitle: settings.title || 'Engineered for Performance.',
+          laptopSub: settings.description || 'Power through work, gaming, and everyday tasks.',
+          laptopCta: settings.cta_label || 'Shop Now',
+          audioVioletLabel: settings.label || 'Audio Spotlight',
+          audioVioletTitle: 'Studio Sound. Zero Wires.',
+          audioVioletSub: 'Flagship headphones crafted for daily clarity.',
+          audioVioletCta: 'Shop Audio',
+          audioIceTitle: 'Sound That Moves You.',
+          audioIceSub: 'Balanced audio experience for every moment.',
+          audioIceCta: 'Explore Audio',
+          camTitle: 'Capture Every Detail.',
+          camSub: 'Compact cameras built for sharp photography.',
+          camCta: 'Shop Cameras',
+        };
+---
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6" data-volt-reveal>
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4">
+    <!-- Left Tall Obsidian Bento Card -->
+    <a
+      href={ctx.localeHref(settings.cta_href || '/products')}
+      class="group relative lg:col-span-4 rounded-[20px] overflow-hidden bg-[#090910] text-white min-h-[340px] sm:min-h-[380px] flex flex-col justify-between p-6 sm:p-7"
+    >
+      <ResponsiveImage
+        src="/images/volt/volt-laptop.webp"
+        alt={copy.laptopTitle}
+        width={864}
+        height={1152}
+        preferredWidth={900}
+        class="absolute inset-0 w-full h-full object-cover object-bottom transition-transform duration-500 group-hover:scale-[1.04]"
+      />
+      <div class="absolute inset-0 bg-gradient-to-b from-[#090910]/90 via-[#090910]/45 to-transparent" aria-hidden="true"></div>
+      <div class="relative z-10 space-y-2.5 max-w-[24ch]">
+        <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#C4B5FD]">{copy.laptopLabel}</span>
+        <h3 class="font-display text-2xl sm:text-[26px] font-extrabold leading-tight tracking-tight">{copy.laptopTitle}</h3>
+        <p class="text-xs sm:text-sm text-white/75 leading-snug">{copy.laptopSub}</p>
+        <div class="pt-2">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-white text-[#0A0A14] px-4 py-2 text-xs font-bold group-hover:bg-accent group-hover:text-white transition-colors">
+            <span>{copy.laptopCta}</span>
+            <span class="rtl-flip">→</span>
+          </span>
+        </div>
+      </div>
+    </a>
+
+    <!-- Center Tall Electric-Violet Bento Card -->
+    <a
+      href={ctx.localeHref('/products?sort=newest')}
+      class="group relative lg:col-span-4 rounded-[20px] overflow-hidden bg-[#4C1DFF] text-white min-h-[340px] sm:min-h-[380px] flex flex-col justify-between p-6 sm:p-7"
+    >
+      <ResponsiveImage
+        src="/images/volt/volt-audio-violet.webp"
+        alt={copy.audioVioletTitle}
+        width={864}
+        height={1152}
+        preferredWidth={900}
+        class="absolute inset-0 w-full h-full object-cover object-bottom transition-transform duration-500 group-hover:scale-[1.04]"
+      />
+      <div class="absolute inset-0 bg-gradient-to-b from-[#4318E6]/90 via-[#4318E6]/35 to-transparent" aria-hidden="true"></div>
+      <div class="relative z-10 space-y-2.5 max-w-[22ch]">
+        <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-white/80">{copy.audioVioletLabel}</span>
+        <h3 class="font-display text-2xl sm:text-[26px] font-extrabold leading-tight tracking-tight">{copy.audioVioletTitle}</h3>
+        <p class="text-xs sm:text-sm text-white/80 leading-snug">{copy.audioVioletSub}</p>
+        <div class="pt-2">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-white text-[#0A0A14] px-4 py-2 text-xs font-bold group-hover:bg-[#0A0A14] group-hover:text-white transition-colors">
+            <span>{copy.audioVioletCta}</span>
+            <span class="rtl-flip">→</span>
+          </span>
+        </div>
+      </div>
+    </a>
+
+    <!-- Right Stacked Pastel Cards (Ice Blue + Soft Lime Cream) -->
+    <div class="md:col-span-2 lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+      <a
+        href={ctx.localeHref('/products')}
+        class="group relative rounded-[20px] overflow-hidden bg-[#EEF4FF] text-[#0A0A14] min-h-[182px] flex items-center p-6"
+      >
+        <ResponsiveImage
+          src="/images/volt/volt-audio-ice.webp"
+          alt={copy.audioIceTitle}
+          width={1100}
+          height={619}
+          preferredWidth={800}
+          class="absolute inset-0 w-full h-full object-cover object-right rtl:scale-x-[-1] transition-transform duration-500 group-hover:scale-[1.04]"
+        />
+        <div class="absolute inset-y-0 start-0 w-[62%] bg-gradient-to-r rtl:bg-gradient-to-l from-[#EEF4FF] via-[#EEF4FF]/80 to-transparent" aria-hidden="true"></div>
+        <div class="relative z-10 space-y-1.5 max-w-[56%] sm:max-w-[48%]">
+          <h3 class="font-display text-lg sm:text-xl font-extrabold leading-tight tracking-tight">{copy.audioIceTitle}</h3>
+          <p class="text-xs text-[#3B4258] leading-snug">{copy.audioIceSub}</p>
+          <div class="pt-2">
+            <span class="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#0A0A14] shadow-xs group-hover:bg-accent group-hover:text-white transition-colors">
+              <span>{copy.audioIceCta}</span>
+              <span class="rtl-flip">→</span>
+            </span>
+          </div>
+        </div>
+      </a>
+
+      <a
+        href={ctx.localeHref('/products')}
+        class="group relative rounded-[20px] overflow-hidden bg-[#ECF3C8] text-[#0A0A14] min-h-[182px] flex items-center p-6"
+      >
+        <ResponsiveImage
+          src="/images/volt/volt-camera-lime.webp"
+          alt={copy.camTitle}
+          width={1100}
+          height={619}
+          preferredWidth={800}
+          class="absolute inset-0 w-full h-full object-cover object-right rtl:scale-x-[-1] transition-transform duration-500 group-hover:scale-[1.04]"
+        />
+        <div class="absolute inset-y-0 start-0 w-[62%] bg-gradient-to-r rtl:bg-gradient-to-l from-[#ECF3C8] via-[#ECF3C8]/80 to-transparent" aria-hidden="true"></div>
+        <div class="relative z-10 space-y-1.5 max-w-[56%] sm:max-w-[48%]">
+          <h3 class="font-display text-lg sm:text-xl font-extrabold leading-tight tracking-tight">{copy.camTitle}</h3>
+          <p class="text-xs text-[#3A4326] leading-snug">{copy.camSub}</p>
+          <div class="pt-2">
+            <span class="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#0A0A14] shadow-xs group-hover:bg-accent group-hover:text-white transition-colors">
+              <span>{copy.camCta}</span>
+              <span class="rtl-flip">→</span>
+            </span>
+          </div>
+        </div>
+      </a>
+    </div>
+  </div>
+</section>

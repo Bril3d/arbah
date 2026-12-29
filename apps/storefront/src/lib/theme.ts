@@ -89,6 +89,10 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const MONO_FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 const FONT_PRESETS: Record<string, { display: string; body: string }> = {
+  volt_geometric: {
+    display: '"Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif',
+    body: '"Inter", "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif',
+  },
   pulse_condensed: {
     display: '"Barlow Condensed", "Space Grotesk", "Inter", system-ui, sans-serif',
     body: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
@@ -119,8 +123,8 @@ const RADIUS_PRESETS: Record<string, { control: string; card: string }> = {
   flat: { control: '0px', card: '0px' },
   machined: { control: '2px', card: '2px' },
   sharp: { control: '2px', card: '0px' },
-  soft: { control: '6px', card: '4px' },
-  rounded: { control: '10px', card: '8px' },
+  soft: { control: '8px', card: '10px' },
+  rounded: { control: '12px', card: '16px' },
 };
 
 function sanitizeHex(val: unknown, fallback: string): string {

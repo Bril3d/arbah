@@ -8,6 +8,7 @@ import { loadStorefrontContext } from '@/lib/store-context';
 import type { PublicProduct } from '@/lib/types';
 import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
 import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
+import VoltSectionRenderer from '@/themes/volt/VoltSectionRenderer.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 
@@ -101,6 +102,14 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
     {hasVisibleHomeContent ? (
       ctx.theme.themeKey === 'pulse' ? (
         <PulseSectionRenderer
+          ctx={ctx}
+          sections={ctx.theme.pages.home.sections}
+          newestProducts={newestProducts}
+          categoryProductsBySlug={categoryProductsBySlug}
+          storeHasAnyProducts={storeHasAnyProducts}
+        />
+      ) : ctx.theme.themeKey === 'volt' ? (
+        <VoltSectionRenderer
           ctx={ctx}
           sections={ctx.theme.pages.home.sections}
           newestProducts={newestProducts}

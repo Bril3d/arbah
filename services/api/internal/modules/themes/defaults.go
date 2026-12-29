@@ -90,6 +90,21 @@ func DefaultRegistry() *ThemeRegistry {
 			},
 		},
 		ThemeMetadata{
+			Key:           ThemeKeyVolt,
+			Name:          "Volt Electronics",
+			Version:       "1.0.0",
+			Description:   "Obsidian-violet consumer electronics storefront featuring bento spotlights, quick category tiles, and ranked top picks.",
+			Status:        ThemeStatusImplemented,
+			Selectable:    true,
+			FontPresets:   []string{"volt_geometric", "modern"},
+			RadiusPresets: []string{"rounded", "soft"},
+			AllowedSections: map[PageKey][]string{
+				PageKeyHome:    append([]string(nil), defaultHomeAllowedSections...),
+				PageKeyCatalog: append([]string(nil), defaultCatalogAllowedSections...),
+				PageKeyProduct: append([]string(nil), defaultProductAllowedSections...),
+			},
+		},
+		ThemeMetadata{
 			Key:           ThemeKeyAtelier,
 			Name:          "Atelier",
 			Version:       "1.0.0",
@@ -174,6 +189,12 @@ func DefaultThemeConfig(themeKey ThemeKey, storeName string, legacyPublicSetting
 
 	if themeKey == ThemeKeyPulse {
 		doc := defaultPulseThemeConfig(brandName)
+		applyLegacyPublicSettings(&doc, legacyPublicSettings)
+		return doc
+	}
+
+	if themeKey == ThemeKeyVolt {
+		doc := defaultVoltThemeConfig(brandName)
 		applyLegacyPublicSettings(&doc, legacyPublicSettings)
 		return doc
 	}
@@ -641,6 +662,276 @@ func defaultPulseThemeConfig(storeName string) ThemeConfigDocument {
 			},
 		},
 	}
+}
+
+func defaultVoltThemeConfig(brandName string) ThemeConfigDocument {
+	heroImg := "/images/starter/volt-hero.webp"
+	return ThemeConfigDocument{
+		GlobalSettings: GlobalSettings{
+			Branding: ThemeBranding{
+				BrandName:    brandName,
+				Tagline:      "Smart devices, precision audio, and everyday tech essentials.",
+				LogoURL:      nil,
+				Announcement: strPtr("Free shipping information & transparent COD totals at checkout"),
+			},
+			Tokens: ThemeTokens{
+				PalettePreset:  "volt_electric",
+				BgCanvas:       "#FFFFFF",
+				BgSurface:      "#FFFFFF",
+				BgMuted:        "#F5F4FA",
+				HeaderBg:       "#FFFFFF",
+				TextInk:        "#0A0A14",
+				TextMuted:      "#5B5B73",
+				BorderHairline: "#E6E6F0",
+				AccentPrimary:  "#5B2EFF",
+				AccentSecond:   "#0A0A14",
+				FontPreset:     "volt_geometric",
+				RadiusPreset:   "rounded",
+			},
+			Header: ThemeHeaderSettings{
+				ShowSearch:        true,
+				SearchPlaceholder: "Search phones, laptops, audio, accessories...",
+				ShowOrderLookup:   true,
+			},
+			Footer: ThemeFooterSettings{
+				SupportNote:   "Genuine specifications · Transparent shipping rates at checkout",
+				ShowStoreMeta: true,
+			},
+			SEO: ThemeSEOSettings{
+				Title:       truncateRunes(brandName+" — Electronics & Smart Devices", maxSEOTitleLen),
+				Description: "Discover smartphones, laptops, precision audio, cameras, and everyday electronics.",
+			},
+		},
+		Pages: PagesConfig{
+			Home: HomePageConfig{
+				Sections: []PageSection{
+					{
+						ID:      "hero-main",
+						Type:    SectionTypeHeroShowcase,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":             "Future Technology Today.",
+							"subheading":          "Explore the latest smart devices, studio audio, and everyday essentials.",
+							"primary_cta_label":   "Shop Now",
+							"primary_cta_href":    "/products",
+							"secondary_cta_label": "Track Order",
+							"secondary_cta_href":  "/orders/lookup",
+							"image_url":           heroImg,
+							"image_alt":           "Modern flagship electronics arranged in a dark violet studio",
+							"show_search_bar":     false,
+							"highlights":          []any{"Verified specs", "Live stock", "Order tracking"},
+						},
+					},
+					{
+						ID:      "categories-overview",
+						Type:    SectionTypeCategoryGrid,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":    "Featured Collections",
+							"subheading": "Browse active departments across phones, computing, audio, and gear.",
+							"max_items":  8,
+							"layout":     "grid",
+						},
+					},
+					{
+						ID:      "spotlight-banner",
+						Type:    SectionTypePromoBanner,
+						Enabled: true,
+						Settings: map[string]any{
+							"label":       "Limited time",
+							"title":       "Engineered for Performance.",
+							"description": "Power through work, gaming, and daily listening with curated hardware.",
+							"cta_label":   "Explore Deals",
+							"cta_href":    "/products?sort=newest",
+							"tone":        "accent",
+						},
+					},
+					{
+						ID:      "featured-newest",
+						Type:    SectionTypeFeaturedProducts,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":       "New Arrivals",
+							"subheading":    "Recently added devices and accessories ready to order.",
+							"filter":        "newest",
+							"category_slug": nil,
+							"limit":         8,
+							"columns":       4,
+						},
+					},
+					{
+						ID:      "store-standards",
+						Type:    SectionTypeFeatureStrip,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading": "Why shop with us",
+							"items": []any{
+								map[string]any{
+									"title":       "Secure Checkout",
+									"description": "Server-calculated totals before you confirm.",
+									"icon":        "shield",
+								},
+								map[string]any{
+									"title":       "Fast Delivery",
+									"description": "Tracked delivery across every region.",
+									"icon":        "truck",
+								},
+								map[string]any{
+									"title":       "Clear Specs",
+									"description": "Detailed model info and live stock status.",
+									"icon":        "gauge",
+								},
+								map[string]any{
+									"title":       "Easy Tracking",
+									"description": "Check order updates anytime with your reference.",
+									"icon":        "check",
+								},
+							},
+						},
+					},
+					{
+						ID:      "brand-story",
+						Type:    SectionTypeBrandStory,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":   "Built for clarity.",
+							"body":      "Every product listing displays verified specifications, real availability, and transparent cash-on-delivery totals before you order.",
+							"image_url": nil,
+							"image_alt": "",
+							"callouts": []any{
+								map[string]any{"label": "Catalog", "value": "Curated tech"},
+								map[string]any{"label": "Stock", "value": "Live inventory"},
+								map[string]any{"label": "Checkout", "value": "Transparent COD"},
+							},
+						},
+					},
+				},
+			},
+			Catalog: CatalogPageConfig{
+				Sections: []PageSection{},
+				Settings: CatalogPageSettings{
+					GridColumns:       4,
+					ShowSKUOnCards:    true,
+					ShowStockBadge:    true,
+					ShowCategoryPills: true,
+				},
+			},
+			Product: ProductPageConfig{
+				Sections: []PageSection{},
+				Settings: ProductPageSettings{
+					ShowSpecsTable:          true,
+					ShowWeight:              true,
+					ShowCompatibilityNotice: false,
+				},
+			},
+		},
+		Translations: map[string]ThemeLocaleTranslation{
+			"fr": {
+				GlobalSettings: &ThemeGlobalCopyTranslation{
+					Tagline:           "Appareils connectés, audio haute précision et essentiels high-tech.",
+					Announcement:      "Livraison suivie et paiement à la livraison transparent",
+					SearchPlaceholder: "Rechercher téléphones, PC, audio, accessoires...",
+					SupportNote:       "Caractéristiques vérifiées · Frais de livraison calculés au paiement",
+				},
+				Sections: map[string]ThemeSectionCopyPatch{
+					"hero-main": {
+						Heading:           "La technologie d’aujourd’hui.",
+						Subheading:        "Découvrez les derniers appareils connectés, l’audio studio et nos essentiels tech.",
+						PrimaryCTALabel:   "Découvrir",
+						SecondaryCTALabel: "Suivre ma commande",
+						ImageAlt:          "Appareils électroniques dans un studio sombre violet",
+						Highlights:        []string{"Fiches vérifiées", "Stock en direct", "Suivi simple"},
+					},
+					"categories-overview": {
+						Heading:    "Collections phares",
+						Subheading: "Parcourez nos rayons téléphonie, informatique, audio et accessoires.",
+					},
+					"spotlight-banner": {
+						Label:       "À la une",
+						Title:       "Conçu pour la performance.",
+						Description: "Équipez-vous pour le travail, le gaming et l’écoute au quotidien.",
+						CTALabel:    "Voir la sélection",
+					},
+					"featured-newest": {
+						Heading:    "Nouveautés",
+						Subheading: "Appareils et accessoires récemment ajoutés.",
+					},
+					"store-standards": {
+						Heading: "Nos engagements",
+						Items: []ThemeFeatureItemPatch{
+							{Title: "Paiement sécurisé", Description: "Total calculé côté serveur avant confirmation."},
+							{Title: "Livraison rapide", Description: "Expédition suivie dans toute la région."},
+							{Title: "Fiches claires", Description: "Spécifications détaillées et stock réel."},
+							{Title: "Suivi facile", Description: "Consultez votre commande grâce à votre référence."},
+						},
+					},
+					"brand-story": {
+						Heading: "Pensé pour la clarté.",
+						Body:    "Chaque fiche présente des spécifications vérifiées, un stock réel et des frais transparents.",
+						Callouts: []ThemeCalloutPatch{
+							{Label: "Catalogue", Value: "Tech sélectionnée"},
+							{Label: "Stock", Value: "Temps réel"},
+							{Label: "Paiement", Value: "À la livraison"},
+						},
+					},
+				},
+			},
+			"ar": {
+				GlobalSettings: &ThemeGlobalCopyTranslation{
+					Tagline:           "أجهزة ذكية وصوتيات عالية الدقة وإلكترونيات عملية يومية.",
+					Announcement:      "توصيل متتبّع والدفع عند الاستلام بكل شفافية",
+					SearchPlaceholder: "ابحث عن الهواتف، الحواسيب، الصوتيات، الإكسسوارات...",
+					SupportNote:       "مواصفات واضحة · تكلفة التوصيل محسوبة بدقة عند إتمام الطلب",
+				},
+				Sections: map[string]ThemeSectionCopyPatch{
+					"hero-main": {
+						Heading:           "تكنولوجيا المستقبل اليوم.",
+						Subheading:        "اكتشف أحدث الأجهزة الذكية والصوتيات الاحترافية وأساسيات التقنية.",
+						PrimaryCTALabel:   "تسوّق الآن",
+						SecondaryCTALabel: "تتبّع الطلب",
+						ImageAlt:          "أجهزة إلكترونية حديثة في استوديو داكن بإضاءة بنفسجية",
+						Highlights:        []string{"مواصفات دقيقة", "مخزون مباشر", "تتبّع الطلب"},
+					},
+					"categories-overview": {
+						Heading:    "مجموعات مختارة",
+						Subheading: "تصفّح الأقسام النشطة في الهواتف والحواسيب والصوتيات والإكسسوارات.",
+					},
+					"spotlight-banner": {
+						Label:       "مختارات مميزة",
+						Title:       "أداء متقدّم لكل يوم.",
+						Description: "تجهيزات عملية للعمل والألعاب والاستماع اليومي.",
+						CTALabel:    "استكشف العروض",
+					},
+					"featured-newest": {
+						Heading:    "أحدث الإصدارات",
+						Subheading: "أجهزة وإكسسوارات مضافة حديثًا وجاهزة للطلب.",
+					},
+					"store-standards": {
+						Heading: "لماذا تتسوّق معنا",
+						Items: []ThemeFeatureItemPatch{
+							{Title: "طلب آمن", Description: "تُحسب التكلفة بدقة قبل تأكيد الطلب."},
+							{Title: "توصيل سريع", Description: "توصيل متتبّع إلى جميع المناطق."},
+							{Title: "مواصفات واضحة", Description: "تفاصيل دقيقة وحالة مخزون محدّثة."},
+							{Title: "تتبّع سهل", Description: "تابع طلبك في أي وقت برمز المرجع."},
+						},
+					},
+					"brand-story": {
+						Heading: "وضوح في كل تفصيل.",
+						Body:    "يعرض كل منتج مواصفات موثوقة وحالة توفر فعلية وتكلفة دفع عند الاستلام واضحة.",
+						Callouts: []ThemeCalloutPatch{
+							{Label: "الكتالوج", Value: "تقنية منتقاة"},
+							{Label: "المخزون", Value: "مباشر ودقيق"},
+							{Label: "الدفع", Value: "عند الاستلام"},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func strPtr(s string) *string {
+	return &s
 }
 
 func truncateRunes(s string, maxLen int) string {

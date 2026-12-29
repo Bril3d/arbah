@@ -56,7 +56,7 @@ var (
 
 func isKnownDBThemeKey(key ThemeKey) bool {
 	switch key {
-	case ThemeKeyMoto, ThemeKeyPulse, ThemeKeyAtelier, ThemeKeyMaison:
+	case ThemeKeyMoto, ThemeKeyPulse, ThemeKeyVolt, ThemeKeyAtelier, ThemeKeyMaison:
 		return true
 	default:
 		return false
@@ -262,7 +262,7 @@ func ValidateThemeConfig(reg *ThemeRegistry, themeKey ThemeKey, doc ThemeConfigD
 func validateTokens(meta ThemeMetadata, in ThemeTokens) (ThemeTokens, error) {
 	palettePreset := strings.ToLower(strings.TrimSpace(in.PalettePreset))
 	switch palettePreset {
-	case "paddock_light", "asphalt_contrast", "pulse_acid",
+	case "paddock_light", "asphalt_contrast", "pulse_acid", "volt_electric",
 		"fashion_editorial", "beauty_soft", "home_warm", "tech_clean", "arbah_neutral",
 		"custom":
 	default:

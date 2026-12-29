@@ -5,6 +5,7 @@ import { getLocaleDirection, type SupportedLocale } from '@/i18n/config';
 import { buildShowcaseDemo, isShowcaseThemeKey } from '@/lib/showcase-demo';
 import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
 import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
+import VoltSectionRenderer from '@/themes/volt/VoltSectionRenderer.astro';
 
 const rawTheme = Astro.params.theme;
 if (!isShowcaseThemeKey(rawTheme)) {
@@ -44,13 +45,21 @@ const demo = isShowcaseThemeKey(rawTheme) ? buildShowcaseDemo(rawTheme, locale) 
     </head>
     <body style="font-family:system-ui,sans-serif;padding:3rem;text-align:center;">
       <h1>Theme preview not found</h1>
-      <p>Choose moto, pulse, atelier, or maison.</p>
+      <p>Choose moto, pulse, volt, atelier, or maison.</p>
     </body>
   </html>
 ) : demo.mode === 'live' ? (
   <StoreLayout ctx={demo.ctx} title={`${demo.definition.name} — Arbah Demo`} description={demo.definition.description}>
     {demo.ctx.themeKey === 'pulse' ? (
       <PulseSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : demo.ctx.themeKey === 'volt' ? (
+      <VoltSectionRenderer
         ctx={demo.ctx}
         sections={demo.ctx.theme.pages.home.sections}
         newestProducts={demo.products}

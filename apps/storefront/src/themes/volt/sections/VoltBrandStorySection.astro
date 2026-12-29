@@ -1,0 +1,52 @@
+---
+import type { BrandStorySettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: BrandStorySettings;
+}
+
+const { ctx, settings } = Astro.props;
+const ctaLabel =
+  ctx.locale === 'ar' ? 'تصفّح الكتالوج' : ctx.locale === 'fr' ? 'Parcourir le catalogue' : 'Browse Catalog';
+const colsClass = settings.callouts.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3';
+---
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10" data-volt-reveal>
+  <div class="rounded-[24px] bg-[#0A0A14] text-white p-7 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative overflow-hidden">
+    <div
+      class="absolute -top-24 -end-24 w-72 h-72 rounded-full bg-accent/25 blur-3xl pointer-events-none"
+      aria-hidden="true"
+    ></div>
+
+    <div class="relative z-10 lg:col-span-6 space-y-4">
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+        {settings.heading}
+      </h2>
+      <p class="text-sm sm:text-base text-white/75 leading-relaxed max-w-[48ch]">
+        {settings.body}
+      </p>
+      <div class="pt-1">
+        <a
+          href={ctx.localeHref('/products')}
+          class="inline-flex items-center gap-2 rounded-full bg-accent text-accent-ink px-5 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity"
+        >
+          <span>{ctaLabel}</span>
+          <span class="rtl-flip">→</span>
+        </a>
+      </div>
+    </div>
+
+    {settings.callouts.length > 0 && (
+      <dl class={`relative z-10 lg:col-span-6 grid grid-cols-1 ${colsClass} gap-3.5`}>
+        {settings.callouts.map((c) => (
+          <div class="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xs p-5 space-y-1">
+            <dt class="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C4B5FD]">{c.label}</dt>
+            <dd class="font-display text-base sm:text-lg font-extrabold text-white">{c.value}</dd>
+          </div>
+        ))}
+      </dl>
+    )}
+  </div>
+</section>

@@ -20,7 +20,7 @@ import { buildPulseResolvedImage } from '@/themes/pulse/demo-media';
 import { buildUnsplashUrl, MOTO_DEMO_ASSETS } from '@/themes/moto/demo-media';
 
 /** Strict compile-time allowlist for public, zero-PII theme showcase previews. */
-export const SHOWCASE_THEME_KEYS = ['moto', 'pulse', 'atelier', 'maison'] as const;
+export const SHOWCASE_THEME_KEYS = ['moto', 'pulse', 'volt', 'atelier', 'maison'] as const;
 export type ShowcaseThemeKey = (typeof SHOWCASE_THEME_KEYS)[number];
 
 export function isShowcaseThemeKey(raw: string | undefined): raw is ShowcaseThemeKey {
@@ -739,6 +739,203 @@ export function getScheduledThemePreview(
   };
 }
 
+function buildVoltDemo(locale: SupportedLocale): {
+  ctx: StorefrontContext;
+  products: PublicProduct[];
+  categoryProductsBySlug: Record<string, PublicProduct[]>;
+} {
+  const isAr = locale === 'ar';
+  const isFr = locale === 'fr';
+  const brandName = isAr ? 'فولت تك' : 'VoltTech';
+  const categories: PublicCategory[] = [
+    { id: 'demo-v-1', name: isAr ? 'الهواتف' : isFr ? 'Smartphones' : 'Smartphones', slug: 'smartphones', description: '', image_url: '/images/starter/volt-hero.webp', sort_order: 1 },
+    { id: 'demo-v-2', name: isAr ? 'الحواسيب' : isFr ? 'PC Portables' : 'Laptops', slug: 'laptops', description: '', image_url: '/images/volt/volt-laptop.webp', sort_order: 2 },
+    { id: 'demo-v-3', name: isAr ? 'الصوتيات' : isFr ? 'Audio' : 'Audio', slug: 'audio', description: '', image_url: '/images/volt/volt-audio-violet.webp', sort_order: 3 },
+    { id: 'demo-v-4', name: isAr ? 'الكاميرات' : isFr ? 'Caméras' : 'Cameras', slug: 'cameras', description: '', image_url: '/images/volt/volt-camera-lime.webp', sort_order: 4 },
+    { id: 'demo-v-5', name: isAr ? 'ساعات ذكية' : isFr ? 'Montres' : 'Smartwatches', slug: 'smartwatches', description: '', image_url: null, sort_order: 5 },
+    { id: 'demo-v-6', name: isAr ? 'ألعاب' : isFr ? 'Gaming' : 'Gaming', slug: 'gaming', description: '', image_url: null, sort_order: 6 },
+    { id: 'demo-v-7', name: isAr ? 'إكسسوارات' : isFr ? 'Accessoires' : 'Accessories', slug: 'accessories', description: '', image_url: null, sort_order: 7 },
+    { id: 'demo-v-8', name: isAr ? 'أجهزة لوحية' : isFr ? 'Tablettes' : 'Tablets', slug: 'tablets', description: '', image_url: null, sort_order: 8 },
+  ];
+
+  const baseMeta = {
+    store_id: 'demo-volt',
+    description: '',
+    short_description: '',
+    seo_title: '',
+    seo_description: '',
+  };
+  const products: PublicProduct[] = [
+    {
+      ...baseMeta,
+      id: 'demo-vp-1', name: isAr ? 'حاسوب ألترا بوك 14' : isFr ? 'Ultrabook Air 14"' : 'Ultrabook Air 14"', slug: 'ultrabook-air-14',
+      product_type: 'simple', brand: 'Volt', sku: 'VLT-LT-14', price: '3299.00', currency_code: 'TND', in_stock: true, available_quantity: 12,
+      image_url: '/images/volt/volt-laptop.webp', image_alt: 'Ultrabook Air 14', variants: [], categories: categories.slice(1, 2),
+    },
+    {
+      ...baseMeta,
+      id: 'demo-vp-2', name: isAr ? 'سماعات ستوديو برو ANC' : isFr ? 'Casque Studio Pro ANC' : 'Studio Pro ANC Headphones', slug: 'studio-pro-anc',
+      product_type: 'simple', brand: 'Volt', sku: 'VLT-AU-02', price: '549.00', compare_at_price: '699.00', currency_code: 'TND', in_stock: true, available_quantity: 20,
+      image_url: '/images/volt/volt-audio-violet.webp', image_alt: 'Studio Pro ANC Headphones', variants: [], categories: categories.slice(2, 3),
+    },
+    {
+      ...baseMeta,
+      id: 'demo-vp-3', name: isAr ? 'كاميرا ميرورليس R50' : isFr ? 'Caméra Mirrorless R50' : 'Mirrorless Camera R50', slug: 'mirrorless-r50',
+      product_type: 'simple', brand: 'Volt', sku: 'VLT-CM-50', price: '2199.00', currency_code: 'TND', in_stock: true, available_quantity: 6,
+      image_url: '/images/volt/volt-camera-lime-sq.webp', image_alt: 'Mirrorless Camera R50', variants: [], categories: categories.slice(3, 4),
+    },
+    {
+      ...baseMeta,
+      id: 'demo-vp-4', name: isAr ? 'سماعات أير ويف اللاسلكية' : isFr ? 'Casque AirWave Wireless' : 'AirWave Wireless Headphones', slug: 'airwave-wireless',
+      product_type: 'simple', brand: 'Volt', sku: 'VLT-AU-08', price: '389.00', compare_at_price: '449.00', currency_code: 'TND', in_stock: true, available_quantity: 15,
+      image_url: '/images/volt/volt-audio-ice-sq.webp', image_alt: 'AirWave Wireless Headphones', variants: [], categories: categories.slice(2, 3),
+    },
+    {
+      ...baseMeta,
+      id: 'demo-vp-5', name: isAr ? 'باقة الأجهزة الذكية' : isFr ? 'Pack Essentiels Smart' : 'Smart Essentials Bundle', slug: 'smart-essentials-bundle',
+      product_type: 'simple', brand: 'Volt', sku: 'VLT-BD-01', price: '1899.00', currency_code: 'TND', in_stock: true, available_quantity: 8,
+      image_url: '/images/starter/volt-hero.webp', image_alt: 'Smart Essentials Bundle', variants: [], categories: categories.slice(0, 1),
+    },
+  ];
+
+  const doc: ThemeConfigDocument = {
+    global_settings: {
+      branding: {
+        brand_name: brandName,
+        tagline: isAr ? 'أجهزة ذكية وصوتيات عالية الدقة.' : isFr ? 'Appareils connectés et audio haute précision.' : 'Smart devices, precision audio, and everyday tech essentials.',
+        logo_url: null,
+        announcement: isAr ? 'توصيل متتبّع والدفع عند الاستلام' : isFr ? 'Livraison suivie & paiement à la livraison' : 'Tracked delivery & transparent COD checkout',
+      },
+      tokens: {
+        palette_preset: 'volt_electric',
+        bg_canvas: '#FFFFFF',
+        bg_surface: '#FFFFFF',
+        bg_muted: '#F5F4FA',
+        header_bg: '#FFFFFF',
+        text_ink: '#0A0A14',
+        text_muted: '#5B5B73',
+        border_hairline: '#E6E6F0',
+        accent_primary: '#5B2EFF',
+        accent_secondary: '#0A0A14',
+        font_preset: 'volt_geometric',
+        radius_preset: 'rounded',
+      },
+      header: { show_search: true, search_placeholder: isAr ? 'ابحث عن المنتجات...' : isFr ? 'Rechercher un produit...' : 'Search products...', show_order_lookup: true },
+      footer: { support_note: isAr ? 'مواصفات دقيقة ودفع عند الاستلام' : isFr ? 'Fiches vérifiées · Paiement à la livraison' : 'Verified specifications · Cash on Delivery', show_store_meta: true },
+      seo: { title: `${brandName} — Electronics`, description: 'Electronics & Smart Devices' },
+    },
+    pages: {
+      home: {
+        sections: [
+          {
+            id: 'hero-main', type: 'hero_showcase', enabled: true,
+            settings: {
+              heading: isAr ? 'تكنولوجيا المستقبل اليوم.' : isFr ? 'La technologie d’aujourd’hui.' : 'Future Technology Today.',
+              subheading: isAr ? 'اكتشف أحدث الأجهزة الذكية والصوتيات الاحترافية.' : isFr ? 'Découvrez les derniers appareils connectés et l’audio studio.' : 'Explore the latest smart devices and studio audio.',
+              primary_cta_label: isAr ? 'تسوّق الآن' : isFr ? 'Découvrir' : 'Shop Now',
+              primary_cta_href: '#catalog',
+              secondary_cta_label: isAr ? 'تتبّع الطلب' : isFr ? 'Suivre' : 'Track Order',
+              secondary_cta_href: '#orders',
+              image_url: '/images/starter/volt-hero.webp',
+              image_alt: 'Volt studio electronics hero',
+              show_search_bar: false,
+              highlights: isAr ? ['توصيل سريع', 'مخزون مباشر', 'دفع عند الاستلام'] : isFr ? ['Livraison rapide', 'Stock réel', 'Paiement à la livraison'] : ['Fast Delivery', 'Live Inventory', 'Secure Checkout'],
+            },
+          },
+          {
+            id: 'categories-overview', type: 'category_grid', enabled: true,
+            settings: { heading: isAr ? 'مجموعات مختارة' : isFr ? 'Collections phares' : 'Featured Collections', subheading: '', max_items: 8, layout: 'grid' },
+          },
+          {
+            id: 'spotlight-banner', type: 'promo_banner', enabled: true,
+            settings: { label: isAr ? 'مختارات مميزة' : isFr ? 'Focus' : 'Featured Pick', title: isAr ? 'أداء فائق.' : isFr ? 'Puissance pure.' : 'Engineered for Performance.', description: isAr ? 'حواسيب وصوتيات متطورة لكل يوم.' : isFr ? 'Conçu pour créer et travailler.' : 'Power through work, gaming, and daily listening.', cta_label: isAr ? 'تسوّق الآن' : isFr ? 'Découvrir' : 'Shop Now', cta_href: '#catalog', tone: 'accent' },
+          },
+          {
+            id: 'featured-newest', type: 'featured_products', enabled: true,
+            settings: { heading: isAr ? 'أحدث الإصدارات' : isFr ? 'Nouveautés' : 'New Arrivals', subheading: '', filter: 'newest', category_slug: null, limit: 4, columns: 4 },
+          },
+          {
+            id: 'store-standards', type: 'feature_strip', enabled: true,
+            settings: {
+              heading: '',
+              items: [
+                { title: isAr ? 'دفع آمن' : isFr ? 'Paiement sécurisé' : 'Secure Checkout', description: isAr ? 'حساب شفاف قبل التأكيد.' : isFr ? 'Totaux vérifiés serveur.' : 'Server-verified totals.', icon: 'shield' },
+                { title: isAr ? 'توصيل سريع' : isFr ? 'Livraison rapide' : 'Fast Delivery', description: isAr ? 'شحن متتبّع لكل المناطق.' : isFr ? 'Expédition suivie.' : 'Tracked shipping nationwide.', icon: 'truck' },
+                { title: isAr ? 'مواصفات دقيقة' : isFr ? 'Fiches claires' : 'Clear Specs', description: isAr ? 'تفاصيل كاملة لكل جهاز.' : isFr ? 'Détails et stock réels.' : 'Verified details & stock.', icon: 'gauge' },
+                { title: isAr ? 'تتبّع سهل' : isFr ? 'Suivi simple' : 'Easy Tracking', description: isAr ? 'حالة طلبك برمز المرجع.' : isFr ? 'Suivez par référence.' : 'Track anytime by reference.', icon: 'check' },
+              ],
+            },
+          },
+          {
+            id: 'brand-story', type: 'brand_story', enabled: true,
+            settings: {
+              heading: isAr ? 'وضوح في كل تفصيل.' : isFr ? 'Pensé pour la clarté.' : 'Built for clarity.',
+              body: isAr ? 'كل منتج يعرض مواصفات واضحة وتوفر مباشر وتكلفة شفافة عند الطلب.' : isFr ? 'Spécifications vérifiées, stock réel et livraison transparente.' : 'Every listing presents verified specs, live stock status, and transparent COD totals.',
+              image_url: null, image_alt: '',
+              callouts: [
+                { label: isAr ? 'الكتالوج' : isFr ? 'Catalogue' : 'Catalog', value: isAr ? 'تقنية منتقاة' : isFr ? 'Tech choisie' : 'Curated tech' },
+                { label: isAr ? 'المخزون' : isFr ? 'Stock' : 'Stock', value: isAr ? 'مباشر' : isFr ? 'Temps réel' : 'Live inventory' },
+                { label: isAr ? 'الدفع' : isFr ? 'Paiement' : 'Checkout', value: isAr ? 'عند الاستلام' : isFr ? 'À la livraison' : 'Transparent COD' },
+              ],
+            },
+          },
+        ],
+      },
+      catalog: { sections: [], settings: { grid_columns: 4, show_sku_on_cards: true, show_stock_badge: true, show_category_pills: true } },
+      product: { sections: [], settings: { show_specs_table: true, show_weight: true, show_compatibility_notice: false } },
+    },
+  };
+
+  const payload: PublicThemeResolution = {
+    store_id: 'demo-volt',
+    store_name: brandName,
+    store_slug: 'volt-demo',
+    currency_code: 'TND',
+    time_zone: 'Africa/Tunis',
+    domain: 'demo.arbah.tn',
+    theme_key: 'volt',
+    theme_version: '1.0.0',
+    revision: 1,
+    is_draft: false,
+    config: doc,
+    locale: { default_locale: locale, enabled_locales: ['en', 'fr', 'ar'], show_language_switcher: true },
+  };
+  const localeConfig = resolveStoreLocaleConfig(payload.locale);
+  const theme = resolveConfiguredTheme(payload, locale, localeConfig.default_locale);
+
+  return {
+    ctx: {
+      ok: true,
+      host: 'demo.arbah.tn',
+      store: {
+        store_id: 'demo-volt',
+        tenant_id: 'demo',
+        store_name: brandName,
+        store_slug: 'volt-demo',
+        currency_code: 'TND',
+        time_zone: 'Africa/Tunis',
+        domain: 'demo.arbah.tn',
+        public_settings: {},
+      },
+      theme,
+      themeKey: 'volt' as ThemeKey,
+      isPreview: false,
+      previewRevision: null,
+      categories,
+      cartItemCount: 0,
+      locale,
+      dir: getLocaleDirection(locale),
+      localeConfig,
+      basePathname: '/showcase/volt',
+      hreflangLinks: buildHreflangLinks({ domain: 'demo.arbah.tn', basePathname: '/showcase/volt', config: localeConfig }),
+      localeHref: (path) => buildLocalizedPathname(path.startsWith('#') ? `/showcase/volt${path}` : path, locale, localeConfig.default_locale),
+      t: createTranslator(locale),
+    },
+    products,
+    categoryProductsBySlug: {},
+  };
+}
+
 export function buildShowcaseDemo(themeKey: ShowcaseThemeKey, locale: SupportedLocale) {
   const def = resolveThemeDefinition(themeKey).definition;
   if (themeKey === 'moto') {
@@ -746,6 +943,9 @@ export function buildShowcaseDemo(themeKey: ShowcaseThemeKey, locale: SupportedL
   }
   if (themeKey === 'pulse') {
     return { mode: 'live' as const, definition: def, ...buildPulseDemo(locale) };
+  }
+  if (themeKey === 'volt') {
+    return { mode: 'live' as const, definition: def, ...buildVoltDemo(locale) };
   }
   return { mode: 'scheduled' as const, definition: def, preview: getScheduledThemePreview(themeKey, locale) };
 }

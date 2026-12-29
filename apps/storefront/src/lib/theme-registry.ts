@@ -75,6 +75,23 @@ const PULSE_DEFINITION: ThemeDefinition = {
   },
 };
 
+const VOLT_DEFINITION: ThemeDefinition = {
+  key: 'volt',
+  name: 'Volt Electronics',
+  version: '1.0.0',
+  description:
+    'Obsidian-violet consumer electronics storefront featuring bento spotlights, quick category tiles, and ranked top picks.',
+  status: 'implemented',
+  selectable: true,
+  fontPresets: ['volt_geometric', 'modern'],
+  radiusPresets: ['rounded', 'soft'],
+  allowedSections: {
+    home: HOME_SECTIONS,
+    catalog: CATALOG_SECTIONS,
+    product: PRODUCT_SECTIONS,
+  },
+};
+
 const ATELIER_DEFINITION: ThemeDefinition = {
   key: 'atelier',
   name: 'Atelier',
@@ -114,11 +131,12 @@ const MAISON_DEFINITION: ThemeDefinition = {
 export const THEME_REGISTRY: Readonly<Record<ThemeKey, ThemeDefinition>> = {
   moto: MOTO_DEFINITION,
   pulse: PULSE_DEFINITION,
+  volt: VOLT_DEFINITION,
   atelier: ATELIER_DEFINITION,
   maison: MAISON_DEFINITION,
 };
 
-const REGISTERED_ORDER: readonly ThemeKey[] = ['moto', 'pulse', 'atelier', 'maison'];
+const REGISTERED_ORDER: readonly ThemeKey[] = ['moto', 'pulse', 'volt', 'atelier', 'maison'];
 
 export function getRegisteredThemes(): ThemeDefinition[] {
   return REGISTERED_ORDER.map((key) => THEME_REGISTRY[key]);
@@ -130,6 +148,7 @@ export function isImplementedThemeKey(themeKey: string | null | undefined): them
   if (
     normalized !== 'moto' &&
     normalized !== 'pulse' &&
+    normalized !== 'volt' &&
     normalized !== 'atelier' &&
     normalized !== 'maison'
   ) {
@@ -147,6 +166,7 @@ export function resolveThemeDefinition(themeKey?: string | null): ResolvedThemeD
   if (
     normalized === 'moto' ||
     normalized === 'pulse' ||
+    normalized === 'volt' ||
     normalized === 'atelier' ||
     normalized === 'maison'
   ) {

@@ -442,8 +442,8 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 	if err := json.Unmarshal(listRec.Body.Bytes(), &listOut); err != nil {
 		t.Fatalf("unmarshal themes list: %v", err)
 	}
-	// Registry contains moto & pulse (implemented) and atelier & maison (planned) since migration 00020.
-	if listOut.ActiveThemeKey != themes.ThemeKeyMoto || listOut.SelectionRevision != 0 || len(listOut.Configs) != 4 {
+	// Registry contains moto, pulse & volt (implemented) and atelier & maison (planned) since migration 00030.
+	if listOut.ActiveThemeKey != themes.ThemeKeyMoto || listOut.SelectionRevision != 0 || len(listOut.Configs) != 5 {
 		t.Fatalf("unexpected initial themes overview: %+v", listOut)
 	}
 	regStatus := make(map[themes.ThemeKey]themes.ThemeStatus, len(listOut.Registry))
@@ -452,6 +452,7 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 	}
 	if regStatus[themes.ThemeKeyMoto] != themes.ThemeStatusImplemented ||
 		regStatus[themes.ThemeKeyPulse] != themes.ThemeStatusImplemented ||
+		regStatus[themes.ThemeKeyVolt] != themes.ThemeStatusImplemented ||
 		regStatus[themes.ThemeKeyAtelier] != themes.ThemeStatusPlanned ||
 		regStatus[themes.ThemeKeyMaison] != themes.ThemeStatusPlanned {
 		t.Fatalf("unexpected registry statuses: %+v", regStatus)
