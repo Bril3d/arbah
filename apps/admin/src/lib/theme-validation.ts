@@ -14,7 +14,7 @@ import type {
 } from './types';
 
 export interface PalettePresetDefinition {
-  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'volt_electric' | 'atelier_blush';
+  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'volt_electric' | 'atelier_blush' | 'maison_nordic';
   label: string;
   description: string;
   tokens: Omit<ThemeTokens, 'palette_preset' | 'font_preset' | 'radius_preset'>;
@@ -67,6 +67,22 @@ export const PALETTE_PRESETS: PalettePresetDefinition[] = [
       border_hairline: '#E4E4E7',
       accent_primary: '#D4F500',
       accent_secondary: '#000000',
+    },
+  },
+  {
+    key: 'maison_nordic',
+    label: 'Maison Nordic',
+    description: 'Warm alabaster canvas, espresso ink, and natural walnut accents crafted for furniture & home living.',
+    tokens: {
+      bg_canvas: '#FAF8F4',
+      bg_surface: '#FFFFFF',
+      bg_muted: '#EFE9DF',
+      header_bg: '#FFFFFF',
+      text_ink: '#24201B',
+      text_muted: '#6E655A',
+      border_hairline: '#E6DDD0',
+      accent_primary: '#7C5A3E',
+      accent_secondary: '#3E463B',
     },
   },
   {

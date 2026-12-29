@@ -1,0 +1,103 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import { createTranslator } from '@/i18n';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized, formatPriceRangeLocalized } from '@/i18n/format';
+import { buildProductImageFallback } from '@/lib/format';
+import type { PublicProduct } from '@/lib/types';
+
+interface Props {
+  product: PublicProduct;
+  showSku?: boolean;
+  showStockBadge?: boolean;
+  locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
+}
+
+const {
+  product,
+  showSku = false,
+  showStockBadge = true,
+  locale = 'en',
+  defaultLocale = 'en',
+} = Astro.props;
+
+const t = createTranslator(locale);
+const href = (path: string) => buildLocalizedPathname(path, locale, defaultLocale);
+const priceLabel = formatPriceRangeLocalized(product, locale);
+const hasDiscount = Boolean(
+  product.compare_at_price && product.price && Number(product.compare_at_price) > Number(product.price),
+);
+const compareAt = hasDiscount
+  ? formatMoneyLocalized(product.compare_at_price!, product.currency_code, locale)
+  : null;
+const imgSrc = product.image_url ?? buildProductImageFallback(product);
+const imgAlt = product.image_alt || product.name;
+const ctaLabel = locale === 'ar' ? 'أضف للسلة' : locale === 'fr' ? 'Voir la pièce' : 'ADD TO CART';
+---
+
+<article class="group flex flex-col h-full bg-white border border-hairline rounded-lg overflow-hidden transition-all duration-200 hover:border-accent/55 hover:shadow-[0_10px_28px_rgba(36,32,27,0.06)]">
+  <a
+    href={href(`/products/${encodeURIComponent(product.slug)}`)}
+    class="relative block aspect-[4/3] bg-[#F5F1EA] overflow-hidden"
+  >
+    {imgSrc ? (
+      <ResponsiveImage
+        src={imgSrc}
+        alt={imgAlt}
+        variants={product.image_variants}
+        width={700}
+        height={525}
+        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+        preferredWidth={700}
+        class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+      />
+    ) : (
+      <div class="w-full h-full flex items-center justify-center text-xs font-medium text-ink-muted px-4 text-center">
+        {product.brand || product.name}
+      </div>
+    )}
+
+    {hasDiscount && (
+      <span class="absolute top-2.5 start-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-sm">
+        {t('common.sale')}
+      </span>
+    )}
+
+    {showStockBadge && !product.in_stock && (
+      <span class="absolute bottom-2.5 start-2.5 bg-[#24201B]/90 text-white px-2.5 py-0.5 text-[10px] font-semibold rounded-sm">
+        {t('product.soldOut')}
+      </span>
+    )}
+  </a>
+
+  <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+    <div class="space-y-1">
+      {showSku && product.sku && (
+        <bdi dir="ltr" class="block text-[10px] font-mono-code text-ink-muted truncate">{product.sku}</bdi>
+      )}
+      <h3 class="text-sm font-semibold text-ink leading-snug line-clamp-2">
+        <a href={href(`/products/${encodeURIComponent(product.slug)}`)} class="hover:text-accent transition-colors">
+          {product.name}
+        </a>
+      </h3>
+      <div class="flex items-baseline gap-2 pt-0.5">
+        <span class="text-sm font-semibold text-ink tabular-nums">
+          <bdi dir="ltr">{priceLabel}</bdi>
+        </span>
+        {compareAt && (
+          <span class="text-xs text-ink-muted line-through tabular-nums">
+            <bdi dir="ltr">{compareAt}</bdi>
+          </span>
+        )}
+      </div>
+    </div>
+
+    <a
+      href={href(`/products/${encodeURIComponent(product.slug)}`)}
+      class="w-full inline-flex items-center justify-center rounded-sm bg-[#EFE9DF] text-[#24201B] py-2.5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] hover:bg-accent hover:text-accent-ink transition-colors"
+    >
+      {ctaLabel}
+    </a>
+  </div>
+</article>

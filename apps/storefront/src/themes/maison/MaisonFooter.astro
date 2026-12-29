@@ -1,0 +1,68 @@
+---
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+}
+
+const { ctx } = Astro.props;
+const { t, localeHref } = ctx;
+const year = new Date().getUTCFullYear();
+const shopCats = ctx.categories.slice(0, 6);
+const subLabel = ctx.locale === 'ar' ? 'للمنزل والديكور' : 'LIVING';
+const shopHeading = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? 'Boutique' : 'Shop';
+const careHeading = ctx.locale === 'ar' ? 'خدمة العملاء' : ctx.locale === 'fr' ? 'Service client' : 'Customer Care';
+const codLabel = ctx.locale === 'ar' ? 'الدفع عند الاستلام' : ctx.locale === 'fr' ? 'Paiement à la livraison' : 'Cash on Delivery';
+---
+
+<footer class="bg-[#F4EFE7] border-t border-hairline mt-auto text-ink">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
+      <div class="lg:col-span-4 space-y-3">
+        <a href={localeHref('/')} class="inline-flex flex-col leading-none">
+          <span class="font-display text-xl font-semibold tracking-[0.14em] uppercase text-ink">{ctx.theme.brandName}</span>
+          <span class="text-[9px] font-medium tracking-[0.28em] text-ink-muted mt-0.5">{subLabel}</span>
+        </a>
+        <p class="text-sm text-ink-muted leading-relaxed max-w-[34ch]">{ctx.theme.tagline}</p>
+        {ctx.theme.footer.support_note && (
+          <p class="text-xs text-ink-muted/80">{ctx.theme.footer.support_note}</p>
+        )}
+      </div>
+
+      <div class="lg:col-span-3 space-y-3">
+        <h3 class="text-xs font-semibold uppercase tracking-[0.12em] text-ink">{shopHeading}</h3>
+        <ul class="space-y-2 text-sm text-ink-muted">
+          <li><a href={localeHref('/products')} class="hover:text-accent transition-colors">{t('common.allProducts')}</a></li>
+          <li><a href={localeHref('/products?sort=newest')} class="hover:text-accent transition-colors">{t('nav.newIn')}</a></li>
+          {shopCats.map((cat) => (
+            <li><a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="hover:text-accent transition-colors">{cat.name}</a></li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="lg:col-span-3 space-y-3">
+        <h3 class="text-xs font-semibold uppercase tracking-[0.12em] text-ink">{careHeading}</h3>
+        <ul class="space-y-2 text-sm text-ink-muted">
+          <li><a href={localeHref('/orders/lookup')} class="hover:text-accent transition-colors">{t('nav.trackOrder')}</a></li>
+          <li><a href={localeHref('/cart')} class="hover:text-accent transition-colors">{t('nav.cart')}</a></li>
+          <li><a href={localeHref('/checkout')} class="hover:text-accent transition-colors">{t('nav.checkout')}</a></li>
+        </ul>
+      </div>
+
+      <div class="lg:col-span-2 space-y-3">
+        <h3 class="text-xs font-semibold uppercase tracking-[0.12em] text-ink">{t('common.currency')}</h3>
+        <div class="inline-flex items-center gap-2 rounded-md border border-hairline bg-white px-3 py-2 text-xs font-medium text-ink">
+          <span>{codLabel}</span>
+        </div>
+        {ctx.theme.footer.show_store_meta && (
+          <p class="text-xs text-ink-muted/75 pt-1 tabular-nums">{ctx.store.currency_code} · {ctx.store.time_zone}</p>
+        )}
+      </div>
+    </div>
+
+    <div class="mt-10 pt-5 border-t border-hairline flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
+      <p>© {year} {ctx.theme.brandName}. {t('footer.allRightsReserved')}</p>
+      <p class="text-[11px] tracking-[0.12em] uppercase text-ink-muted/70">Arbah</p>
+    </div>
+  </div>
+</footer>

@@ -111,12 +111,13 @@ const ATELIER_DEFINITION: ThemeDefinition = {
 
 const MAISON_DEFINITION: ThemeDefinition = {
   key: 'maison',
-  name: 'Maison',
+  name: 'Maison Living',
   version: '1.0.0',
-  description: 'Warm architectural home and lifestyle showcase (scheduled for a future release).',
-  status: 'registered_stub',
-  selectable: false,
-  fontPresets: ['editorial', 'modern'],
+  description:
+    'Warm Scandinavian furniture & home storefront featuring linen neutrals, circular space categories, and architectural story panels.',
+  status: 'implemented',
+  selectable: true,
+  fontPresets: ['maison_sans', 'editorial', 'modern'],
   radiusPresets: ['soft', 'sharp'],
   allowedSections: {
     home: HOME_SECTIONS,

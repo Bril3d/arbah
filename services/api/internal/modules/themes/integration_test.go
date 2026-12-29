@@ -454,7 +454,7 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 		regStatus[themes.ThemeKeyPulse] != themes.ThemeStatusImplemented ||
 		regStatus[themes.ThemeKeyVolt] != themes.ThemeStatusImplemented ||
 		regStatus[themes.ThemeKeyAtelier] != themes.ThemeStatusImplemented ||
-		regStatus[themes.ThemeKeyMaison] != themes.ThemeStatusPlanned {
+		regStatus[themes.ThemeKeyMaison] != themes.ThemeStatusImplemented {
 		t.Fatalf("unexpected registry statuses: %+v", regStatus)
 	}
 	if listOut.Configs[0].Revision != 0 || listOut.Configs[0].PublishedRevision != nil || !listOut.Configs[0].Active {
@@ -505,9 +505,9 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 		t.Fatalf("javascript logo_url = %d, want 400", rec.Code)
 	}
 	if rec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/switch", map[string]any{
-		"theme_key": "maison",
+		"theme_key": "nonexistent_theme",
 	}, true, nil); rec.Code != http.StatusBadRequest {
-		t.Fatalf("switch to planned maison = %d, want 400", rec.Code)
+		t.Fatalf("switch to unknown theme = %d, want 400", rec.Code)
 	}
 
 	// 5. Optimistic concurrency on initial SaveDraft (2 concurrent expected_revision=0 -> 1 succeeds, 1 gets 409).

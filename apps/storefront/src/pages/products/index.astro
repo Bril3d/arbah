@@ -11,6 +11,7 @@ import type { PageMeta, PublicProduct } from '@/lib/types';
 import PulseCatalogView from '@/themes/pulse/PulseCatalogView.astro';
 import VoltCatalogView from '@/themes/volt/VoltCatalogView.astro';
 import AtelierCatalogView from '@/themes/atelier/AtelierCatalogView.astro';
+import MaisonCatalogView from '@/themes/maison/MaisonCatalogView.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 
@@ -98,6 +99,24 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
       />
     ) : ctx.theme.themeKey === 'atelier' ? (
       <AtelierCatalogView
+        ctx={ctx}
+        heading={ctx.t('catalog.title')}
+        description={ctx.t('catalog.subtitle', { currency: ctx.store.currency_code })}
+        products={products}
+        pagination={pagination}
+        categories={ctx.categories}
+        basePath={ctx.localeHref('/products')}
+        activeCategorySlug={category || undefined}
+        q={q}
+        sort={sort}
+        minPrice={minPrice}
+        maxPrice={maxPrice}
+        errorMsg={errorMsg}
+        catalogSettings={ctx.theme.pages.catalog.settings}
+        catalogSections={ctx.theme.pages.catalog.sections}
+      />
+    ) : ctx.theme.themeKey === 'maison' ? (
+      <MaisonCatalogView
         ctx={ctx}
         heading={ctx.t('catalog.title')}
         description={ctx.t('catalog.subtitle', { currency: ctx.store.currency_code })}

@@ -1108,6 +1108,164 @@ function buildAtelierDemo(locale: SupportedLocale): {
   };
 }
 
+function buildMaisonDemo(locale: SupportedLocale): {
+  ctx: StorefrontContext;
+  products: PublicProduct[];
+  categoryProductsBySlug: Record<string, PublicProduct[]>;
+} {
+  const isAr = locale === 'ar';
+  const isFr = locale === 'fr';
+  const brandName = isAr ? 'دار ميزون' : 'Nordic';
+  const categories: PublicCategory[] = [
+    { id: 'demo-m-1', name: isAr ? 'غرفة المعيشة' : isFr ? 'Salon' : 'Living Room', slug: 'living-room', description: '', image_url: '/images/maison/maison-sofa.webp', sort_order: 1 },
+    { id: 'demo-m-2', name: isAr ? 'غرفة النوم' : isFr ? 'Chambre' : 'Bedroom', slug: 'bedroom', description: '', image_url: '/images/maison/maison-bedroom.webp', sort_order: 2 },
+    { id: 'demo-m-3', name: isAr ? 'الطاولات' : isFr ? 'Tables' : 'Tables', slug: 'tables', description: '', image_url: '/images/showcase/maison-table.webp', sort_order: 3 },
+    { id: 'demo-m-4', name: isAr ? 'الإضاءة' : isFr ? 'Luminaires' : 'Lighting', slug: 'lighting', description: '', image_url: '/images/showcase/maison-lamp.webp', sort_order: 4 },
+    { id: 'demo-m-5', name: isAr ? 'المنسوجات' : isFr ? 'Textiles' : 'Textiles', slug: 'textiles', description: '', image_url: '/images/showcase/maison-throw.webp', sort_order: 5 },
+    { id: 'demo-m-6', name: isAr ? 'الخزف والديكور' : isFr ? 'Céramique' : 'Decor', slug: 'decor', description: '', image_url: '/images/showcase/maison-ceramic.webp', sort_order: 6 },
+  ];
+
+  const baseMeta = { store_id: 'demo-maison', description: '', short_description: '', seo_title: '', seo_description: '' };
+  const products: PublicProduct[] = [
+    {
+      ...baseMeta, id: 'demo-mp-1',
+      name: isAr ? 'أريكة لونا كتان' : isFr ? 'Canapé Luna en lin' : 'Luna Linen Sofa', slug: 'luna-linen-sofa',
+      product_type: 'simple', brand: 'Maison', sku: 'MSN-SF-01', price: '1890.00', currency_code: 'TND', in_stock: true, available_quantity: 5,
+      image_url: '/images/maison/maison-sofa.webp', image_alt: 'Luna Linen Sofa', variants: [], categories: categories.slice(0, 1),
+    },
+    {
+      ...baseMeta, id: 'demo-mp-2',
+      name: isAr ? 'طاولة قهوة خشب زيتون' : isFr ? 'Table basse bois d’olivier' : 'Olivewood Side Table', slug: 'olivewood-side-table',
+      product_type: 'simple', brand: 'Maison', sku: 'MSN-TB-04', price: '540.00', currency_code: 'TND', in_stock: true, available_quantity: 9,
+      image_url: '/images/showcase/maison-table.webp', image_alt: 'Olivewood Side Table', variants: [], categories: categories.slice(2, 3),
+    },
+    {
+      ...baseMeta, id: 'demo-mp-3',
+      name: isAr ? 'مصباح خيزران منسوج' : isFr ? 'Suspension rotin tressé' : 'Woven Rattan Pendant', slug: 'woven-rattan-pendant',
+      product_type: 'simple', brand: 'Maison', sku: 'MSN-LM-02', price: '280.00', currency_code: 'TND', in_stock: true, available_quantity: 12,
+      image_url: '/images/showcase/maison-lamp.webp', image_alt: 'Woven Rattan Pendant', variants: [], categories: categories.slice(3, 4),
+    },
+    {
+      ...baseMeta, id: 'demo-mp-4',
+      name: isAr ? 'سرير بلوط نورديك' : isFr ? 'Lit plateforme chêne' : 'Nordic Oak Bed Frame', slug: 'nordic-oak-bed-frame',
+      product_type: 'simple', brand: 'Maison', sku: 'MSN-BD-07', price: '1490.00', compare_at_price: '1690.00', currency_code: 'TND', in_stock: true, available_quantity: 4,
+      image_url: '/images/maison/maison-bedroom.webp', image_alt: 'Nordic Oak Bed Frame', variants: [], categories: categories.slice(1, 2),
+    },
+  ];
+
+  const doc: ThemeConfigDocument = {
+    global_settings: {
+      branding: {
+        brand_name: brandName,
+        tagline: isAr ? 'أثاث عصري دافئ لمساحات منزلية هادئة ومريحة.' : isFr ? 'Mobilier intemporel pour des intérieurs apaisants.' : 'Thoughtfully crafted furniture for calmer, warmer living spaces.',
+        logo_url: null,
+        announcement: isAr ? 'خامات طبيعية · توصيل متتبّع ودفع عند الاستلام' : isFr ? 'Matières naturelles · Livraison suivie et paiement à la livraison' : 'Natural materials · Tracked delivery & transparent COD totals',
+      },
+      tokens: {
+        palette_preset: 'maison_nordic',
+        bg_canvas: '#FAF8F4',
+        bg_surface: '#FFFFFF',
+        bg_muted: '#EFE9DF',
+        header_bg: '#FFFFFF',
+        text_ink: '#24201B',
+        text_muted: '#6E655A',
+        border_hairline: '#E6DDD0',
+        accent_primary: '#7C5A3E',
+        accent_secondary: '#3E463B',
+        font_preset: 'maison_sans',
+        radius_preset: 'soft',
+      },
+      header: { show_search: true, search_placeholder: isAr ? 'ابحث عن الأثاث...' : isFr ? 'Rechercher un meuble...' : 'Search sofas, chairs, tables...', show_order_lookup: true },
+      footer: { support_note: isAr ? 'جودة تدوم ودفع عند الاستلام' : isFr ? 'Savoir-faire durable · Paiement à la livraison' : 'Timeless craft · Cash on Delivery', show_store_meta: true },
+      seo: { title: `${brandName} — Furniture & Home Living`, description: 'Furniture & Home Living' },
+    },
+    pages: {
+      home: {
+        sections: [
+          {
+            id: 'hero-main', type: 'hero_showcase', enabled: true,
+            settings: {
+              heading: isAr ? 'أثاث لمنزل أكثر هدوءًا ودفئًا' : isFr ? 'Du mobilier pour un intérieur apaisant' : 'Furniture for a Kinder, Calmer Home',
+              subheading: isAr ? 'قطع مصممة بعناية لتجمع بين الراحة والخامات الطبيعية.' : isFr ? 'Des pièces pensées pour conjuguer confort et matières naturelles.' : 'Thoughtfully designed pieces that bring comfort, warm materials, and quiet clarity into your space.',
+              primary_cta_label: isAr ? 'تسوّق الآن' : isFr ? 'Découvrir' : 'Shop Now',
+              primary_cta_href: '#catalog',
+              secondary_cta_label: isAr ? 'تتبّع الطلب' : isFr ? 'Suivre' : 'Track Order',
+              secondary_cta_href: '#orders',
+              image_url: '/images/maison/maison-bedroom.webp',
+              image_alt: 'Sunlit Scandinavian bedroom with natural oak bed frame',
+              show_search_bar: false,
+              highlights: isAr ? ['خامات طبيعية', 'أبعاد واضحة', 'توصيل متتبّع'] : isFr ? ['Matières naturelles', 'Dimensions claires', 'Livraison suivie'] : ['Natural Materials', 'Clear Dimensions', 'Tracked Delivery'],
+            },
+          },
+          {
+            id: 'store-standards', type: 'feature_strip', enabled: true,
+            settings: {
+              heading: '',
+              items: [
+                { title: isAr ? 'خامات طبيعية' : isFr ? 'Matières choisies' : 'Thoughtful Materials', description: isAr ? 'خشب وكتان طبيعي.' : isFr ? 'Bois, lin et finitions.' : 'Selected wood & linen.', icon: 'check' },
+                { title: isAr ? 'توصيل متتبّع' : isFr ? 'Livraison suivie' : 'Tracked Delivery', description: isAr ? 'شحن موثوق بكل المناطق.' : isFr ? 'Expédition fiable.' : 'Reliable nationwide shipping.', icon: 'truck' },
+                { title: isAr ? 'استبدال سهل' : isFr ? 'Retours simples' : 'Easy Returns', description: isAr ? 'دعم واضح للعملاء.' : isFr ? 'Accompagnement clair.' : 'Clear order support.', icon: 'gauge' },
+                { title: isAr ? 'دفع آمن' : isFr ? 'Paiement sécurisé' : 'Secure Checkout', description: isAr ? 'دفع عند الاستلام.' : isFr ? 'Total transparent.' : 'Transparent COD totals.', icon: 'shield' },
+              ],
+            },
+          },
+          {
+            id: 'categories-overview', type: 'category_grid', enabled: true,
+            settings: { heading: isAr ? 'أثاث يناسب كل مساحة' : isFr ? 'Du mobilier pour chaque espace' : 'Find Furniture for Every Space', subheading: '', max_items: 8, layout: 'grid' },
+          },
+          {
+            id: 'spotlight-banner', type: 'promo_banner', enabled: true,
+            settings: { label: isAr ? 'مجموعة مميزة' : isFr ? 'COLLECTION PHARE' : 'FEATURED COLLECTION', title: isAr ? 'مجموعة غرفة المعيشة' : isFr ? 'Collection Salon Moderne' : 'Modern Living Room Collection', description: isAr ? 'أرائك وطاولات وتفاصيل هادئة.' : isFr ? 'Canapés, tables basses et textures douces.' : 'Sofas, coffee tables, and calm textures designed for real life.', cta_label: isAr ? 'استكشف' : isFr ? 'Explorer' : 'Explore', cta_href: '#catalog', tone: 'accent' },
+          },
+          {
+            id: 'featured-newest', type: 'featured_products', enabled: true,
+            settings: { heading: isAr ? 'أكثر القطع طلبًا' : isFr ? 'Nos pièces favorites' : 'Our Most Loved Furniture', subheading: '', filter: 'newest', category_slug: null, limit: 4, columns: 4 },
+          },
+          {
+            id: 'brand-story', type: 'brand_story', enabled: true,
+            settings: {
+              heading: isAr ? 'تصميم خالد لحياة عصرية' : isFr ? 'Un design intemporel pour la vie moderne' : 'Timeless Design for Modern Life',
+              body: isAr ? 'نركز على التوازن والبساطة والخامات الطبيعية لصنع قطع تعيش معك طويلاً.' : isFr ? 'Des proportions justes, des matières chaleureuses et des pièces conçues pour durer.' : 'We create functional, serene furniture using warm natural materials and thoughtful craftsmanship.',
+              image_url: '/images/showcase/maison-table.webp', image_alt: 'Sculpted solid olivewood table',
+              callouts: [
+                { label: isAr ? 'الخامات' : isFr ? 'Matières' : 'Materials', value: isAr ? 'بلوط وكتان طبيعي' : isFr ? 'Chêne & lin naturel' : 'Natural oak & linen' },
+                { label: isAr ? 'الجودة' : isFr ? 'Finition' : 'Craft', value: isAr ? 'مصمّم ليدوم' : isFr ? 'Fait pour durer' : 'Built to last' },
+                { label: isAr ? 'الدفع' : isFr ? 'Paiement' : 'Checkout', value: isAr ? 'عند الاستلام' : isFr ? 'À la livraison' : 'Transparent COD' },
+              ],
+            },
+          },
+        ],
+      },
+      catalog: { sections: [], settings: { grid_columns: 4, show_sku_on_cards: false, show_stock_badge: true, show_category_pills: true } },
+      product: { sections: [], settings: { show_specs_table: true, show_weight: true, show_compatibility_notice: false } },
+    },
+  };
+
+  const payload: PublicThemeResolution = {
+    store_id: 'demo-maison', store_name: brandName, store_slug: 'maison-demo',
+    currency_code: 'TND', time_zone: 'Africa/Tunis', domain: 'demo.arbah.tn',
+    theme_key: 'maison', theme_version: '1.0.0', revision: 1, is_draft: false, config: doc,
+    locale: { default_locale: locale, enabled_locales: ['en', 'fr', 'ar'], show_language_switcher: true },
+  };
+  const localeConfig = resolveStoreLocaleConfig(payload.locale);
+  const theme = resolveConfiguredTheme(payload, locale, localeConfig.default_locale);
+
+  return {
+    ctx: {
+      ok: true, host: 'demo.arbah.tn',
+      store: { store_id: 'demo-maison', tenant_id: 'demo', store_name: brandName, store_slug: 'maison-demo', currency_code: 'TND', time_zone: 'Africa/Tunis', domain: 'demo.arbah.tn', public_settings: {} },
+      theme, themeKey: 'maison' as ThemeKey, isPreview: false, previewRevision: null,
+      categories, cartItemCount: 0, locale, dir: getLocaleDirection(locale), localeConfig,
+      basePathname: '/showcase/maison',
+      hreflangLinks: buildHreflangLinks({ domain: 'demo.arbah.tn', basePathname: '/showcase/maison', config: localeConfig }),
+      localeHref: (path) => buildLocalizedPathname(path.startsWith('#') ? `/showcase/maison${path}` : path, locale, localeConfig.default_locale),
+      t: createTranslator(locale),
+    },
+    products,
+    categoryProductsBySlug: {},
+  };
+}
+
 export function buildShowcaseDemo(themeKey: ShowcaseThemeKey, locale: SupportedLocale) {
   const def = resolveThemeDefinition(themeKey).definition;
   if (themeKey === 'moto') {
@@ -1121,6 +1279,9 @@ export function buildShowcaseDemo(themeKey: ShowcaseThemeKey, locale: SupportedL
   }
   if (themeKey === 'atelier') {
     return { mode: 'live' as const, definition: def, ...buildAtelierDemo(locale) };
+  }
+  if (themeKey === 'maison') {
+    return { mode: 'live' as const, definition: def, ...buildMaisonDemo(locale) };
   }
   return { mode: 'scheduled' as const, definition: def, preview: getScheduledThemePreview(themeKey, locale) };
 }

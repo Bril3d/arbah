@@ -228,6 +228,8 @@ func (rr *RecommendationRegistry) Resolve(themeReg *ThemeRegistry, businessType,
 		doc = DefaultThemeConfig(ThemeKeyVolt, brandName, nil)
 	} else if chosenTheme == ThemeKeyAtelier && chosenPreset == PresetBeauty {
 		doc = DefaultThemeConfig(ThemeKeyAtelier, brandName, nil)
+	} else if chosenTheme == ThemeKeyMaison && chosenPreset == PresetHomeLiving {
+		doc = DefaultThemeConfig(ThemeKeyMaison, brandName, nil)
 	} else {
 		spec := starterSpecFor(chosenPreset)
 		spec.ThemeKey = chosenTheme

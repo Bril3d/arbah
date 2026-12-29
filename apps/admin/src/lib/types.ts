@@ -630,6 +630,7 @@ export type PalettePreset =
   | 'pulse_acid'
   | 'volt_electric'
   | 'atelier_blush'
+  | 'maison_nordic'
   | 'fashion_editorial'
   | 'beauty_soft'
   | 'home_warm'
@@ -642,6 +643,7 @@ export type FontPreset =
   | 'pulse_condensed'
   | 'volt_geometric'
   | 'atelier_serif'
+  | 'maison_sans'
   | 'editorial'
   | 'modern';
 export type RadiusPreset = 'flat' | 'machined' | 'sharp' | 'soft';

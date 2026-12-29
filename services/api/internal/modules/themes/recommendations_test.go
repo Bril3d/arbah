@@ -43,42 +43,11 @@ func TestRecommendationRegistry_PreferredPlannedFallsBackSafely(t *testing.T) {
 	rr := DefaultRecommendationRegistry()
 	themeReg := DefaultRegistry()
 
-	plannedCases := []struct {
-		businessType string
-		wantPref     ThemeKey
-		wantFallback ThemeKey
-		wantPreset   PresetKey
-	}{
-		{"home_living", ThemeKeyMaison, ThemeKeyPulse, PresetHomeLiving},
-	}
-
-	for _, tc := range plannedCases {
-		rule := rr.LookupRule(tc.businessType)
-		if rule.PreferredTheme != tc.wantPref {
-			t.Errorf("%s: preferred=%q, want %q", tc.businessType, rule.PreferredTheme, tc.wantPref)
-		}
-		if rule.FallbackTheme != tc.wantFallback {
-			t.Errorf("%s: fallback=%q, want %q", tc.businessType, rule.FallbackTheme, tc.wantFallback)
-		}
-
-		// With atelier/maison currently planned + unselectable, Resolve MUST fall back safely.
-		rec, err := rr.Resolve(themeReg, tc.businessType, "Lumina Shop")
-		if err != nil {
-			t.Fatalf("%s: unexpected Resolve error: %v", tc.businessType, err)
-		}
-		if rec.ThemeKey != tc.wantFallback {
-			t.Errorf("%s: resolved theme=%q, want fallback %q while preferred is planned", tc.businessType, rec.ThemeKey, tc.wantFallback)
-		}
-		if rec.PresetKey != tc.wantPreset {
-			t.Errorf("%s: resolved preset=%q, want %q", tc.businessType, rec.PresetKey, tc.wantPreset)
-		}
-		raw, err := MarshalRecommendedJSON(rec)
-		if err != nil {
-			t.Fatalf("%s: generated config failed strict validation: %v", tc.businessType, err)
-		}
-		if len(raw) == 0 {
-			t.Fatalf("%s: empty config JSON", tc.businessType)
-		}
+	// All 5 core themes are now implemented; verify default lookup maps home_living -> maison.
+	if rec, err := rr.Resolve(themeReg, "home_living", "Dar El Bey"); err != nil {
+		t.Fatalf("home_living: unexpected Resolve error: %v", err)
+	} else if rec.ThemeKey != ThemeKeyMaison || rec.PresetKey != PresetHomeLiving {
+		t.Errorf("home_living resolved (%q, %q), want (maison, home_living)", rec.ThemeKey, rec.PresetKey)
 	}
 }
 
@@ -207,20 +176,31 @@ func TestRecommendationRegistry_RejectsInvalidReferencesAndUnselectableFallback(
 		t.Errorf("expected ErrInvalidInput for unknown preferred theme, got %v", err)
 	}
 
-	badFallback := NewRecommendationRegistry(
+	// Construct an isolated registry where maison is marked planned to verify safe fallback.
+	plannedFallback := NewRecommendationRegistry(
 		ThemeRecommendationRule{
 			BusinessType:    "other",
 			PreferredTheme:  ThemeKeyMaison,
 			PreferredPreset: PresetHomeLiving,
-			FallbackTheme:   ThemeKeyMaison, // planned + not selectable!
+			FallbackTheme:   ThemeKeyMaison, // planned in plannedOnlyReg below
 			FallbackPreset:  PresetHomeLiving,
 		},
 	)
-	if err := badFallback.ValidateAgainst(themeReg); !errors.Is(err, ErrInvalidInput) {
+	plannedOnlyReg, _ := NewRegistry(
+		ThemeMetadata{
+			Key: ThemeKeyMaison, Name: "Maison", Version: "1.0.0",
+			Status: ThemeStatusPlanned, Selectable: false,
+			FontPresets: []string{"maison_sans"}, RadiusPresets: []string{"soft"},
+			AllowedSections: map[PageKey][]string{
+				PageKeyHome: append([]string(nil), defaultHomeAllowedSections...),
+			},
+		},
+	)
+	if err := plannedFallback.ValidateAgainst(plannedOnlyReg); !errors.Is(err, ErrInvalidInput) {
 		t.Errorf("expected ErrInvalidInput for planned fallback theme, got %v", err)
 	}
 
-	if _, err := badFallback.Resolve(themeReg, "other", "Test"); !errors.Is(err, ErrInvalidInput) {
+	if _, err := plannedFallback.Resolve(plannedOnlyReg, "other", "Test"); !errors.Is(err, ErrInvalidInput) {
 		t.Errorf("expected Resolve to fail closed when fallback is not selectable, got %v", err)
 	}
 }

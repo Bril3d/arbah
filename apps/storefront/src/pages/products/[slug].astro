@@ -18,6 +18,7 @@ import { resolveMotoProductGallery } from '@/themes/moto/demo-media';
 import PulseProductDetailView from '@/themes/pulse/PulseProductDetailView.astro';
 import VoltProductDetailView from '@/themes/volt/VoltProductDetailView.astro';
 import AtelierProductDetailView from '@/themes/atelier/AtelierProductDetailView.astro';
+import MaisonProductDetailView from '@/themes/maison/MaisonProductDetailView.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 const slug = Astro.params['slug'] ?? '';
@@ -30,7 +31,7 @@ if (ctx.ok) {
   const res = await fetchPublicProduct(ctx.host, slug);
   if (res.ok && res.data?.product) {
     product = localizeProduct(res.data.product, ctx.locale, ctx.localeConfig.default_locale);
-    if (ctx.theme.themeKey === 'pulse' || ctx.theme.themeKey === 'volt' || ctx.theme.themeKey === 'atelier') {
+    if (ctx.theme.themeKey === 'pulse' || ctx.theme.themeKey === 'volt' || ctx.theme.themeKey === 'atelier' || ctx.theme.themeKey === 'maison') {
       const primaryCatSlug = product.categories?.[0]?.slug;
       const relRes = await fetchPublicProducts(ctx.host, {
         limit: 5,
@@ -78,7 +79,8 @@ const hasMerchantPrimary = Boolean(
 const isPulseTheme = ctx.ok && ctx.theme.themeKey === 'pulse';
 const isVoltTheme = ctx.ok && ctx.theme.themeKey === 'volt';
 const isAtelierTheme = ctx.ok && ctx.theme.themeKey === 'atelier';
-const demoGallery = product && !isPulseTheme && !isVoltTheme && !isAtelierTheme ? resolveMotoProductGallery(product) : [];
+const isMaisonTheme = ctx.ok && ctx.theme.themeKey === 'maison';
+const demoGallery = product && !isPulseTheme && !isVoltTheme && !isAtelierTheme && !isMaisonTheme ? resolveMotoProductGallery(product) : [];
 const primaryDemo = !hasMerchantPrimary ? demoGallery[0] ?? null : null;
 const primaryImage = hasMerchantPrimary ? merchantPrimaryImage : primaryDemo?.src ?? null;
 const primaryVariants = hasMerchantPrimary ? product?.image_variants : primaryDemo?.variants;
@@ -233,6 +235,14 @@ const verifiedCompatibility =
       />
     ) : isAtelierTheme ? (
       <AtelierProductDetailView
+        ctx={ctx}
+        product={product}
+        relatedProducts={relatedProducts}
+        productSettings={productSettings}
+        productSections={productSections}
+      />
+    ) : isMaisonTheme ? (
+      <MaisonProductDetailView
         ctx={ctx}
         product={product}
         relatedProducts={relatedProducts}

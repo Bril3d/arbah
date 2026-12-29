@@ -121,12 +121,12 @@ func DefaultRegistry() *ThemeRegistry {
 		},
 		ThemeMetadata{
 			Key:           ThemeKeyMaison,
-			Name:          "Maison",
+			Name:          "Maison Living",
 			Version:       "1.0.0",
-			Description:   "Warm architectural home and lifestyle showcase (scheduled for a future release).",
-			Status:        ThemeStatusPlanned,
-			Selectable:    false,
-			FontPresets:   []string{"editorial", "modern"},
+			Description:   "Warm Scandinavian furniture & home storefront featuring linen neutrals, circular space categories, and architectural story panels.",
+			Status:        ThemeStatusImplemented,
+			Selectable:    true,
+			FontPresets:   []string{"maison_sans", "editorial", "modern"},
 			RadiusPresets: []string{"soft", "sharp"},
 			AllowedSections: map[PageKey][]string{
 				PageKeyHome:    append([]string(nil), defaultHomeAllowedSections...),
@@ -201,6 +201,12 @@ func DefaultThemeConfig(themeKey ThemeKey, storeName string, legacyPublicSetting
 
 	if themeKey == ThemeKeyAtelier {
 		doc := defaultAtelierThemeConfig(brandName)
+		applyLegacyPublicSettings(&doc, legacyPublicSettings)
+		return doc
+	}
+
+	if themeKey == ThemeKeyMaison {
+		doc := defaultMaisonThemeConfig(brandName)
 		applyLegacyPublicSettings(&doc, legacyPublicSettings)
 		return doc
 	}
@@ -1188,6 +1194,256 @@ func defaultAtelierThemeConfig(brandName string) ThemeConfigDocument {
 						Body:    "دلّلي نفسك باختيارات واضحة وأسعار شفافة وتجربة طلب مريحة.",
 						Callouts: []ThemeCalloutPatch{
 							{Label: "الروتين", Value: "إشراقة يومية"},
+							{Label: "الدفع", Value: "عند الاستلام"},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func defaultMaisonThemeConfig(brandName string) ThemeConfigDocument {
+	heroImg := "/images/starter/home-hero.webp"
+	return ThemeConfigDocument{
+		GlobalSettings: GlobalSettings{
+			Branding: ThemeBranding{
+				BrandName:    brandName,
+				Tagline:      "Thoughtfully crafted furniture for calmer, warmer living spaces.",
+				LogoURL:      nil,
+				Announcement: strPtr("Natural materials · Tracked delivery & transparent COD totals"),
+			},
+			Tokens: ThemeTokens{
+				PalettePreset:  "maison_nordic",
+				BgCanvas:       "#FAF8F4",
+				BgSurface:      "#FFFFFF",
+				BgMuted:        "#EFE9DF",
+				HeaderBg:       "#FFFFFF",
+				TextInk:        "#24201B",
+				TextMuted:      "#6E655A",
+				BorderHairline: "#E6DDD0",
+				AccentPrimary:  "#7C5A3E",
+				AccentSecond:   "#3E463B",
+				FontPreset:     "maison_sans",
+				RadiusPreset:   "soft",
+			},
+			Header: ThemeHeaderSettings{
+				ShowSearch:        true,
+				SearchPlaceholder: "Search sofas, chairs, tables, lighting...",
+				ShowOrderLookup:   true,
+			},
+			Footer: ThemeFooterSettings{
+				SupportNote:   "Timeless craft · Shipping calculated clearly at checkout",
+				ShowStoreMeta: true,
+			},
+			SEO: ThemeSEOSettings{
+				Title:       truncateRunes(brandName+" — Furniture & Home Living", maxSEOTitleLen),
+				Description: "Discover sofas, dining tables, chairs, lighting, and warm essentials for your home.",
+			},
+		},
+		Pages: PagesConfig{
+			Home: HomePageConfig{
+				Sections: []PageSection{
+					{
+						ID:      "hero-main",
+						Type:    SectionTypeHeroShowcase,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":             "Furniture for a Kinder, Calmer Home",
+							"subheading":          "Thoughtfully designed pieces that bring comfort, warm materials, and quiet clarity into your space.",
+							"primary_cta_label":   "Shop Now",
+							"primary_cta_href":    "/products",
+							"secondary_cta_label": "Track Order",
+							"secondary_cta_href":  "/orders/lookup",
+							"image_url":           heroImg,
+							"image_alt":           "Sunlit Scandinavian living room with oatmeal linen sofa and solid oak table",
+							"show_search_bar":     false,
+							"highlights":          []any{"Natural Materials", "Clear Dimensions", "Tracked Delivery"},
+						},
+					},
+					{
+						ID:      "store-standards",
+						Type:    SectionTypeFeatureStrip,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading": "Our Standards",
+							"items": []any{
+								map[string]any{"title": "Thoughtful Materials", "description": "Selected wood, linen, and lasting finishes.", "icon": "check"},
+								map[string]any{"title": "Tracked Delivery", "description": "Reliable shipping calculated at checkout.", "icon": "truck"},
+								map[string]any{"title": "Easy Returns", "description": "Clear support across every order.", "icon": "gauge"},
+								map[string]any{"title": "Secure Checkout", "description": "Transparent cash-on-delivery totals.", "icon": "shield"},
+							},
+						},
+					},
+					{
+						ID:      "categories-overview",
+						Type:    SectionTypeCategoryGrid,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":    "Find Furniture for Every Space",
+							"subheading": "Browse active rooms and interior collections.",
+							"max_items":  8,
+							"layout":     "grid",
+						},
+					},
+					{
+						ID:      "spotlight-banner",
+						Type:    SectionTypePromoBanner,
+						Enabled: true,
+						Settings: map[string]any{
+							"label":       "Featured Collection",
+							"title":       "Modern Living Room Collection",
+							"description": "Sofas, coffee tables, and calm textures designed for everyday life.",
+							"cta_label":   "Explore",
+							"cta_href":    "/products",
+							"tone":        "accent",
+						},
+					},
+					{
+						ID:      "featured-newest",
+						Type:    SectionTypeFeaturedProducts,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":       "Our Most Loved Furniture",
+							"subheading":    "Timeless silhouettes crafted to anchor every room.",
+							"filter":        "newest",
+							"category_slug": nil,
+							"limit":         8,
+							"columns":       4,
+						},
+					},
+					{
+						ID:      "brand-story",
+						Type:    SectionTypeBrandStory,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":   "Timeless Design for Modern Life",
+							"body":      "We focus on honest proportions, warm tactile materials, and functional pieces designed to age gracefully in real homes.",
+							"image_url": nil,
+							"image_alt": "",
+							"callouts": []any{
+								map[string]any{"label": "Materials", "value": "Natural oak & linen"},
+								map[string]any{"label": "Craft", "value": "Built to last"},
+								map[string]any{"label": "Checkout", "value": "Transparent COD"},
+							},
+						},
+					},
+				},
+			},
+			Catalog: CatalogPageConfig{
+				Sections: []PageSection{},
+				Settings: CatalogPageSettings{
+					GridColumns:       4,
+					ShowSKUOnCards:    false,
+					ShowStockBadge:    true,
+					ShowCategoryPills: true,
+				},
+			},
+			Product: ProductPageConfig{
+				Sections: []PageSection{},
+				Settings: ProductPageSettings{
+					ShowSpecsTable:          true,
+					ShowWeight:              true,
+					ShowCompatibilityNotice: false,
+				},
+			},
+		},
+		Translations: map[string]ThemeLocaleTranslation{
+			"fr": {
+				GlobalSettings: &ThemeGlobalCopyTranslation{
+					Tagline:           "Mobilier intemporel pensé pour des intérieurs chaleureux et apaisants.",
+					Announcement:      "Matières naturelles · Livraison suivie et paiement transparent",
+					SearchPlaceholder: "Rechercher canapés, chaises, tables, luminaires...",
+					SupportNote:       "Savoir-faire durable · Frais de livraison calculés au paiement",
+				},
+				Sections: map[string]ThemeSectionCopyPatch{
+					"hero-main": {
+						Heading:           "Du mobilier pour un intérieur apaisant",
+						Subheading:        "Des pièces pensées pour conjuguer confort, matières naturelles et lignes épurées.",
+						PrimaryCTALabel:   "Découvrir",
+						SecondaryCTALabel: "Suivre ma commande",
+						ImageAlt:          "Salon scandinave lumineux avec canapé en lin et table en chêne",
+						Highlights:        []string{"Matières naturelles", "Dimensions claires", "Livraison suivie"},
+					},
+					"store-standards": {
+						Heading: "Nos engagements",
+						Items: []ThemeFeatureItemPatch{
+							{Title: "Matières choisies", Description: "Bois, lin et finitions durables."},
+							{Title: "Livraison suivie", Description: "Expédition fiable calculée au panier."},
+							{Title: "Retours simples", Description: "Accompagnement clair sur chaque commande."},
+							{Title: "Paiement sécurisé", Description: "Total transparent à la livraison."},
+						},
+					},
+					"categories-overview": {
+						Heading:    "Du mobilier pour chaque espace",
+						Subheading: "Parcourez nos collections par pièce.",
+					},
+					"spotlight-banner": {
+						Label:       "Collection phare",
+						Title:       "Collection Salon Moderne",
+						Description: "Canapés, tables basses et textures douces pour le quotidien.",
+						CTALabel:    "Explorer",
+					},
+					"featured-newest": {
+						Heading:    "Nos pièces favorites",
+						Subheading: "Des silhouettes intemporelles pour structurer votre intérieur.",
+					},
+					"brand-story": {
+						Heading: "Un design intemporel pour la vie moderne",
+						Body:    "Des proportions justes, des matières chaleureuses et des pièces conçues pour durer.",
+						Callouts: []ThemeCalloutPatch{
+							{Label: "Matières", Value: "Chêne & lin naturel"},
+							{Label: "Finition", Value: "Fait pour durer"},
+							{Label: "Paiement", Value: "À la livraison"},
+						},
+					},
+				},
+			},
+			"ar": {
+				GlobalSettings: &ThemeGlobalCopyTranslation{
+					Tagline:           "أثاث عصري دافئ مصمم لمساحات منزلية هادئة ومريحة.",
+					Announcement:      "خامات طبيعية · توصيل متتبّع ودفع شفاف عند الاستلام",
+					SearchPlaceholder: "ابحث عن الأرائك، الكراسي، الطاولات، الإضاءة...",
+					SupportNote:       "جودة تدوم · تكلفة التوصيل موضّحة عند إتمام الطلب",
+				},
+				Sections: map[string]ThemeSectionCopyPatch{
+					"hero-main": {
+						Heading:           "أثاث لمنزل أكثر هدوءًا ودفئًا",
+						Subheading:        "قطع مصممة بعناية لتجمع بين الراحة والخامات الطبيعية والخطوط البسيطة.",
+						PrimaryCTALabel:   "تسوّق الآن",
+						SecondaryCTALabel: "تتبّع الطلب",
+						ImageAlt:          "غرفة معيشة إسكندنافية مشرقة بأريكة كتان وطاولة خشب بلوط",
+						Highlights:        []string{"خامات طبيعية", "أبعاد واضحة", "توصيل متتبّع"},
+					},
+					"store-standards": {
+						Heading: "معاييرنا",
+						Items: []ThemeFeatureItemPatch{
+							{Title: "خامات طبيعية", Description: "خشب وكتان وتشطيبات متينة."},
+							{Title: "توصيل متتبّع", Description: "شحن موثوق يُحسب عند إتمام الطلب."},
+							{Title: "استبدال سهل", Description: "دعم واضح في كل خطوة."},
+							{Title: "دفع آمن", Description: "تكلفة شفافة عند الاستلام."},
+						},
+					},
+					"categories-overview": {
+						Heading:    "أثاث يناسب كل مساحة",
+						Subheading: "تصفّح المجموعات المتوفرة حسب الغرفة.",
+					},
+					"spotlight-banner": {
+						Label:       "مجموعة مميزة",
+						Title:       "مجموعة غرفة المعيشة العصرية",
+						Description: "أرائك وطاولات قهوة وتفاصيل هادئة للحياة اليومية.",
+						CTALabel:    "استكشف",
+					},
+					"featured-newest": {
+						Heading:    "أكثر القطع طلبًا",
+						Subheading: "تصاميم خالدة تمنح كل غرفة طابعها الخاص.",
+					},
+					"brand-story": {
+						Heading: "تصميم خالد لحياة عصرية",
+						Body:    "نركز على التوازن والبساطة والخامات الطبيعية لصنع قطع تعيش معك طويلاً.",
+						Callouts: []ThemeCalloutPatch{
+							{Label: "الخامات", Value: "بلوط وكتان طبيعي"},
+							{Label: "الجودة", Value: "مصمّم ليدوم"},
 							{Label: "الدفع", Value: "عند الاستلام"},
 						},
 					},

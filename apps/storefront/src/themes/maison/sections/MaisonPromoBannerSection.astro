@@ -1,0 +1,91 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import type { PromoBannerSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: PromoBannerSettings;
+}
+
+const { ctx, settings } = Astro.props;
+const copy =
+  ctx.locale === 'ar'
+    ? {
+        bedLabel: 'أساسيات غرفة النوم',
+        bedTitle: 'هدوء. أناقة. راحتك.',
+        bedSub: 'أسرّة خشبية ومنسوجات دافئة لنوم مريح.',
+        bedCta: 'تسوّق غرفة النوم',
+      }
+    : ctx.locale === 'fr'
+      ? {
+          bedLabel: 'ESSENTIELS CHAMBRE',
+          bedTitle: 'Reposant. Élégant. Unique.',
+          bedSub: 'Lits en chêne massif et linge en lin apaisant.',
+          bedCta: 'Voir la chambre',
+        }
+      : {
+          bedLabel: 'BEDROOM ESSENTIALS',
+          bedTitle: 'Restful. Stylish. Yours.',
+          bedSub: 'Natural oak bed frames and calm linen layers for better rest.',
+          bedCta: 'Shop Bedroom',
+        };
+---
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 sm:pb-12" data-maison-reveal>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+    <!-- Left Card: Living Room -->
+    <a
+      href={ctx.localeHref(settings.cta_href || '/products')}
+      class="group relative rounded-lg overflow-hidden bg-[#EFE9DF] min-h-[240px] sm:min-h-[270px] flex items-center p-6 sm:p-8 border border-hairline"
+    >
+      <ResponsiveImage
+        src="/images/maison/maison-sofa.webp"
+        alt={settings.title}
+        width={800}
+        height={800}
+        preferredWidth={800}
+        class="absolute inset-0 w-full h-full object-cover object-right rtl:scale-x-[-1] transition-transform duration-500 group-hover:scale-[1.04]"
+      />
+      <div class="absolute inset-y-0 start-0 w-[68%] bg-gradient-to-r rtl:bg-gradient-to-l from-[#F7F3ED] via-[#F7F3ED]/88 to-transparent" aria-hidden="true"></div>
+      <div class="relative z-10 max-w-[26ch] space-y-2">
+        <span class="block text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">{settings.label}</span>
+        <h3 class="font-display text-2xl font-semibold leading-tight text-ink">{settings.title}</h3>
+        <p class="text-xs sm:text-sm text-ink-muted leading-snug">{settings.description}</p>
+        <div class="pt-2">
+          <span class="inline-flex items-center gap-1.5 rounded-sm bg-accent text-accent-ink px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] group-hover:opacity-90">
+            <span>{settings.cta_label}</span>
+            <span class="rtl-flip">→</span>
+          </span>
+        </div>
+      </div>
+    </a>
+
+    <!-- Right Card: Bedroom -->
+    <a
+      href={ctx.localeHref('/products')}
+      class="group relative rounded-lg overflow-hidden bg-[#EFE9DF] min-h-[240px] sm:min-h-[270px] flex items-center p-6 sm:p-8 border border-hairline"
+    >
+      <ResponsiveImage
+        src="/images/maison/maison-bedroom.webp"
+        alt={copy.bedTitle}
+        width={1200}
+        height={675}
+        preferredWidth={1000}
+        class="absolute inset-0 w-full h-full object-cover object-right rtl:scale-x-[-1] transition-transform duration-500 group-hover:scale-[1.04]"
+      />
+      <div class="absolute inset-y-0 start-0 w-[68%] bg-gradient-to-r rtl:bg-gradient-to-l from-[#FAF8F4] via-[#FAF8F4]/88 to-transparent" aria-hidden="true"></div>
+      <div class="relative z-10 max-w-[26ch] space-y-2">
+        <span class="block text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">{copy.bedLabel}</span>
+        <h3 class="font-display text-2xl font-semibold leading-tight text-ink">{copy.bedTitle}</h3>
+        <p class="text-xs sm:text-sm text-ink-muted leading-snug">{copy.bedSub}</p>
+        <div class="pt-2">
+          <span class="inline-flex items-center gap-1.5 rounded-sm bg-accent text-accent-ink px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] group-hover:opacity-90">
+            <span>{copy.bedCta}</span>
+            <span class="rtl-flip">→</span>
+          </span>
+        </div>
+      </div>
+    </a>
+  </div>
+</section>

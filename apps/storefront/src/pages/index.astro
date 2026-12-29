@@ -10,6 +10,7 @@ import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
 import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
 import VoltSectionRenderer from '@/themes/volt/VoltSectionRenderer.astro';
 import AtelierSectionRenderer from '@/themes/atelier/AtelierSectionRenderer.astro';
+import MaisonSectionRenderer from '@/themes/maison/MaisonSectionRenderer.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 
@@ -119,6 +120,14 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
         />
       ) : ctx.theme.themeKey === 'atelier' ? (
         <AtelierSectionRenderer
+          ctx={ctx}
+          sections={ctx.theme.pages.home.sections}
+          newestProducts={newestProducts}
+          categoryProductsBySlug={categoryProductsBySlug}
+          storeHasAnyProducts={storeHasAnyProducts}
+        />
+      ) : ctx.theme.themeKey === 'maison' ? (
+        <MaisonSectionRenderer
           ctx={ctx}
           sections={ctx.theme.pages.home.sections}
           newestProducts={newestProducts}
