@@ -3,7 +3,7 @@ import { getSiteUrl, localePath, SUPPORTED_LOCALES } from '@/lib/site-config';
 
 export const GET: APIRoute = () => {
   const site = getSiteUrl();
-  const basePaths = ['/', '/themes/'];
+  const basePaths = ['/', '/themes/', '/pricing/', '/register/'];
   const urls = basePaths.flatMap((base) =>
     SUPPORTED_LOCALES.map((loc) => {
       const locUrl = `${site}${localePath(base, loc)}`;
@@ -22,3 +22,4 @@ export const GET: APIRoute = () => {
     headers: { 'Content-Type': 'application/xml; charset=utf-8' },
   });
 };
+

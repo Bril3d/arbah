@@ -1,0 +1,871 @@
+---
+import type { MarketingCopy } from '@/i18n';
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import {
+  buildAdminLoginUrl,
+  getAdminOrigin,
+  getApiBaseUrl,
+  localePath,
+  type BusinessCategoryId,
+} from '@/lib/site-config';
+
+interface Props {
+  copy: MarketingCopy;
+}
+
+const { copy } = Astro.props;
+const r = copy.register;
+const apiBase = getApiBaseUrl();
+const adminOrigin = getAdminOrigin();
+const loginHref = buildAdminLoginUrl();
+const pricingHref = localePath('/pricing/', copy.lang);
+
+const planDefaults = copy.pricing.plans.map((p) => ({
+  id: p.id,
+  name: p.name,
+  currency: p.currency,
+  monthlyPrice: p.monthlyPrice,
+  annualPrice: p.annualPrice,
+}));
+
+// Crisp uniform Lucide-style SVG paths (stroke-width="1.8") for all 11 Tunisian commerce categories.
+const iconPaths: Record<BusinessCategoryId, string> = {
+  fashion: 'M20.38 3.46L16 2a4 4 0 01-8 0L3.62 3.46a2 2 0 00-1.34 2.23l.58 3.47a1 1 0 00.99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 002-2V10h2.15a1 1 0 00.99-.84l.58-3.47a2 2 0 00-1.34-2.23z',
+  electronics: 'M12 18h.01M7 2h10a2 2 0 012 2v16a2 2 0 01-2 2H7a2 2 0 01-2-2V4a2 2 0 012-2z',
+  food_groceries: 'M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4H6zM3 6h18M16 10a4 4 0 01-8 0',
+  beauty_cosmetics: 'M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6L12 2z',
+  home_living: 'M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z',
+  sports: 'M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12',
+  accessories: 'M12 22a8 8 0 100-16 8 8 0 000 16zM12 10v4l2.5 1.5M9 2h6',
+  automotive: 'M5 17h14M6 13l1.5-5h9L18 13M4 17a2 2 0 104 0M16 17a2 2 0 104 0',
+  health_wellness: 'M12 21s-7-4.35-9.5-8.5C.5 8.5 3.5 4 7.5 4c2 0 3.5 1 4.5 2.5C13 5 14.5 4 16.5 4c4 0 7 4.5 5 8.5C19 16.65 12 21 12 21z',
+  gifts_handmade: 'M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z',
+  other: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+};
+---
+
+<MarketingLayout
+  copy={copy}
+  basePath="/register/"
+  title={copy.meta.registerTitle}
+  description={copy.meta.registerDescription}
+  minimalChrome={true}
+>
+  <div
+    class="min-h-[calc(100vh-72px)] bg-[#FAFBFD] py-8 sm:py-12 lg:py-16"
+    data-register-root
+    data-api-base={apiBase}
+    data-admin-origin={adminOrigin}
+    data-pricing-href={pricingHref}
+    data-lang={copy.lang}
+  >
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        <!-- Left column (desktop): Brand context + discrete Selected Plan summary -->
+        <aside class="lg:col-span-5 lg:sticky lg:top-24 space-y-6 order-2 lg:order-1">
+          <div class="hidden lg:block space-y-4">
+            <h2
+              class={`font-display text-3xl font-extrabold tracking-tight text-ink ${
+                copy.lang === 'ar' ? 'leading-[1.32]' : 'leading-[1.15]'
+              }`}
+            >
+              {r.sideHeadline}
+            </h2>
+            <p class="text-sm sm:text-base text-ink-muted leading-relaxed">
+              {r.sideSubtitle}
+            </p>
+            <ul class="space-y-3 pt-1">
+              {r.trustItems.map((item) => (
+                <li class="flex items-start gap-3 text-sm text-ink">
+                  <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#E6F7F1] text-[#0E7A56]">
+                    <svg class="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.3">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.5 6.2l2.3 2.3L9.5 3.5" />
+                    </svg>
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <!-- Selected Plan Summary Card (server-authoritative via /api/v1/plans when reachable) -->
+          <div class="rounded-3xl border border-hairline bg-surface p-6 space-y-4 shadow-[0_12px_34px_-24px_rgba(17,19,31,0.18)]">
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-1">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                  {r.planCardLabel}
+                </p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="font-display text-lg font-extrabold text-ink whitespace-nowrap" data-summary-plan-name>
+                    Arbah Starter
+                  </h3>
+                  <span
+                    class="rounded-full bg-surface-soft px-2.5 py-0.5 text-[10px] font-bold text-ink-muted whitespace-nowrap"
+                    data-summary-billing-label
+                  >
+                    {r.monthlyBilling}
+                  </span>
+                </div>
+              </div>
+              <a
+                href={pricingHref}
+                data-change-plan-link
+                class="text-xs font-semibold text-accent hover:text-accent-hover underline-offset-4 hover:underline shrink-0"
+              >
+                {r.changePlan}
+              </a>
+            </div>
+
+            <div class="flex items-baseline gap-1.5 pt-3 border-t border-hairline">
+              <span class="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums" data-summary-price>
+                <bdi dir="ltr">49</bdi>
+              </span>
+              <span class="text-xs font-semibold text-ink-muted">
+                <bdi dir="ltr">TND</bdi> {copy.pricing.perMonth}
+              </span>
+            </div>
+
+            <p class="text-xs text-ink-muted leading-relaxed">
+              {r.activationNote}
+            </p>
+          </div>
+
+          <!-- Subtle login link on mobile too -->
+          <p class="text-center lg:text-start text-sm text-ink-muted">
+            {r.alreadyHaveAccount}{' '}
+            <a href={loginHref} class="font-semibold text-ink hover:text-accent underline underline-offset-4">
+              {r.loginLink}
+            </a>
+          </p>
+        </aside>
+
+        <!-- Right column (desktop hero): Clean white 2-step registration card -->
+        <section class="lg:col-span-7 order-1 lg:order-2">
+          <div class="rounded-[32px] border border-hairline bg-surface p-6 sm:p-10 shadow-[0_24px_60px_-34px_rgba(17,19,31,0.18)]">
+            <!-- Compact Step Indicator -->
+            <div class="flex items-center justify-between gap-4 mb-8" aria-label={r.step1Label}>
+              <div class="flex items-center gap-2.5 text-xs font-semibold min-w-0">
+                <span
+                  data-ind-1
+                  class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-obsidian text-white transition-colors"
+                >
+                  1
+                </span>
+                <span data-ind-1-label class="hidden sm:inline whitespace-nowrap text-ink transition-colors">{r.step1Label}</span>
+                <span class="h-px w-8 sm:w-10 bg-hairline shrink-0"></span>
+                <span
+                  data-ind-2
+                  class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-soft text-ink-muted transition-colors"
+                >
+                  2
+                </span>
+                <span data-ind-2-label class="hidden sm:inline whitespace-nowrap text-ink-muted transition-colors">{r.step2Label}</span>
+              </div>
+              <span class="text-xs font-medium text-ink-muted whitespace-nowrap shrink-0" data-step-counter>
+                {r.stepOf.replace('{step}', '1')}
+              </span>
+            </div>
+
+            <!-- Form Error Summary Alert -->
+            <div
+              role="alert"
+              data-form-error
+              hidden
+              class="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+            ></div>
+
+            <form data-register-form novalidate>
+              <!-- STEP 1: Store Details -->
+              <div data-step-panel="1" class="space-y-6">
+                <div class="space-y-2">
+                  <h1
+                    class={`font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink ${
+                      copy.lang === 'ar' ? 'leading-[1.3]' : 'leading-[1.15]'
+                    }`}
+                  >
+                    {r.step1Title}
+                  </h1>
+                  <p class="text-sm sm:text-base text-ink-muted leading-relaxed">
+                    {r.step1Subtitle}
+                  </p>
+                </div>
+
+                <!-- Store Name -->
+                <div class="space-y-2">
+                  <label for="reg-store-name" class="block text-sm font-semibold text-ink">
+                    {r.storeNameLabel}
+                  </label>
+                  <div class="relative">
+                    <span class="pointer-events-none absolute inset-y-0 start-4 flex items-center text-ink-muted">
+                      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9l2-5h14l2 5M5 9v10a1 1 0 001 1h12a1 1 0 001-1V9M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M9 20v-5h6v5" />
+                      </svg>
+                    </span>
+                    <input
+                      id="reg-store-name"
+                      name="store_name"
+                      type="text"
+                      required
+                      minlength="2"
+                      maxlength="120"
+                      autocomplete="organization"
+                      placeholder={r.storeNamePlaceholder}
+                      class="w-full rounded-2xl border border-hairline bg-surface ps-12 pe-4 py-3.5 text-sm sm:text-base text-ink placeholder:text-ink-muted/60 focus:border-obsidian focus:outline-none focus:ring-2 focus:ring-obsidian/10 transition-colors"
+                    />
+                  </div>
+                  <p data-err="store_name" hidden class="text-xs font-medium text-red-700"></p>
+                </div>
+
+                <!-- Business Category Tiles -->
+                <fieldset class="space-y-2.5">
+                  <legend class="block text-sm font-semibold text-ink">
+                    {r.categoryLabel}
+                  </legend>
+                  <div
+                    role="radiogroup"
+                    aria-label={r.categoryLabel}
+                    class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"
+                    data-category-grid
+                  >
+                    {r.categories.map((cat) => (
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked="false"
+                        data-category-tile={cat.id}
+                        class="group relative flex flex-col items-start gap-2 rounded-2xl border border-hairline bg-[#FAFBFD] p-3.5 text-start hover:border-obsidian/35 hover:bg-surface focus:outline-none focus:ring-2 focus:ring-obsidian/20 transition-all cursor-pointer"
+                      >
+                        <div class="w-full flex items-center justify-between gap-2">
+                          <span class="text-ink-muted group-hover:text-ink transition-colors" data-cat-icon>
+                            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                              <path d={iconPaths[cat.id]} />
+                            </svg>
+                          </span>
+                          <span
+                            data-cat-check
+                            class="inline-flex h-4.5 w-4.5 items-center justify-center rounded-full border border-hairline bg-surface text-transparent transition-all"
+                          >
+                            <svg class="h-2.5 w-2.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.5">
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M2.5 6.2l2.3 2.3L9.5 3.5" />
+                            </svg>
+                          </span>
+                        </div>
+                        <span class="text-xs font-semibold text-ink leading-snug">{cat.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p data-err="business_type" hidden class="text-xs font-medium text-red-700"></p>
+                </fieldset>
+
+                <!-- Tunisian Phone Number (+216) -->
+                <div class="space-y-2">
+                  <label for="reg-phone" class="block text-sm font-semibold text-ink">
+                    {r.phoneLabel}
+                  </label>
+                  <div
+                    dir="ltr"
+                    class="flex items-center rounded-2xl border border-hairline bg-surface focus-within:border-obsidian focus-within:ring-2 focus-within:ring-obsidian/10 transition-colors overflow-hidden"
+                  >
+                    <span class="inline-flex items-center gap-2 border-r border-hairline bg-[#FAFBFD] px-3.5 py-3.5 text-sm font-semibold text-ink shrink-0">
+                      <!-- Crisp minimal Tunisia flag SVG -->
+                      <svg class="h-4 w-6 rounded-[3px] shrink-0" viewBox="0 0 24 16" aria-hidden="true">
+                        <rect width="24" height="16" fill="#E70013" />
+                        <circle cx="12" cy="8" r="4.5" fill="#FFFFFF" />
+                        <circle cx="12.5" cy="8" r="3" fill="#E70013" />
+                        <circle cx="13.4" cy="8" r="2.4" fill="#FFFFFF" />
+                        <circle cx="13.2" cy="8" r="1" fill="#E70013" />
+                      </svg>
+                      <span>+216</span>
+                    </span>
+                    <input
+                      id="reg-phone"
+                      name="phone"
+                      type="tel"
+                      inputmode="tel"
+                      required
+                      autocomplete="tel-national"
+                      placeholder={r.phonePlaceholder}
+                      class="w-full bg-transparent px-4 py-3.5 text-sm sm:text-base text-ink placeholder:text-ink-muted/60 focus:outline-none"
+                    />
+                  </div>
+                  <p class="text-xs text-ink-muted">{r.phoneHelper}</p>
+                  <p data-err="phone" hidden class="text-xs font-medium text-red-700"></p>
+                </div>
+
+                <button
+                  type="button"
+                  data-continue-btn
+                  class="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-obsidian px-6 py-4 text-sm sm:text-base font-semibold text-white hover:bg-obsidian-soft transition-colors cursor-pointer"
+                >
+                  <span>{r.continueBtn}</span>
+                  <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- STEP 2: Account Credentials -->
+              <div data-step-panel="2" hidden class="space-y-5">
+                <div class="space-y-2">
+                  <h1
+                    class={`font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink ${
+                      copy.lang === 'ar' ? 'leading-[1.3]' : 'leading-[1.15]'
+                    }`}
+                  >
+                    {r.step2Title}
+                  </h1>
+                  <p class="text-sm sm:text-base text-ink-muted leading-relaxed">
+                    {r.step2Subtitle}
+                  </p>
+                </div>
+
+                <!-- Full Name -->
+                <div class="space-y-2">
+                  <label for="reg-full-name" class="block text-sm font-semibold text-ink">
+                    {r.fullNameLabel}
+                  </label>
+                  <input
+                    id="reg-full-name"
+                    name="full_name"
+                    type="text"
+                    required
+                    minlength="2"
+                    maxlength="120"
+                    autocomplete="name"
+                    placeholder={r.fullNamePlaceholder}
+                    class="w-full rounded-2xl border border-hairline bg-surface px-4 py-3.5 text-sm sm:text-base text-ink placeholder:text-ink-muted/60 focus:border-obsidian focus:outline-none focus:ring-2 focus:ring-obsidian/10 transition-colors"
+                  />
+                  <p data-err="full_name" hidden class="text-xs font-medium text-red-700"></p>
+                </div>
+
+                <!-- Email -->
+                <div class="space-y-2">
+                  <label for="reg-email" class="block text-sm font-semibold text-ink">
+                    {r.emailLabel}
+                  </label>
+                  <input
+                    id="reg-email"
+                    name="email"
+                    type="email"
+                    dir="ltr"
+                    required
+                    autocomplete="email"
+                    placeholder={r.emailPlaceholder}
+                    class="w-full rounded-2xl border border-hairline bg-surface px-4 py-3.5 text-sm sm:text-base text-ink placeholder:text-ink-muted/60 focus:border-obsidian focus:outline-none focus:ring-2 focus:ring-obsidian/10 transition-colors"
+                  />
+                  <p data-err="email" hidden class="text-xs font-medium text-red-700"></p>
+                </div>
+
+                <!-- Password with Show/Hide toggle -->
+                <div class="space-y-2">
+                  <label for="reg-password" class="block text-sm font-semibold text-ink">
+                    {r.passwordLabel}
+                  </label>
+                  <div class="relative">
+                    <input
+                      id="reg-password"
+                      name="password"
+                      type="password"
+                      dir="ltr"
+                      required
+                      minlength="8"
+                      maxlength="128"
+                      autocomplete="new-password"
+                      placeholder={r.passwordPlaceholder}
+                      class="w-full rounded-2xl border border-hairline bg-surface ps-4 pe-12 py-3.5 text-sm sm:text-base text-ink placeholder:text-ink-muted/60 focus:border-obsidian focus:outline-none focus:ring-2 focus:ring-obsidian/10 transition-colors"
+                    />
+                    <button
+                      type="button"
+                      data-toggle-password
+                      aria-label={r.showPassword}
+                      class="absolute inset-y-0 end-3 flex items-center text-ink-muted hover:text-ink transition-colors cursor-pointer"
+                    >
+                      <svg data-eye-open class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                      <svg data-eye-closed class="hidden h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.94 17.94A10.94 10.94 0 0112 19c-6.5 0-10-7-10-7a21.8 21.8 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 5c6.5 0 10 7 10 7a21.8 21.8 0 01-2.16 3.19M1 1l22 22" />
+                      </svg>
+                    </button>
+                  </div>
+                  <p class="text-xs text-ink-muted">{r.passwordHint}</p>
+                  <p data-err="password" hidden class="text-xs font-medium text-red-700"></p>
+                </div>
+
+                <!-- Honest terms acknowledgment -->
+                <div class="space-y-1.5 pt-1">
+                  <label class="flex items-start gap-3 cursor-pointer text-xs sm:text-sm text-ink-muted leading-relaxed">
+                    <input
+                      id="reg-terms"
+                      name="terms"
+                      type="checkbox"
+                      required
+                      class="mt-1 h-4 w-4 rounded border-hairline accent-obsidian shrink-0"
+                    />
+                    <span>{r.termsPrefix}</span>
+                  </label>
+                  <p data-err="terms" hidden class="text-xs font-medium text-red-700"></p>
+                </div>
+
+                <div class="flex flex-col-reverse sm:flex-row gap-3 pt-2">
+                  <button
+                    type="button"
+                    data-back-btn
+                    class="inline-flex items-center justify-center gap-2 rounded-2xl border border-hairline bg-surface px-6 py-4 text-sm font-semibold text-ink hover:border-obsidian/40 transition-colors cursor-pointer sm:w-auto"
+                  >
+                    <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 10H5M9 14l-4-4 4-4" />
+                    </svg>
+                    <span>{r.backBtn}</span>
+                  </button>
+                  <button
+                    type="submit"
+                    data-submit-btn
+                    class="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-obsidian px-6 py-4 text-sm sm:text-base font-semibold text-white hover:bg-obsidian-soft disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    <span
+                      data-submit-spinner
+                      hidden
+                      class="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin"
+                    ></span>
+                    <span data-submit-label>{r.submitBtn}</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- STEP 3: Success Screen (redirects safely to merchant dashboard) -->
+              <div data-step-panel="success" hidden class="py-6 text-center space-y-5">
+                <div class="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#E6F7F1] text-[#0E7A56]">
+                  <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
+                  </svg>
+                </div>
+                <div class="space-y-2 max-w-md mx-auto">
+                  <h2 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+                    {r.successTitle}
+                  </h2>
+                  <p class="text-sm text-ink-muted leading-relaxed">
+                    {r.successSubtitle}
+                  </p>
+                </div>
+                <a
+                  href={adminOrigin}
+                  data-dashboard-link
+                  class="inline-flex items-center justify-center gap-2 rounded-full bg-obsidian px-7 py-3.5 text-sm font-semibold text-white hover:bg-obsidian-soft transition-colors"
+                >
+                  <span>{r.openDashboardBtn}</span>
+                  <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+                  </svg>
+                </a>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script
+    is:inline
+    define:vars={{
+      planDefaults,
+      labels: {
+        monthlyBilling: r.monthlyBilling,
+        annualBilling: r.annualBilling,
+        stepOf: r.stepOf,
+        showPassword: r.showPassword,
+        hidePassword: r.hidePassword,
+        submitBtn: r.submitBtn,
+        submittingBtn: r.submittingBtn,
+        errors: r.errors,
+      },
+    }}
+  >
+    (() => {
+      const root = document.querySelector('[data-register-root]');
+      if (!root) return;
+
+      const apiBase = root.getAttribute('data-api-base') || 'http://localhost:8088/api/v1';
+      const adminOrigin = root.getAttribute('data-admin-origin') || 'http://localhost:5173';
+      const pricingHref = root.getAttribute('data-pricing-href') || '/pricing/';
+      const DRAFT_KEY = 'arbah_onboarding_step1_v1';
+
+      const params = new URLSearchParams(window.location.search);
+      const planMap = new Map(planDefaults.map((p) => [p.id, p]));
+      let selectedPlanId = planMap.has(params.get('plan')) ? params.get('plan') : 'starter';
+      let selectedBilling = params.get('billing') === 'annual' ? 'annual' : 'monthly';
+      let selectedCategory = '';
+      let isSubmitting = false;
+
+      // Update summary card UI
+      const nameEl = root.querySelector('[data-summary-plan-name]');
+      const billEl = root.querySelector('[data-summary-billing-label]');
+      const priceBdi = root.querySelector('[data-summary-price] bdi');
+      const changePlanLink = root.querySelector('[data-change-plan-link]');
+
+      function renderPlanSummary() {
+        const plan = planMap.get(selectedPlanId) || planDefaults[0];
+        if (!plan) return;
+        if (nameEl) nameEl.textContent = `Arbah ${plan.name}`;
+        if (billEl) billEl.textContent = selectedBilling === 'annual' ? labels.annualBilling : labels.monthlyBilling;
+        if (priceBdi) priceBdi.textContent = selectedBilling === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+        if (changePlanLink) {
+          changePlanLink.setAttribute('href', `${pricingHref}?billing=${selectedBilling}`);
+        }
+      }
+      renderPlanSummary();
+
+      // Hydrate authoritative server prices without failing if API is unreachable during static browsing
+      fetch(`${apiBase}/plans`, { credentials: 'omit' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !Array.isArray(data.plans)) return;
+          for (const p of data.plans) {
+            if (!p || typeof p.id !== 'string') continue;
+            planMap.set(p.id, {
+              id: p.id,
+              name: String(p.name || p.id),
+              currency: String(p.currency_code || 'TND'),
+              monthlyPrice: String(Math.round(Number(p.monthly_price_millimes || 0) / 1000)),
+              annualPrice: String(Math.round(Number(p.annual_price_millimes || 0) / 1000)),
+            });
+          }
+          if (!planMap.has(selectedPlanId)) selectedPlanId = 'starter';
+          renderPlanSummary();
+        })
+        .catch(() => {
+          // Keep static fallback gracefully
+        });
+
+      const form = root.querySelector('[data-register-form]');
+      const storeNameInput = form.querySelector('#reg-store-name');
+      const phoneInput = form.querySelector('#reg-phone');
+      const fullNameInput = form.querySelector('#reg-full-name');
+      const emailInput = form.querySelector('#reg-email');
+      const passwordInput = form.querySelector('#reg-password');
+      const termsInput = form.querySelector('#reg-terms');
+      const formErr = root.querySelector('[data-form-error]');
+      const tiles = Array.from(root.querySelectorAll('[data-category-tile]'));
+
+      function selectCategory(catId) {
+        selectedCategory = catId;
+        tiles.forEach((tile) => {
+          const on = tile.getAttribute('data-category-tile') === catId;
+          tile.setAttribute('aria-checked', on ? 'true' : 'false');
+          tile.classList.toggle('border-obsidian', on);
+          tile.classList.toggle('bg-surface', on);
+          tile.classList.toggle('ring-1', on);
+          tile.classList.toggle('ring-obsidian', on);
+          tile.classList.toggle('border-hairline', !on);
+          tile.classList.toggle('bg-[#FAFBFD]', !on);
+          const check = tile.querySelector('[data-cat-check]');
+          if (check) {
+            check.classList.toggle('bg-obsidian', on);
+            check.classList.toggle('border-obsidian', on);
+            check.classList.toggle('text-white', on);
+            check.classList.toggle('bg-surface', !on);
+            check.classList.toggle('border-hairline', !on);
+            check.classList.toggle('text-transparent', !on);
+          }
+          const icon = tile.querySelector('[data-cat-icon]');
+          if (icon) {
+            icon.classList.toggle('text-ink', on);
+            icon.classList.toggle('text-ink-muted', !on);
+          }
+        });
+        clearFieldError('business_type');
+        saveDraft();
+      }
+
+      function saveDraft() {
+        try {
+          // NEVER store password or sensitive credentials in browser storage.
+          sessionStorage.setItem(
+            DRAFT_KEY,
+            JSON.stringify({
+              store_name: storeNameInput.value.trim(),
+              business_type: selectedCategory,
+              phone: phoneInput.value.trim(),
+            }),
+          );
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      // Restore non-sensitive Step 1 draft across refresh / Change plan round-trip
+      try {
+        const raw = sessionStorage.getItem(DRAFT_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (typeof saved.store_name === 'string') storeNameInput.value = saved.store_name;
+          if (typeof saved.phone === 'string') phoneInput.value = saved.phone;
+          if (typeof saved.business_type === 'string' && saved.business_type) {
+            selectCategory(saved.business_type);
+          }
+        }
+      } catch {
+        // ignore parse errors
+      }
+
+      tiles.forEach((tile) => {
+        tile.addEventListener('click', () => selectCategory(tile.getAttribute('data-category-tile') || ''));
+        tile.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            selectCategory(tile.getAttribute('data-category-tile') || '');
+          }
+        });
+      });
+
+      storeNameInput.addEventListener('input', () => {
+        clearFieldError('store_name');
+        saveDraft();
+      });
+      phoneInput.addEventListener('input', () => {
+        clearFieldError('phone');
+        saveDraft();
+      });
+      fullNameInput.addEventListener('input', () => clearFieldError('full_name'));
+      emailInput.addEventListener('input', () => clearFieldError('email'));
+      passwordInput.addEventListener('input', () => clearFieldError('password'));
+      termsInput.addEventListener('change', () => clearFieldError('terms'));
+
+      // Preserve query params when switching language on /register
+      document.querySelectorAll('[data-locale-switch]').forEach((a) => {
+        const base = a.getAttribute('href');
+        if (base) {
+          a.setAttribute('href', `${base}?plan=${encodeURIComponent(selectedPlanId)}&billing=${encodeURIComponent(selectedBilling)}`);
+        }
+      });
+
+      function showFieldError(field, message) {
+        const el = root.querySelector(`[data-err="${field}"]`);
+        if (el) {
+          el.textContent = message;
+          el.hidden = false;
+        }
+      }
+
+      function clearFieldError(field) {
+        const el = root.querySelector(`[data-err="${field}"]`);
+        if (el) {
+          el.textContent = '';
+          el.hidden = true;
+        }
+      }
+
+      function showFormError(msg) {
+        if (!formErr) return;
+        formErr.textContent = msg;
+        formErr.hidden = !msg;
+      }
+
+      function normalizeTnPhoneDigits(raw) {
+        const stripped = raw.replace(/[\s\-().]/g, '');
+        if (/^\+216[0-9]{8}$/.test(stripped)) return stripped;
+        if (/^00216[0-9]{8}$/.test(stripped)) return `+${stripped.slice(2)}`;
+        if (/^216[0-9]{8}$/.test(stripped)) return `+${stripped}`;
+        if (/^[0-9]{8}$/.test(stripped)) return `+216${stripped}`;
+        return null;
+      }
+
+      function goToStep(step) {
+        const p1 = root.querySelector('[data-step-panel="1"]');
+        const p2 = root.querySelector('[data-step-panel="2"]');
+        const ps = root.querySelector('[data-step-panel="success"]');
+        const i1 = root.querySelector('[data-ind-1]');
+        const i2 = root.querySelector('[data-ind-2]');
+        const l1 = root.querySelector('[data-ind-1-label]');
+        const l2 = root.querySelector('[data-ind-2-label]');
+        const counter = root.querySelector('[data-step-counter]');
+
+        showFormError('');
+        p1.hidden = step !== 1;
+        p2.hidden = step !== 2;
+        ps.hidden = step !== 'success';
+
+        if (step === 1) {
+          i1.classList.add('bg-obsidian', 'text-white');
+          i1.classList.remove('bg-[#10B981]');
+          i2.classList.remove('bg-obsidian', 'text-white');
+          i2.classList.add('bg-surface-soft', 'text-ink-muted');
+          l1.classList.add('text-ink');
+          l2.classList.remove('text-ink');
+          l2.classList.add('text-ink-muted');
+          if (counter) counter.textContent = labels.stepOf.replace('{step}', '1');
+        } else if (step === 2) {
+          i1.classList.remove('bg-obsidian');
+          i1.classList.add('bg-[#10B981]', 'text-white');
+          i2.classList.remove('bg-surface-soft', 'text-ink-muted');
+          i2.classList.add('bg-obsidian', 'text-white');
+          l2.classList.remove('text-ink-muted');
+          l2.classList.add('text-ink');
+          if (counter) counter.textContent = labels.stepOf.replace('{step}', '2');
+          window.setTimeout(() => fullNameInput.focus(), 50);
+        } else {
+          i2.classList.remove('bg-obsidian');
+          i2.classList.add('bg-[#10B981]', 'text-white');
+          if (counter) counter.textContent = '';
+        }
+      }
+
+      root.querySelector('[data-continue-btn]').addEventListener('click', () => {
+        let valid = true;
+        if (storeNameInput.value.trim().length < 2) {
+          showFieldError('store_name', labels.errors.storeNameRequired);
+          valid = false;
+        }
+        if (!selectedCategory) {
+          showFieldError('business_type', labels.errors.categoryRequired);
+          valid = false;
+        }
+        if (!normalizeTnPhoneDigits(phoneInput.value)) {
+          showFieldError('phone', labels.errors.phoneInvalid);
+          valid = false;
+        }
+        if (!valid) return;
+        saveDraft();
+        goToStep(2);
+      });
+
+      root.querySelector('[data-back-btn]').addEventListener('click', () => goToStep(1));
+
+      // Password visibility toggle
+      const togglePw = root.querySelector('[data-toggle-password]');
+      const eyeOpen = root.querySelector('[data-eye-open]');
+      const eyeClosed = root.querySelector('[data-eye-closed]');
+      togglePw.addEventListener('click', () => {
+        const show = passwordInput.type === 'password';
+        passwordInput.type = show ? 'text' : 'password';
+        togglePw.setAttribute('aria-label', show ? labels.hidePassword : labels.showPassword);
+        eyeOpen.classList.toggle('hidden', show);
+        eyeClosed.classList.toggle('hidden', !show);
+      });
+
+      const submitBtn = root.querySelector('[data-submit-btn]');
+      const submitSpinner = root.querySelector('[data-submit-spinner]');
+      const submitLabel = root.querySelector('[data-submit-label]');
+
+      function setLoading(loading) {
+        isSubmitting = loading;
+        submitBtn.disabled = loading;
+        submitSpinner.hidden = !loading;
+        submitLabel.textContent = loading ? labels.submittingBtn : labels.submitBtn;
+      }
+
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (isSubmitting) return;
+        showFormError('');
+
+        let valid = true;
+        const phoneNormalized = normalizeTnPhoneDigits(phoneInput.value);
+        if (storeNameInput.value.trim().length < 2 || !selectedCategory || !phoneNormalized) {
+          goToStep(1);
+          return;
+        }
+        if (fullNameInput.value.trim().length < 2) {
+          showFieldError('full_name', labels.errors.fullNameRequired);
+          valid = false;
+        }
+        const emailVal = emailInput.value.trim().toLowerCase();
+        if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+          showFieldError('email', labels.errors.emailInvalid);
+          valid = false;
+        }
+        const pwVal = passwordInput.value;
+        if (!pwVal.trim() || pwVal.length < 8 || pwVal.length > 128) {
+          showFieldError('password', labels.errors.passwordInvalid);
+          valid = false;
+        }
+        if (!termsInput.checked) {
+          showFieldError('terms', labels.errors.termsRequired);
+          valid = false;
+        }
+        if (!valid) return;
+
+        setLoading(true);
+        try {
+          // 1. Obtain signed double-submit CSRF cookie/token from the existing Go API.
+          const csrfRes = await fetch(`${apiBase}/auth/csrf`, {
+            method: 'GET',
+            credentials: 'include',
+          });
+          if (!csrfRes.ok) {
+            throw new Error('csrf_failed');
+          }
+          const csrfJson = await csrfRes.json();
+          const csrfToken = csrfJson && typeof csrfJson.csrf_token === 'string' ? csrfJson.csrf_token : '';
+          if (!csrfToken) {
+            throw new Error('csrf_failed');
+          }
+
+          // 2. Submit atomic merchant registration + tenant provisioning request.
+          const res = await fetch(`${apiBase}/onboarding/register`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': csrfToken,
+            },
+            body: JSON.stringify({
+              full_name: fullNameInput.value.trim(),
+              email: emailVal,
+              password: pwVal,
+              phone: phoneNormalized,
+              store_name: storeNameInput.value.trim(),
+              business_type: selectedCategory,
+              plan_id: selectedPlanId,
+              billing_interval: selectedBilling,
+            }),
+          });
+
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const code = payload?.error?.code;
+            if (res.status === 409 && code === 'email_exists') {
+              showFieldError('email', labels.errors.emailExists);
+              showFormError(labels.errors.emailExists);
+            } else if (res.status === 400 && code === 'invalid_plan') {
+              showFormError(labels.errors.invalidPlan);
+            } else if (res.status === 429) {
+              showFormError(labels.errors.rateLimited);
+            } else if (res.status === 503) {
+              showFormError(labels.errors.serverBusy);
+            } else {
+              showFormError(payload?.error?.message || labels.errors.genericError);
+            }
+            setLoading(false);
+            return;
+          }
+
+          try {
+            sessionStorage.removeItem(DRAFT_KEY);
+          } catch {
+            // ignore
+          }
+
+          // Validate server redirect_path strictly against UUID store path to prevent open redirects.
+          const rawPath = typeof payload?.redirect_path === 'string' ? payload.redirect_path : '';
+          const safePath = /^\/stores\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawPath)
+            ? rawPath
+            : '/stores';
+          const targetUrl = `${adminOrigin}${safePath}`;
+          const dashLink = root.querySelector('[data-dashboard-link]');
+          if (dashLink) dashLink.setAttribute('href', targetUrl);
+
+          goToStep('success');
+          window.setTimeout(() => {
+            window.location.assign(targetUrl);
+          }, 900);
+        } catch {
+          showFormError(labels.errors.networkError);
+          setLoading(false);
+        }
+      });
+    })();
+  </script>
+</MarketingLayout>

@@ -79,8 +79,8 @@ func TestLoadFromLookupDefaults(t *testing.T) {
 	if len(cfg.Auth.CSRFSecret) < 32 {
 		t.Errorf("Auth.CSRFSecret length = %d, want >= 32", len(cfg.Auth.CSRFSecret))
 	}
-	if len(cfg.CORS.AllowedOrigins) != 2 {
-		t.Errorf("CORS.AllowedOrigins = %v, want 2 default origins", cfg.CORS.AllowedOrigins)
+	if len(cfg.CORS.AllowedOrigins) != 3 {
+		t.Errorf("CORS.AllowedOrigins = %v, want 3 default origins", cfg.CORS.AllowedOrigins)
 	}
 }
 

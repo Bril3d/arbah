@@ -2,6 +2,7 @@
 import '@/styles/global.css';
 import type { MarketingCopy } from '@/i18n';
 import {
+  buildAdminLoginUrl,
   buildHreflangSet,
   getSiteUrl,
   localePath,
@@ -13,6 +14,7 @@ interface Props {
   basePath?: string;
   title?: string;
   description?: string;
+  minimalChrome?: boolean;
 }
 
 const {
@@ -20,6 +22,7 @@ const {
   basePath = '/',
   title = copy.meta.title,
   description = copy.meta.description,
+  minimalChrome = false,
 } = Astro.props;
 
 const siteUrl = getSiteUrl();
@@ -45,6 +48,9 @@ const jsonLd = JSON.stringify({
 
 const homeHref = localePath('/', copy.lang);
 const themesHref = localePath('/themes/', copy.lang);
+const pricingHref = localePath('/pricing/', copy.lang);
+const registerHref = localePath('/register/', copy.lang);
+const loginHref = buildAdminLoginUrl();
 ---
 
 <!doctype html>
@@ -92,13 +98,15 @@ const themesHref = localePath('/themes/', copy.lang);
           <span class="font-display text-lg font-extrabold tracking-tight text-ink">Arbah</span>
         </a>
 
-        <nav aria-label={copy.nav.menuLabel} class="hidden lg:flex items-center gap-8 text-sm font-medium text-ink-muted">
-          <a href={`${homeHref}#themes`} class="hover:text-ink transition-colors">{copy.nav.themes}</a>
-          <a href={`${homeHref}#platform`} class="hover:text-ink transition-colors">{copy.nav.platform}</a>
-          <a href={`${homeHref}#shipping`} class="hover:text-ink transition-colors">{copy.nav.operations}</a>
-          <a href={`${homeHref}#pricing`} class="hover:text-ink transition-colors">{copy.nav.pricing}</a>
-          <a href={`${homeHref}#faq`} class="hover:text-ink transition-colors">{copy.nav.faq}</a>
-        </nav>
+        {!minimalChrome && (
+          <nav aria-label={copy.nav.menuLabel} class="hidden lg:flex items-center gap-8 text-sm font-medium text-ink-muted">
+            <a href={`${homeHref}#themes`} class="hover:text-ink transition-colors">{copy.nav.themes}</a>
+            <a href={`${homeHref}#platform`} class="hover:text-ink transition-colors">{copy.nav.platform}</a>
+            <a href={`${homeHref}#shipping`} class="hover:text-ink transition-colors">{copy.nav.operations}</a>
+            <a href={pricingHref} class="hover:text-ink transition-colors">{copy.nav.pricing}</a>
+            <a href={`${homeHref}#faq`} class="hover:text-ink transition-colors">{copy.nav.faq}</a>
+          </nav>
+        )}
 
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="inline-flex items-center rounded-full border border-hairline bg-canvas p-0.5 text-xs font-semibold">
@@ -107,6 +115,7 @@ const themesHref = localePath('/themes/', copy.lang);
               return (
                 <a
                   href={localePath(basePath, loc)}
+                  data-locale-switch={loc}
                   aria-current={active ? 'page' : undefined}
                   class={`rounded-full px-2.5 py-1 uppercase transition-colors ${
                     active ? 'bg-obsidian text-white' : 'text-ink-muted hover:text-ink'
@@ -117,12 +126,22 @@ const themesHref = localePath('/themes/', copy.lang);
               );
             })}
           </div>
-          <a
-            href={`${homeHref}#themes`}
-            class="hidden sm:inline-flex items-center justify-center rounded-full bg-obsidian px-5 py-2.5 text-xs font-semibold text-white hover:bg-obsidian-soft transition-colors"
-          >
-            {copy.nav.cta}
-          </a>
+          {!minimalChrome && (
+            <>
+              <a
+                href={loginHref}
+                class="hidden sm:inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-semibold text-ink hover:text-accent transition-colors"
+              >
+                {copy.nav.login}
+              </a>
+              <a
+                href={registerHref}
+                class="inline-flex items-center justify-center rounded-full bg-obsidian px-4 sm:px-5 py-2.5 text-xs font-semibold text-white hover:bg-obsidian-soft transition-colors"
+              >
+                {copy.nav.cta}
+              </a>
+            </>
+          )}
         </div>
       </div>
     </header>
@@ -131,6 +150,7 @@ const themesHref = localePath('/themes/', copy.lang);
       <slot />
     </main>
 
+    {!minimalChrome && (
     <footer class="border-t border-hairline bg-surface">
       <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 grid gap-10 md:grid-cols-4">
         <div class="md:col-span-2 space-y-4">
@@ -146,7 +166,7 @@ const themesHref = localePath('/themes/', copy.lang);
           <ul class="space-y-2 text-ink-muted">
             <li><a href={`${homeHref}#platform`} class="hover:text-ink transition-colors">{copy.nav.platform}</a></li>
             <li><a href={`${homeHref}#shipping`} class="hover:text-ink transition-colors">{copy.nav.operations}</a></li>
-            <li><a href={`${homeHref}#pricing`} class="hover:text-ink transition-colors">{copy.nav.pricing}</a></li>
+            <li><a href={pricingHref} class="hover:text-ink transition-colors">{copy.nav.pricing}</a></li>
             <li><a href={`${homeHref}#faq`} class="hover:text-ink transition-colors">{copy.nav.faq}</a></li>
           </ul>
         </div>
@@ -155,6 +175,8 @@ const themesHref = localePath('/themes/', copy.lang);
           <h3 class="font-semibold text-ink">{copy.footer.themesHeading}</h3>
           <ul class="space-y-2 text-ink-muted">
             <li><a href={themesHref} class="hover:text-ink transition-colors">{copy.footer.allThemes}</a></li>
+            <li><a href={registerHref} class="hover:text-ink transition-colors">{copy.nav.cta}</a></li>
+            <li><a href={loginHref} class="hover:text-ink transition-colors">{copy.nav.login}</a></li>
             <li class="pt-1 flex gap-2">
               {SUPPORTED_LOCALES.map((loc) => (
                 <a href={localePath(basePath, loc)} class="uppercase text-xs font-semibold hover:text-ink">
@@ -172,5 +194,6 @@ const themesHref = localePath('/themes/', copy.lang);
         </div>
       </div>
     </footer>
+    )}
   </body>
 </html>

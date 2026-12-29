@@ -1,6 +1,6 @@
 ---
 import type { MarketingCopy } from '@/i18n';
-import { buildShowcaseUrl, getOnboardingAction } from '@/lib/site-config';
+import { buildShowcaseUrl, localePath } from '@/lib/site-config';
 import ThemeShowcase from './ThemeShowcase.astro';
 import ShippingSection from './ShippingSection.astro';
 import PricingSection from './PricingSection.astro';
@@ -10,10 +10,9 @@ interface Props {
 }
 
 const { copy } = Astro.props;
-const onboarding = getOnboardingAction();
 const motoDemoUrl = buildShowcaseUrl('moto', copy.lang);
 const pulseDemoUrl = buildShowcaseUrl('pulse', copy.lang);
-const primaryHref = onboarding.configured && onboarding.href ? onboarding.href : '#themes';
+const primaryHref = localePath('/register/', copy.lang);
 ---
 
 <!-- 1. Editorial Hero with Full-Bleed Studio Photography + Real Mobile Storefront Preview -->
@@ -379,7 +378,7 @@ const primaryHref = onboarding.configured && onboarding.href ? onboarding.href :
       </p>
       <div class="flex flex-wrap items-center gap-3 pt-1">
         <a
-          href="#themes"
+          href={primaryHref}
           class="inline-flex items-center justify-center rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-obsidian hover:bg-surface-soft transition-colors"
         >
           {copy.finalCta.primaryCta}

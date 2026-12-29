@@ -1,0 +1,42 @@
+---
+import type { MarketingCopy } from '@/i18n';
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import PricingSection from './PricingSection.astro';
+
+interface Props {
+  copy: MarketingCopy;
+}
+
+const { copy } = Astro.props;
+---
+
+<MarketingLayout
+  copy={copy}
+  basePath="/pricing/"
+  title={copy.meta.pricingTitle}
+  description={copy.meta.pricingDescription}
+>
+  <div class="pt-4">
+    <PricingSection copy={copy} />
+  </div>
+
+  <section class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pb-24">
+    <div class="text-center space-y-2 mb-8">
+      <p class="text-xs font-semibold uppercase tracking-wider text-accent">{copy.faq.eyebrow}</p>
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">{copy.faq.title}</h2>
+    </div>
+    <div class="space-y-3">
+      {copy.faq.items.slice(0, 4).map((item) => (
+        <details class="group rounded-2xl border border-hairline bg-surface px-6 py-4 bento-shadow">
+          <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-display font-semibold text-ink text-sm sm:text-base">
+            <span>{item.q}</span>
+            <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-soft text-ink-muted transition-transform group-open:rotate-45">
+              +
+            </span>
+          </summary>
+          <p class="pt-3 text-sm text-ink-muted leading-relaxed">{item.a}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+</MarketingLayout>

@@ -84,6 +84,7 @@ const (
 
 var defaultCORSAllowedOrigins = []string{
 	"http://localhost:4321",
+	"http://localhost:4322",
 	"http://localhost:5173",
 }
 

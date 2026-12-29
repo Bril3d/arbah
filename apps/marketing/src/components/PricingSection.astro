@@ -1,6 +1,6 @@
 ---
 import type { MarketingCopy } from '@/i18n';
-import { getOnboardingAction } from '@/lib/site-config';
+import { buildRegisterUrl } from '@/lib/site-config';
 
 interface Props {
   copy: MarketingCopy;
@@ -8,8 +8,6 @@ interface Props {
 
 const { copy } = Astro.props;
 const p = copy.pricing;
-const onboarding = getOnboardingAction();
-const ctaHref = onboarding.configured && onboarding.href ? onboarding.href : '#themes';
 ---
 
 <section id="pricing" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-20 lg:py-28 scroll-mt-20">
@@ -127,7 +125,10 @@ const ctaHref = onboarding.configured && onboarding.href ? onboarding.href : '#t
         </div>
 
         <a
-          href={ctaHref}
+          href={buildRegisterUrl(plan.id, 'monthly', copy.lang)}
+          data-plan-cta={plan.id}
+          data-href-monthly={buildRegisterUrl(plan.id, 'monthly', copy.lang)}
+          data-href-annual={buildRegisterUrl(plan.id, 'annual', copy.lang)}
           class={`inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold transition-colors ${
             plan.featured
               ? 'bg-white text-obsidian hover:bg-surface-soft'
@@ -157,6 +158,7 @@ const ctaHref = onboarding.configured && onboarding.href ? onboarding.href : '#t
       const btns = Array.from(toggle.querySelectorAll('[data-billing]'));
       const prices = Array.from(grid.querySelectorAll('[data-price-monthly]'));
       const notes = Array.from(grid.querySelectorAll('[data-billing-note]'));
+      const ctas = Array.from(grid.querySelectorAll('[data-plan-cta]'));
 
       function setMode(mode) {
         btns.forEach((b) => {
@@ -175,6 +177,29 @@ const ctaHref = onboarding.configured && onboarding.href ? onboarding.href : '#t
           const val = mode === 'annual' ? el.getAttribute('data-note-annual') : el.getAttribute('data-note-monthly');
           if (val) el.textContent = val;
         });
+        ctas.forEach((el) => {
+          const href = mode === 'annual' ? el.getAttribute('data-href-annual') : el.getAttribute('data-href-monthly');
+          if (href) el.setAttribute('href', href);
+        });
+        try {
+          const url = new URL(window.location.href);
+          if (url.pathname.includes('/pricing')) {
+            url.searchParams.set('billing', mode);
+            window.history.replaceState({}, '', url.toString());
+          }
+        } catch {
+          // ignore history errors
+        }
+      }
+
+      // Restore ?billing=annual if present on load
+      try {
+        const initialBilling = new URLSearchParams(window.location.search).get('billing');
+        if (initialBilling === 'annual') {
+          setMode('annual');
+        }
+      } catch {
+        // ignore URL parse errors
       }
 
       btns.forEach((btn) => {

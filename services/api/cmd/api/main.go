@@ -24,6 +24,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
 	"github.com/Bril3d/arbah/services/api/internal/modules/inventory"
 	"github.com/Bril3d/arbah/services/api/internal/modules/media"
+	"github.com/Bril3d/arbah/services/api/internal/modules/onboarding"
 	"github.com/Bril3d/arbah/services/api/internal/modules/orders"
 	"github.com/Bril3d/arbah/services/api/internal/modules/payments"
 	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
@@ -213,7 +214,8 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize identity repository", slog.Any("error", err))
 			return err
 		}
-		identitySvc, err := identity.NewService(repo, identity.NewPasswordHasherWithLimit(nil, cfg.Auth.Argon2MaxConcurrent, 0), identity.ServiceConfig{
+		identityHasher := identity.NewPasswordHasherWithLimit(nil, cfg.Auth.Argon2MaxConcurrent, 0)
+		identitySvc, err := identity.NewService(repo, identityHasher, identity.ServiceConfig{
 			SessionTTL:            cfg.Auth.SessionTTL,
 			SessionActivityWindow: cfg.Auth.SessionActivityWindow,
 		})
@@ -257,6 +259,33 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 		tenantsHandler, err := tenants.NewHandler(tenantsSvc, identitySvc, csrfMgr, cfg.Auth.SessionCookieName)
 		if err != nil {
 			logger.Error("failed to initialize tenants handler", slog.Any("error", err))
+			return err
+		}
+
+		onboardingRepo, err := onboarding.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize onboarding repository", slog.Any("error", err))
+			return err
+		}
+		onboardingSvc, err := onboarding.NewService(onboardingRepo, identityHasher, onboarding.ServiceConfig{
+			SessionTTL: cfg.Auth.SessionTTL,
+		})
+		if err != nil {
+			logger.Error("failed to initialize onboarding service", slog.Any("error", err))
+			return err
+		}
+		onboardingHandler, err := onboarding.NewHandler(
+			onboardingSvc,
+			onboarding.HandlerConfig{
+				SessionCookieName:   cfg.Auth.SessionCookieName,
+				SessionCookieSecure: cfg.Auth.SessionCookieSecure,
+				SessionTTL:          cfg.Auth.SessionTTL,
+			},
+			csrfMgr,
+			middleware.NewRateLimiter(cfg.Auth.RateLimitPerMinute, cfg.Auth.RateLimitBurst),
+		)
+		if err != nil {
+			logger.Error("failed to initialize onboarding handler", slog.Any("error", err))
 			return err
 		}
 
@@ -584,6 +613,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 		serverOpts = append(serverOpts,
 			server.WithV1Routes(authHandler),
 			server.WithV1Routes(tenantsHandler),
+			server.WithV1Routes(onboardingHandler),
 			server.WithV1Routes(storesHandler),
 			server.WithV1Routes(themesHandler),
 			server.WithV1Routes(catalogHandler),

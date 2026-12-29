@@ -1,4 +1,4 @@
-import type { Locale, ShowcaseThemeKey } from '@/lib/site-config';
+import type { BusinessCategoryId, Locale, PlanId, ShowcaseThemeKey } from '@/lib/site-config';
 
 export interface ThemeShowcaseItem {
   key: ShowcaseThemeKey;
@@ -22,6 +22,10 @@ export interface MarketingCopy {
     description: string;
     themesTitle: string;
     themesDescription: string;
+    pricingTitle: string;
+    pricingDescription: string;
+    registerTitle: string;
+    registerDescription: string;
   };
   nav: {
     themes: string;
@@ -29,6 +33,7 @@ export interface MarketingCopy {
     operations: string;
     pricing: string;
     faq: string;
+    login: string;
     cta: string;
     skipToContent: string;
     menuLabel: string;
@@ -125,7 +130,7 @@ export interface MarketingCopy {
     billedAnnual: string;
     footnote: string;
     plans: Array<{
-      id: 'starter' | 'growth' | 'business';
+      id: PlanId;
       name: string;
       description: string;
       badge?: string;
@@ -136,6 +141,64 @@ export interface MarketingCopy {
       ctaLabel: string;
       features: string[];
     }>;
+  };
+  register: {
+    sideHeadline: string;
+    sideSubtitle: string;
+    trustItems: string[];
+    planCardLabel: string;
+    changePlan: string;
+    monthlyBilling: string;
+    annualBilling: string;
+    activationNote: string;
+    stepOf: string;
+    step1Label: string;
+    step2Label: string;
+    step1Title: string;
+    step1Subtitle: string;
+    storeNameLabel: string;
+    storeNamePlaceholder: string;
+    categoryLabel: string;
+    categories: Array<{ id: BusinessCategoryId; label: string }>;
+    phoneLabel: string;
+    phonePlaceholder: string;
+    phoneHelper: string;
+    continueBtn: string;
+    step2Title: string;
+    step2Subtitle: string;
+    fullNameLabel: string;
+    fullNamePlaceholder: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    passwordLabel: string;
+    passwordPlaceholder: string;
+    passwordHint: string;
+    showPassword: string;
+    hidePassword: string;
+    termsPrefix: string;
+    backBtn: string;
+    submitBtn: string;
+    submittingBtn: string;
+    alreadyHaveAccount: string;
+    loginLink: string;
+    successTitle: string;
+    successSubtitle: string;
+    openDashboardBtn: string;
+    errors: {
+      storeNameRequired: string;
+      categoryRequired: string;
+      phoneInvalid: string;
+      fullNameRequired: string;
+      emailInvalid: string;
+      passwordInvalid: string;
+      termsRequired: string;
+      emailExists: string;
+      invalidPlan: string;
+      rateLimited: string;
+      serverBusy: string;
+      networkError: string;
+      genericError: string;
+    };
   };
   faq: {
     eyebrow: string;
@@ -168,6 +231,12 @@ const EN: MarketingCopy = {
     themesTitle: 'Storefront Themes — Arbah',
     themesDescription:
       'Explore Moto, Pulse, Atelier, and Maison storefront designs built for Tunisian brands in Arabic, French, and English.',
+    pricingTitle: 'Pricing — Arbah',
+    pricingDescription:
+      'Transparent TND plans with zero commission on Cash on Delivery orders and direct merchant carrier accounts.',
+    registerTitle: 'Create your store — Arbah',
+    registerDescription:
+      'Launch your branded Tunisian online store in minutes with Cash on Delivery, shipping integrations, and Arabic, French, and English storefronts.',
   },
   nav: {
     themes: 'Themes',
@@ -175,7 +244,8 @@ const EN: MarketingCopy = {
     operations: 'Shipping',
     pricing: 'Pricing',
     faq: 'FAQ',
-    cta: 'Explore themes',
+    login: 'Log in',
+    cta: 'Create store',
     skipToContent: 'Skip to main content',
     menuLabel: 'Main navigation',
   },
@@ -183,7 +253,7 @@ const EN: MarketingCopy = {
     title: 'Your online store. Built to reflect your brand.',
     subtitle:
       'Launch a distinctive storefront, manage products and orders, accept Cash on Delivery, and run your business from one unified platform built for Tunisia.',
-    primaryCta: 'Explore themes',
+    primaryCta: 'Create your store',
     secondaryCta: 'View live demo',
     highlights: ['Distinctive storefront themes', 'Cash on Delivery', 'Arabic, French & English'],
     heroImgAlt: 'Minimalist commercial studio arrangement with leather handbag, ceramic vessel, linen garment, sunglasses, and wrapped parcel on warm limestone',
@@ -420,7 +490,7 @@ const EN: MarketingCopy = {
         monthlyPrice: '49',
         annualPrice: '39',
         currency: 'TND',
-        ctaLabel: 'Explore themes',
+        ctaLabel: 'Get started',
         features: [
           '1 branded storefront with custom theme studio',
           'Products, variants, SKU & media optimization',
@@ -438,7 +508,7 @@ const EN: MarketingCopy = {
         monthlyPrice: '99',
         annualPrice: '79',
         currency: 'TND',
-        ctaLabel: 'Explore themes',
+        ctaLabel: 'Choose Growth',
         features: [
           'Everything in Starter',
           'First Delivery Group API v2 carrier integration',
@@ -455,7 +525,7 @@ const EN: MarketingCopy = {
         monthlyPrice: '199',
         annualPrice: '159',
         currency: 'TND',
-        ctaLabel: 'Explore themes',
+        ctaLabel: 'Choose Business',
         features: [
           'Everything in Growth',
           'Multiple isolated storefronts under one account',
@@ -465,6 +535,81 @@ const EN: MarketingCopy = {
         ],
       },
     ],
+  },
+  register: {
+    sideHeadline: 'Built for Tunisian brands ready to sell online.',
+    sideSubtitle:
+      'Set up your storefront, connect your own carrier account, and start managing Cash on Delivery orders from one calm workspace.',
+    trustItems: [
+      'Zero commission on Cash on Delivery orders',
+      'Arabic (RTL), French & English built in',
+      'Isolated merchant workspace & verified custom domains',
+    ],
+    planCardLabel: 'YOUR PLAN',
+    changePlan: 'Change plan',
+    monthlyBilling: 'Monthly billing',
+    annualBilling: 'Annual billing (-20%)',
+    activationNote: 'No payment charged today — plan activation happens after setup.',
+    stepOf: 'Step {step} of 2',
+    step1Label: 'Your store',
+    step2Label: 'Your account',
+    step1Title: 'Let’s build your store.',
+    step1Subtitle: 'Tell us a little about your business. We’ll prepare your workspace right away.',
+    storeNameLabel: 'Store name',
+    storeNamePlaceholder: 'e.g. Dar Amira',
+    categoryLabel: 'What do you sell?',
+    categories: [
+      { id: 'fashion', label: 'Clothing & Fashion' },
+      { id: 'electronics', label: 'Electronics' },
+      { id: 'food_groceries', label: 'Food & Groceries' },
+      { id: 'beauty_cosmetics', label: 'Beauty & Cosmetics' },
+      { id: 'home_living', label: 'Home & Living' },
+      { id: 'sports', label: 'Sports' },
+      { id: 'accessories', label: 'Accessories' },
+      { id: 'automotive', label: 'Automotive & Parts' },
+      { id: 'health_wellness', label: 'Health & Wellness' },
+      { id: 'gifts_handmade', label: 'Gifts & Handmade' },
+      { id: 'other', label: 'Other' },
+    ],
+    phoneLabel: 'Phone number',
+    phonePlaceholder: '22 123 456',
+    phoneHelper: 'We’ll use this to contact you about your store if needed.',
+    continueBtn: 'Continue',
+    step2Title: 'Create your merchant account.',
+    step2Subtitle: 'Sign in details for your private Arbah store console.',
+    fullNameLabel: 'Full name',
+    fullNamePlaceholder: 'e.g. Amira Ben Ali',
+    emailLabel: 'Email address',
+    emailPlaceholder: 'you@brand.tn',
+    passwordLabel: 'Password',
+    passwordPlaceholder: 'Create a strong password',
+    passwordHint: 'Use between 8 and 128 characters.',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+    termsPrefix: 'I understand my selected plan starts pending activation and agree to create an Arbah merchant workspace.',
+    backBtn: 'Back',
+    submitBtn: 'Create my store',
+    submittingBtn: 'Creating your store…',
+    alreadyHaveAccount: 'Already have a store?',
+    loginLink: 'Log in',
+    successTitle: 'Your store is ready.',
+    successSubtitle: 'Taking you to your merchant dashboard to customize your theme and add products.',
+    openDashboardBtn: 'Open dashboard',
+    errors: {
+      storeNameRequired: 'Enter a store name (at least 2 characters).',
+      categoryRequired: 'Choose what best describes what you sell.',
+      phoneInvalid: 'Enter a valid 8-digit Tunisian phone number (+216).',
+      fullNameRequired: 'Enter your full name (at least 2 characters).',
+      emailInvalid: 'Enter a valid email address.',
+      passwordInvalid: 'Password must be between 8 and 128 characters.',
+      termsRequired: 'Please confirm to create your merchant workspace.',
+      emailExists: 'An account with this email already exists. Try logging in instead.',
+      invalidPlan: 'The selected plan is no longer available. Please choose another plan.',
+      rateLimited: 'Too many attempts. Please wait a minute and try again.',
+      serverBusy: 'Our servers are busy right now. Please retry in a few seconds.',
+      networkError: 'Unable to reach Arbah right now. Check your connection and try again.',
+      genericError: 'Something went wrong while creating your store. Please try again.',
+    },
   },
   faq: {
     eyebrow: 'FAQ',
@@ -523,6 +668,12 @@ const FR: MarketingCopy = {
     themesTitle: 'Thèmes boutique — Arbah',
     themesDescription:
       'Découvrez les thèmes Moto, Pulse, Atelier et Maison conçus pour les marques tunisiennes en français, arabe et anglais.',
+    pricingTitle: 'Tarifs — Arbah',
+    pricingDescription:
+      'Des forfaits clairs en TND, sans commission sur le paiement à la livraison et avec vos propres comptes transporteur.',
+    registerTitle: 'Créer votre boutique — Arbah',
+    registerDescription:
+      'Lancez votre boutique en ligne tunisienne en quelques minutes avec paiement à la livraison et interface FR/AR/EN.',
   },
   nav: {
     themes: 'Thèmes',
@@ -530,7 +681,8 @@ const FR: MarketingCopy = {
     operations: 'Expédition',
     pricing: 'Tarifs',
     faq: 'FAQ',
-    cta: 'Découvrir les thèmes',
+    login: 'Connexion',
+    cta: 'Créer ma boutique',
     skipToContent: 'Aller au contenu principal',
     menuLabel: 'Navigation principale',
   },
@@ -538,7 +690,7 @@ const FR: MarketingCopy = {
     title: 'Votre boutique en ligne. À votre image.',
     subtitle:
       'Créez une vitrine distinctive, gérez vos produits et commandes, acceptez le paiement à la livraison et pilotez toute votre activité depuis une seule plateforme conçue pour la Tunisie.',
-    primaryCta: 'Découvrir les thèmes',
+    primaryCta: 'Créer ma boutique',
     secondaryCta: 'Voir la démo',
     highlights: ['Thèmes e-commerce soignés', 'Paiement à la livraison', 'Français, Arabe & Anglais'],
     heroImgAlt: 'Composition studio minimaliste avec sac en cuir, céramique artisanale, chemise en lin, lunettes et colis soigné sur pierre claire',
@@ -775,7 +927,7 @@ const FR: MarketingCopy = {
         monthlyPrice: '49',
         annualPrice: '39',
         currency: 'TND',
-        ctaLabel: 'Découvrir les thèmes',
+        ctaLabel: 'Commencer',
         features: [
           '1 boutique complète avec studio de thème',
           'Produits, variantes, SKU et optimisation médias',
@@ -793,7 +945,7 @@ const FR: MarketingCopy = {
         monthlyPrice: '99',
         annualPrice: '79',
         currency: 'TND',
-        ctaLabel: 'Découvrir les thèmes',
+        ctaLabel: 'Choisir Growth',
         features: [
           'Tout ce qui est inclus dans Starter',
           'Intégration First Delivery Group API v2',
@@ -810,7 +962,7 @@ const FR: MarketingCopy = {
         monthlyPrice: '199',
         annualPrice: '159',
         currency: 'TND',
-        ctaLabel: 'Découvrir les thèmes',
+        ctaLabel: 'Choisir Business',
         features: [
           'Tout ce qui est inclus dans Growth',
           'Plusieurs boutiques isolées sous un même compte',
@@ -820,6 +972,81 @@ const FR: MarketingCopy = {
         ],
       },
     ],
+  },
+  register: {
+    sideHeadline: 'Conçu pour les marques tunisiennes prêtes à vendre.',
+    sideSubtitle:
+      'Configurez votre vitrine, connectez votre transporteur et gérez vos commandes COD depuis un tableau de bord fluide.',
+    trustItems: [
+      'Zéro commission sur le paiement à la livraison',
+      'Français, Arabe (RTL) et Anglais natifs',
+      'Espace marchand isolé et domaines personnalisés vérifiés',
+    ],
+    planCardLabel: 'VOTRE FORFAIT',
+    changePlan: 'Changer de forfait',
+    monthlyBilling: 'Facturation mensuelle',
+    annualBilling: 'Facturation annuelle (-20 %)',
+    activationNote: 'Aucun débit aujourd’hui — l’activation du forfait se fait après configuration.',
+    stepOf: 'Étape {step} sur 2',
+    step1Label: 'Votre boutique',
+    step2Label: 'Votre compte',
+    step1Title: 'Créons votre boutique.',
+    step1Subtitle: 'Parlez-nous brièvement de votre activité. Nous préparons votre espace immédiatement.',
+    storeNameLabel: 'Nom de la boutique',
+    storeNamePlaceholder: 'ex. Dar Amira',
+    categoryLabel: 'Que vendez-vous ?',
+    categories: [
+      { id: 'fashion', label: 'Mode & Vêtements' },
+      { id: 'electronics', label: 'Électronique' },
+      { id: 'food_groceries', label: 'Épicerie & Alimentation' },
+      { id: 'beauty_cosmetics', label: 'Beauté & Cosmétiques' },
+      { id: 'home_living', label: 'Maison & Déco' },
+      { id: 'sports', label: 'Sport' },
+      { id: 'accessories', label: 'Accessoires' },
+      { id: 'automotive', label: 'Auto & Pièces' },
+      { id: 'health_wellness', label: 'Santé & Bien-être' },
+      { id: 'gifts_handmade', label: 'Cadeaux & Artisanat' },
+      { id: 'other', label: 'Autre' },
+    ],
+    phoneLabel: 'Numéro de téléphone',
+    phonePlaceholder: '22 123 456',
+    phoneHelper: 'Utilisé uniquement pour vous contacter au sujet de votre boutique si besoin.',
+    continueBtn: 'Continuer',
+    step2Title: 'Créez votre compte marchand.',
+    step2Subtitle: 'Vos identifiants d’accès à la console privée Arbah.',
+    fullNameLabel: 'Nom complet',
+    fullNamePlaceholder: 'ex. Amira Ben Ali',
+    emailLabel: 'Adresse e-mail',
+    emailPlaceholder: 'vous@marque.tn',
+    passwordLabel: 'Mot de passe',
+    passwordPlaceholder: 'Créez un mot de passe robuste',
+    passwordHint: 'Utilisez entre 8 et 128 caractères.',
+    showPassword: 'Afficher le mot de passe',
+    hidePassword: 'Masquer le mot de passe',
+    termsPrefix: 'Je comprends que mon forfait démarre en attente d’activation et j’accepte de créer un espace marchand Arbah.',
+    backBtn: 'Retour',
+    submitBtn: 'Créer ma boutique',
+    submittingBtn: 'Création en cours…',
+    alreadyHaveAccount: 'Vous avez déjà une boutique ?',
+    loginLink: 'Se connecter',
+    successTitle: 'Votre boutique est prête.',
+    successSubtitle: 'Redirection vers votre tableau de bord pour personnaliser votre thème et ajouter vos produits.',
+    openDashboardBtn: 'Ouvrir le tableau de bord',
+    errors: {
+      storeNameRequired: 'Saisissez un nom de boutique (2 caractères minimum).',
+      categoryRequired: 'Sélectionnez la catégorie qui correspond à votre activité.',
+      phoneInvalid: 'Saisissez un numéro tunisien valide à 8 chiffres (+216).',
+      fullNameRequired: 'Saisissez votre nom complet (2 caractères minimum).',
+      emailInvalid: 'Saisissez une adresse e-mail valide.',
+      passwordInvalid: 'Le mot de passe doit contenir entre 8 et 128 caractères.',
+      termsRequired: 'Veuillez confirmer pour créer votre espace marchand.',
+      emailExists: 'Un compte existe déjà avec cet e-mail. Essayez de vous connecter.',
+      invalidPlan: 'Le forfait sélectionné n’est plus disponible. Veuillez en choisir un autre.',
+      rateLimited: 'Trop de tentatives. Veuillez patienter une minute avant de réessayer.',
+      serverBusy: 'Le service est momentanément sollicité. Réessayez dans quelques secondes.',
+      networkError: 'Impossible de joindre Arbah. Vérifiez votre connexion et réessayez.',
+      genericError: 'Une erreur est survenue lors de la création. Veuillez réessayer.',
+    },
   },
   faq: {
     eyebrow: 'FAQ',
@@ -878,6 +1105,12 @@ const AR: MarketingCopy = {
     themesTitle: 'قوالب المتاجر — أرباح',
     themesDescription:
       'استعرض قوالب Moto وPulse وAtelier وMaison المصممة للعلامات التجارية التونسية بالعربية والفرنسية والإنجليزية.',
+    pricingTitle: 'الأسعار — أرباح',
+    pricingDescription:
+      'باقات شفافة بالدينار التونسي بدون أي عمولة على الدفع عند الاستلام ومع حساباتك الخاصة لشركات التوصيل.',
+    registerTitle: 'أنشئ متجرك — أرباح',
+    registerDescription:
+      'أطلق متجرك الإلكتروني التونسي في دقائق مع الدفع عند الاستلام وربط الشحن وواجهات بالعربية والفرنسية والإنجليزية.',
   },
   nav: {
     themes: 'القوالب',
@@ -885,7 +1118,8 @@ const AR: MarketingCopy = {
     operations: 'الشحن',
     pricing: 'الأسعار',
     faq: 'الأسئلة',
-    cta: 'اكتشف القوالب',
+    login: 'دخول',
+    cta: 'أنشئ متجرك',
     skipToContent: 'تخطَّ إلى المحتوى الرئيسي',
     menuLabel: 'التنقل الرئيسي',
   },
@@ -893,7 +1127,7 @@ const AR: MarketingCopy = {
     title: 'متجرك الإلكتروني. بهوية تعكس علامتك.',
     subtitle:
       'أنشئ واجهة متجر مميزة، أدر المنتجات والطلبات، استقبل الدفع عند الاستلام، وتابع مبيعاتك بالكامل من منصة واحدة مصممة لتونس.',
-    primaryCta: 'اكتشف القوالب',
+    primaryCta: 'أنشئ متجرك',
     secondaryCta: 'شاهد العرض المباشر',
     highlights: ['قوالب متاجر احترافية', 'الدفع عند الاستلام', 'عربية وفرنسية وإنجليزية'],
     heroImgAlt: 'تنسيق تجاري أنيق يضم حقيبة جلدية وخزفًا يدويًا وقميصًا من الكتان ونظارة شمسية وصندوق شحن على حجر دافئ',
@@ -1130,7 +1364,7 @@ const AR: MarketingCopy = {
         monthlyPrice: '49',
         annualPrice: '39',
         currency: 'TND',
-        ctaLabel: 'اكتشف القوالب',
+        ctaLabel: 'ابدأ الآن',
         features: [
           'متجر واحد مع محرر القوالب وتخصيص الهوية',
           'المنتجات والمتغيرات وSKU وتحسين الصور تلقائيًا',
@@ -1148,7 +1382,7 @@ const AR: MarketingCopy = {
         monthlyPrice: '99',
         annualPrice: '79',
         currency: 'TND',
-        ctaLabel: 'اكتشف القوالب',
+        ctaLabel: 'اختر Growth',
         features: [
           'كل مميزات باقة Starter',
           'ربط مباشر مع First Delivery Group API v2',
@@ -1165,7 +1399,7 @@ const AR: MarketingCopy = {
         monthlyPrice: '199',
         annualPrice: '159',
         currency: 'TND',
-        ctaLabel: 'اكتشف القوالب',
+        ctaLabel: 'اختر Business',
         features: [
           'كل مميزات باقة Growth',
           'عدة متاجر مستقلة تحت حساب واحد',
@@ -1175,6 +1409,81 @@ const AR: MarketingCopy = {
         ],
       },
     ],
+  },
+  register: {
+    sideHeadline: 'مصممة للعلامات التجارية التونسية الجاهزة للبيع.',
+    sideSubtitle:
+      'جهّز واجهة متجرك، اربط حساب شركة التوصيل الخاصة بك، وأدر طلبات الدفع عند الاستلام من لوحة تحكم واحدة.',
+    trustItems: [
+      'بدون أي عمولة على طلبات الدفع عند الاستلام',
+      'دعم أصيل للعربية (RTL) والفرنسية والإنجليزية',
+      'مساحة متجر معزولة ونطاقات مخصصة موثّقة',
+    ],
+    planCardLabel: 'الباقة المختارة',
+    changePlan: 'تغيير الباقة',
+    monthlyBilling: 'دفع شهري',
+    annualBilling: 'دفع سنوي (-20%)',
+    activationNote: 'لا يتم خصم أي مبلغ اليوم — يتم تفعيل الباقة بعد إعداد متجرك.',
+    stepOf: 'الخطوة {step} من 2',
+    step1Label: 'متجرك',
+    step2Label: 'حسابك',
+    step1Title: 'لنبدأ ببناء متجرك.',
+    step1Subtitle: 'أخبرنا قليلاً عن نشاطك التجاري وسنجهّز مساحتك فورًا.',
+    storeNameLabel: 'اسم المتجر',
+    storeNamePlaceholder: 'مثال: دار أميرة',
+    categoryLabel: 'ماذا تبيع؟',
+    categories: [
+      { id: 'fashion', label: 'ملابس وأزياء' },
+      { id: 'electronics', label: 'إلكترونيات' },
+      { id: 'food_groceries', label: 'مواد غذائية' },
+      { id: 'beauty_cosmetics', label: 'تجميل وعناية' },
+      { id: 'home_living', label: 'منزل وديكور' },
+      { id: 'sports', label: 'رياضة' },
+      { id: 'accessories', label: 'إكسسوارات' },
+      { id: 'automotive', label: 'سيارات وقطع غيار' },
+      { id: 'health_wellness', label: 'صحة وعافية' },
+      { id: 'gifts_handmade', label: 'هدايا وحرف يدوية' },
+      { id: 'other', label: 'أخرى' },
+    ],
+    phoneLabel: 'رقم الهاتف',
+    phonePlaceholder: '22 123 456',
+    phoneHelper: 'نستخدمه للتواصل معك بخصوص متجرك عند الحاجة فقط.',
+    continueBtn: 'متابعة',
+    step2Title: 'أنشئ حساب التاجر الخاص بك.',
+    step2Subtitle: 'بيانات الدخول إلى لوحة تحكم متجرك على أرباح.',
+    fullNameLabel: 'الاسم الكامل',
+    fullNamePlaceholder: 'مثال: أميرة بن علي',
+    emailLabel: 'البريد الإلكتروني',
+    emailPlaceholder: 'you@brand.tn',
+    passwordLabel: 'كلمة المرور',
+    passwordPlaceholder: 'اختر كلمة مرور قوية',
+    passwordHint: 'استخدم من 8 إلى 128 حرفًا.',
+    showPassword: 'إظهار كلمة المرور',
+    hidePassword: 'إخفاء كلمة المرور',
+    termsPrefix: 'أفهم أن الباقة المختارة تبدأ بحالة قيد التفعيل وأوافق على إنشاء مساحة متجر أرباح.',
+    backBtn: 'رجوع',
+    submitBtn: 'أنشئ متجري',
+    submittingBtn: 'جارٍ إنشاء متجرك…',
+    alreadyHaveAccount: 'لديك متجر بالفعل؟',
+    loginLink: 'تسجيل الدخول',
+    successTitle: 'متجرك جاهز الآن.',
+    successSubtitle: 'جارٍ تحويلك إلى لوحة التحكم لتخصيص القالب وإضافة منتجاتك.',
+    openDashboardBtn: 'افتح لوحة التحكم',
+    errors: {
+      storeNameRequired: 'أدخل اسم المتجر (حرفان على الأقل).',
+      categoryRequired: 'اختر النشاط الأقرب لما تبيعه.',
+      phoneInvalid: 'أدخل رقم هاتف تونسي صحيح من 8 أرقام (+216).',
+      fullNameRequired: 'أدخل اسمك الكامل (حرفان على الأقل).',
+      emailInvalid: 'أدخل بريدًا إلكترونيًا صحيحًا.',
+      passwordInvalid: 'يجب أن تتراوح كلمة المرور بين 8 و128 حرفًا.',
+      termsRequired: 'يرجى التأكيد للمتابعة وإنشاء متجرك.',
+      emailExists: 'يوجد حساب مسجل بهذا البريد بالفعل. جرّب تسجيل الدخول.',
+      invalidPlan: 'الباقة المختارة غير متاحة حاليًا. اختر باقة أخرى.',
+      rateLimited: 'محاولات كثيرة. انتظر دقيقة وحاول مجددًا.',
+      serverBusy: 'الخدمة مشغولة حاليًا. يرجى المحاولة بعد ثوانٍ.',
+      networkError: 'تعذر الاتصال بأرباح. تحقق من اتصالك بالإنترنت وأعد المحاولة.',
+      genericError: 'حدث خطأ أثناء إنشاء متجرك. يرجى المحاولة مرة أخرى.',
+    },
   },
   faq: {
     eyebrow: 'الأسئلة الشائعة',
