@@ -34,11 +34,12 @@ type ProvisionParams struct {
 	ExpiresAt       time.Time
 }
 
-// Repository defines plan catalog reads and atomic merchant provisioning.
+// Repository defines plan catalog reads and atomic merchant/store provisioning.
 type Repository interface {
 	ListActivePlans(ctx context.Context) ([]Plan, error)
 	GetActivePlan(ctx context.Context, planID string) (Plan, error)
 	ProvisionMerchant(ctx context.Context, p ProvisionParams) (RegisterMerchantResult, error)
+	ProvisionAdditionalStore(ctx context.Context, userID string, p ProvisionParams) (CreateAdditionalStoreResult, error)
 }
 
 // PostgresRepository implements Repository with FORCE RLS tenant scoping.
@@ -246,6 +247,109 @@ func (r *PostgresRepository) ProvisionMerchant(ctx context.Context, p ProvisionP
 
 	return RegisterMerchantResult{
 		User:         user,
+		Tenant:       tenant,
+		Store:        store,
+		Subscription: sub,
+		RedirectPath: "/stores/" + store.ID,
+	}, nil
+}
+
+// ProvisionAdditionalStore atomically creates a new tenant, store, owner membership
+// for the existing authenticated userID, store settings, and pending_activation subscription.
+// Creates NO new user or duplicate email and NEVER bypasses FORCE RLS.
+func (r *PostgresRepository) ProvisionAdditionalStore(ctx context.Context, userID string, p ProvisionParams) (CreateAdditionalStoreResult, error) {
+	tx, err := r.db.Pool().Begin(ctx)
+	if err != nil {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("begin additional store tx: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback(context.WithoutCancel(ctx))
+		}
+	}()
+
+	var activePlanID string
+	if err := tx.QueryRow(ctx, `
+		SELECT id FROM public.plans WHERE id = $1 AND active = true
+	`, p.PlanID).Scan(&activePlanID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return CreateAdditionalStoreResult{}, ErrInvalidPlan
+		}
+		return CreateAdditionalStoreResult{}, fmt.Errorf("verify plan in tx: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		SELECT set_config('app.current_tenant_id', $1, true),
+		       set_config('app.current_user_id', $2, true),
+		       set_config('app.current_store_id', '', true)
+	`, p.TenantID, userID); err != nil {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("set rls context: %w", err)
+	}
+
+	var tenant TenantSummary
+	err = tx.QueryRow(ctx, `
+		INSERT INTO public.tenants (id, name, slug, status)
+		VALUES ($1::uuid, $2, $3, 'active')
+		RETURNING id::text, name, slug, status
+	`, p.TenantID, p.StoreName, p.Slug).Scan(&tenant.ID, &tenant.Name, &tenant.Slug, &tenant.Status)
+	if err != nil {
+		if isUniqueViolation(err, "tenants_slug_unique") {
+			return CreateAdditionalStoreResult{}, ErrConflict
+		}
+		return CreateAdditionalStoreResult{}, fmt.Errorf("insert tenant: %w", err)
+	}
+
+	var store StoreSummary
+	var rawCur string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO public.stores (id, tenant_id, name, slug, status, currency_code, time_zone)
+		VALUES ($1::uuid, $2::uuid, $3, $4, 'active', $5, $6)
+		RETURNING id::text, name, slug, status, currency_code, time_zone
+	`, p.StoreID, p.TenantID, p.StoreName, p.Slug, p.CurrencyCode, p.TimeZone).Scan(
+		&store.ID, &store.Name, &store.Slug, &store.Status, &rawCur, &store.TimeZone,
+	)
+	if err != nil {
+		if isUniqueViolation(err, "stores_tenant_slug_unique") {
+			return CreateAdditionalStoreResult{}, ErrConflict
+		}
+		return CreateAdditionalStoreResult{}, fmt.Errorf("insert store: %w", err)
+	}
+	store.CurrencyCode = strings.TrimSpace(rawCur)
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.store_memberships (tenant_id, store_id, user_id, role)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'owner')
+	`, p.TenantID, store.ID, userID); err != nil {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("insert owner membership: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.store_settings (store_id, tenant_id, settings)
+		VALUES ($1::uuid, $2::uuid, jsonb_build_object('business_type', $3::text, 'contact_phone', $4::text))
+	`, store.ID, p.TenantID, p.BusinessType, p.Phone); err != nil {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("insert store settings: %w", err)
+	}
+
+	var sub SubscriptionSummary
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO public.tenant_subscriptions (
+			tenant_id, selected_plan_id, selected_billing_interval, status, business_type, contact_phone
+		)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6)
+		RETURNING selected_plan_id, selected_billing_interval, status, business_type
+	`, p.TenantID, activePlanID, p.BillingInterval, StatusPendingActivation, p.BusinessType, p.Phone).Scan(
+		&sub.PlanID, &sub.BillingInterval, &sub.Status, &sub.BusinessType,
+	); err != nil {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("insert tenant subscription: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("commit additional store tx: %w", err)
+	}
+	committed = true
+
+	return CreateAdditionalStoreResult{
 		Tenant:       tenant,
 		Store:        store,
 		Subscription: sub,

@@ -5,7 +5,7 @@ import { ApiError } from './api-client';
 import { useAuth } from './auth-context';
 import { canManageOwnership, canManageStore, canOperateStore } from './rbac';
 import { rememberStore } from './store-registry';
-import type { Store, StoreRole } from './types';
+import type { Store, StoreRole, UserStoreSummary } from './types';
 
 interface StoreSessionValue {
   store: Store;
@@ -13,7 +13,7 @@ interface StoreSessionValue {
   canManage: boolean;
   canOperate: boolean;
   canOwn: boolean;
-  tenantStores: Store[];
+  tenantStores: UserStoreSummary[];
 }
 
 const StoreContext = createContext<StoreSessionValue | null>(null);
@@ -53,18 +53,11 @@ export function StoreProvider({
     retry: false,
   });
 
-  const tenantStoresQuery = useQuery({
-    queryKey: ['tenant', store?.tenant_id, 'stores'],
-    queryFn: async () => {
-      if (!store) return [];
-      try {
-        const res = await adminApi.listTenantStores(store.tenant_id);
-        return res.stores;
-      } catch {
-        return [store];
-      }
-    },
+  const accessibleStoresQuery = useQuery({
+    queryKey: ['auth', 'stores', user?.id],
+    queryFn: () => adminApi.listMyStores(),
     enabled: Boolean(user && store),
+    staleTime: 30_000,
   });
 
   useEffect(() => {
@@ -128,7 +121,18 @@ export function StoreProvider({
     canManage: canManageStore(resolvedRole),
     canOperate: canOperateStore(resolvedRole),
     canOwn: canManageOwnership(resolvedRole),
-    tenantStores: tenantStoresQuery.data ?? [store],
+    tenantStores:
+      accessibleStoresQuery.data?.stores && Array.isArray(accessibleStoresQuery.data.stores)
+        ? accessibleStoresQuery.data.stores
+        : [
+            {
+              ...store,
+              tenant_name: store.name,
+              tenant_slug: store.slug,
+              tenant_status: 'active',
+              role: resolvedRole === 'admin' || resolvedRole === 'staff' ? resolvedRole : 'owner',
+            },
+          ],
   };
 
   return <StoreContext.Provider value={value}>{children(value)}</StoreContext.Provider>;

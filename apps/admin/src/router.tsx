@@ -156,6 +156,9 @@ const protectedRoute = createRoute({
 const storesIndexRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/stores',
+  validateSearch: (raw: Record<string, unknown>): { tab?: 'select' | 'create' } => ({
+    tab: raw.tab === 'create' ? 'create' : raw.tab === 'select' ? 'select' : undefined,
+  }),
   component: StoreSelectorPage,
 });
 

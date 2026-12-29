@@ -75,6 +75,21 @@ func (f *fakeRepo) ProvisionMerchant(_ context.Context, p ProvisionParams) (Regi
 	}, nil
 }
 
+func (f *fakeRepo) ProvisionAdditionalStore(_ context.Context, userID string, p ProvisionParams) (CreateAdditionalStoreResult, error) {
+	f.lastParams = p
+	return CreateAdditionalStoreResult{
+		Tenant: TenantSummary{ID: p.TenantID, Name: p.StoreName, Slug: p.Slug, Status: "active"},
+		Store:  StoreSummary{ID: p.StoreID, Name: p.StoreName, Slug: p.Slug, Status: "active", CurrencyCode: p.CurrencyCode, TimeZone: p.TimeZone},
+		Subscription: SubscriptionSummary{
+			PlanID:          p.PlanID,
+			BillingInterval: p.BillingInterval,
+			Status:          StatusPendingActivation,
+			BusinessType:    p.BusinessType,
+		},
+		RedirectPath: "/stores/" + p.StoreID,
+	}, nil
+}
+
 func fastTestHasher() *identity.PasswordHasher {
 	return identity.NewPasswordHasher(&argon2id.Params{
 		Memory:      1024,
@@ -207,7 +222,7 @@ func TestHandlerCSRFStrictJSONAndEntitlementProtection(t *testing.T) {
 		t.Fatal(err)
 	}
 	csrf := middleware.NewCSRFManager("arbah_csrf", "0123456789abcdef0123456789abcdef", false, time.Hour, []string{"http://localhost:4322"})
-	h, err := NewHandler(svc, HandlerConfig{SessionCookieName: "arbah_session", SessionCookieSecure: false, SessionTTL: time.Hour}, csrf, middleware.NewRateLimiter(60, 10))
+	h, err := NewHandler(svc, nil, HandlerConfig{SessionCookieName: "arbah_session", SessionCookieSecure: false, SessionTTL: time.Hour}, csrf, middleware.NewRateLimiter(60, 10))
 	if err != nil {
 		t.Fatal(err)
 	}

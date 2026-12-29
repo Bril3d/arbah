@@ -83,6 +83,25 @@ type RegisterMerchantInput struct {
 	BillingInterval string
 }
 
+// CreateAdditionalStoreInput contains raw inputs for an already-authenticated merchant
+// creating another store & tenant under their existing user account.
+// Ownership is ALWAYS derived strictly from the server-verified session principal.
+type CreateAdditionalStoreInput struct {
+	Phone           string
+	StoreName       string
+	BusinessType    string
+	PlanID          string
+	BillingInterval string
+}
+
+// CreateAdditionalStoreResult returns the new tenant, store, pending_activation subscription, and safe redirect path.
+type CreateAdditionalStoreResult struct {
+	Tenant       TenantSummary       `json:"tenant"`
+	Store        StoreSummary        `json:"store"`
+	Subscription SubscriptionSummary `json:"subscription"`
+	RedirectPath string              `json:"redirect_path"`
+}
+
 // UserSummary is the safe public subset of a newly created user account.
 type UserSummary struct {
 	ID        string    `json:"id"`

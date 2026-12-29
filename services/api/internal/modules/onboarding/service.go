@@ -164,3 +164,83 @@ func (s *Service) RegisterMerchant(ctx context.Context, input RegisterMerchantIn
 
 	return RegisterMerchantResult{}, ErrConflict
 }
+
+// CreateAdditionalStore validates inputs and atomically provisions another tenant & store
+// owned by the already-authenticated userID. Creates NO new user account and ALWAYS sets
+// subscription status to pending_activation.
+func (s *Service) CreateAdditionalStore(ctx context.Context, userID string, input CreateAdditionalStoreInput) (CreateAdditionalStoreResult, error) {
+	normUserID, ok := stores.NormalizeUUID(userID)
+	if !ok {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("%w: valid authenticated user is required", ErrInvalidInput)
+	}
+	storeName, err := stores.NormalizeName(input.StoreName, "store_name")
+	if err != nil {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if len([]rune(storeName)) < 2 {
+		return CreateAdditionalStoreResult{}, fmt.Errorf("%w: store_name must be at least 2 characters", ErrInvalidInput)
+	}
+	businessType, err := NormalizeBusinessType(input.BusinessType)
+	if err != nil {
+		return CreateAdditionalStoreResult{}, err
+	}
+	phone, err := NormalizePhone(input.Phone)
+	if err != nil {
+		return CreateAdditionalStoreResult{}, err
+	}
+	billing, err := NormalizeBillingInterval(input.BillingInterval)
+	if err != nil {
+		return CreateAdditionalStoreResult{}, err
+	}
+
+	planID := strings.ToLower(strings.TrimSpace(input.PlanID))
+	if planID == "" {
+		planID = "starter"
+	}
+	if _, err := s.repo.GetActivePlan(ctx, planID); err != nil {
+		return CreateAdditionalStoreResult{}, err
+	}
+
+	baseSlug := GenerateBaseSlug(storeName)
+	for attempt := 0; attempt < maxSlugAttempts; attempt++ {
+		slug := baseSlug
+		if attempt > 0 {
+			suffix, sErr := randomHexSuffix(2)
+			if sErr != nil {
+				return CreateAdditionalStoreResult{}, sErr
+			}
+			slug = fmt.Sprintf("%s-%s", baseSlug, suffix)
+		}
+
+		tenantID, tErr := stores.NewUUIDv4()
+		if tErr != nil {
+			return CreateAdditionalStoreResult{}, tErr
+		}
+		storeID, stErr := stores.NewUUIDv4()
+		if stErr != nil {
+			return CreateAdditionalStoreResult{}, stErr
+		}
+
+		res, pErr := s.repo.ProvisionAdditionalStore(ctx, normUserID, ProvisionParams{
+			TenantID:        tenantID,
+			StoreID:         storeID,
+			Phone:           phone,
+			StoreName:       storeName,
+			Slug:            slug,
+			BusinessType:    businessType,
+			PlanID:          planID,
+			BillingInterval: billing,
+			CurrencyCode:    DefaultCurrencyCode,
+			TimeZone:        DefaultTimeZone,
+		})
+		if pErr == nil {
+			return res, nil
+		}
+		if errors.Is(pErr, ErrConflict) {
+			continue
+		}
+		return CreateAdditionalStoreResult{}, pErr
+	}
+
+	return CreateAdditionalStoreResult{}, ErrConflict
+}

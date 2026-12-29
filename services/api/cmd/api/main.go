@@ -276,6 +276,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 		}
 		onboardingHandler, err := onboarding.NewHandler(
 			onboardingSvc,
+			identitySvc,
 			onboarding.HandlerConfig{
 				SessionCookieName:   cfg.Auth.SessionCookieName,
 				SessionCookieSecure: cfg.Auth.SessionCookieSecure,

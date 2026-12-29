@@ -34,6 +34,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, InlineBanner, LoadingRows, PageHeader } from '@/components/shared/ui-states';
+import { OnboardingChecklist } from '@/components/onboarding/OnboardingChecklist';
 
 type RangePreset = '7d' | '30d' | '90d' | 'ytd' | 'custom';
 
@@ -225,6 +226,8 @@ export function OverviewPage() {
           </div>
         }
       />
+
+      <OnboardingChecklist storeId={store.id} storeName={store.name} canManage={canManage} />
 
       {!canManage ? (
         <InlineBanner

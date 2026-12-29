@@ -74,6 +74,34 @@ export const adminApi = {
   logout: () => apiRequest<{ status: string }>('/auth/logout', { method: 'POST', skipAuthRedirect: true }),
 
   // Tenants & Stores
+  listPlans: () =>
+    apiRequest<{
+      plans: Array<{
+        id: 'starter' | 'growth' | 'pro' | 'business';
+        name: string;
+        description: string;
+        currency_code: string;
+        monthly_price_millimes: number;
+        annual_price_millimes: number;
+        sort_order: number;
+      }>;
+    }>('/plans'),
+  createAdditionalStore: (payload: {
+    store_name: string;
+    business_type: string;
+    phone: string;
+    plan_id: string;
+    billing_interval: 'monthly' | 'annual';
+  }) =>
+    apiRequest<{
+      tenant: { id: string; name: string; slug: string; status: string };
+      store: Store;
+      subscription: { plan_id: string; billing_interval: string; status: string; business_type: string };
+      redirect_path: string;
+    }>('/onboarding/stores', {
+      method: 'POST',
+      body: payload,
+    }),
   onboardTenant: (payload: {
     tenant_name: string;
     tenant_slug: string;

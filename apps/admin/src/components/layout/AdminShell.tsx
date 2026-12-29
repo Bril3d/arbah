@@ -124,29 +124,46 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-60">
-            <DropdownMenuLabel>{t('common.nav.storesInTenant')}</DropdownMenuLabel>
-            {tenantStores.map((st) => (
-              <DropdownMenuItem
-                key={st.id}
-                onSelect={() => {
-                  setMobileOpen(false);
-                  void navigate({ to: '/stores/$storeId', params: { storeId: st.id } });
-                }}
-              >
-                <span className="flex-1 truncate">{st.name}</span>
-                {st.id === store.id && <Check className="h-3.5 w-3.5 text-primary" />}
-              </DropdownMenuItem>
-            ))}
+          <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuLabel>Your stores</DropdownMenuLabel>
+            {tenantStores.map((st) => {
+              const suspended = st.status !== 'active' || st.tenant_status !== 'active';
+              return (
+                <DropdownMenuItem
+                  key={st.id}
+                  onSelect={() => {
+                    setMobileOpen(false);
+                    void navigate({ to: '/stores/$storeId', params: { storeId: st.id } });
+                  }}
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-medium truncate">{st.name}</div>
+                    <div className="text-[10px] text-muted-foreground truncate">
+                      {st.tenant_name} · <span className="capitalize">{st.role}</span>
+                      {suspended ? ' · Suspended' : ''}
+                    </div>
+                  </div>
+                  {st.id === store.id && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                </DropdownMenuItem>
+              );
+            })}
             <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                setMobileOpen(false);
+                void navigate({ to: '/stores', search: { tab: 'create' } });
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Create another store</span>
+            </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
                 setMobileOpen(false);
                 void navigate({ to: '/stores' });
               }}
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('common.nav.allOrCreateStore')}</span>
+              <span className="ps-5 text-xs text-muted-foreground">View all stores</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
