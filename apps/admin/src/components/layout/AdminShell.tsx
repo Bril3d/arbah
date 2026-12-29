@@ -265,6 +265,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-4 w-4" />
             </Button>
             <div className="flex items-center gap-2 min-w-0">
+              <img
+                src="/favicon.svg"
+                alt=""
+                width="24"
+                height="24"
+                className="h-6 w-6 shrink-0 rounded-[5px]"
+              />
               <span className="text-sm font-semibold tracking-tight text-foreground">{t('common.brand.name')}</span>
               <span className="text-muted-foreground">/</span>
               <span className="text-sm text-muted-foreground truncate">{store.name}</span>

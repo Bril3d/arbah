@@ -83,10 +83,14 @@ export function LoginPage() {
       <div className="w-full max-w-md space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <div className="h-7 w-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold">
-                A
-              </div>
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/favicon.svg"
+                alt=""
+                width="28"
+                height="28"
+                className="h-7 w-7 shrink-0 rounded-md"
+              />
               <span className="text-base font-semibold tracking-tight text-foreground">
                 {t('common.brand.name')} — {t('common.brand.consoleTitle')}
               </span>

@@ -111,9 +111,13 @@ export function StoreSelectorPage() {
       <header className="border-b border-border bg-card">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold">
-              A
-            </div>
+            <img
+              src="/favicon.svg"
+              alt=""
+              width="28"
+              height="28"
+              className="h-7 w-7 shrink-0 rounded-md"
+            />
             <span className="text-sm font-semibold">{t('common.brand.name')}</span>
           </div>
           <div className="flex items-center gap-2.5">

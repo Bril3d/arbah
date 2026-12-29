@@ -27,6 +27,7 @@ export interface MarketingCopy {
     themes: string;
     platform: string;
     operations: string;
+    pricing: string;
     faq: string;
     cta: string;
     skipToContent: string;
@@ -89,6 +90,53 @@ export interface MarketingCopy {
     points: string[];
     locales: Array<{ label: string; tag: string; sample: string; dir: 'ltr' | 'rtl' }>;
   };
+  shipping: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    carriers: Array<{
+      name: string;
+      monogram: string;
+      status: string;
+      active: boolean;
+      tone: 'emerald' | 'accent' | 'obsidian' | 'muted';
+    }>;
+    features: Array<{ title: string; description: string }>;
+    tracker: {
+      carrierLabel: string;
+      subtitle: string;
+      code: string;
+      codAmount: string;
+      note: string;
+      liveTag: string;
+      steps: Array<{ label: string; state: 'active' | 'done' | 'pending' }>;
+    };
+  };
+  pricing: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    billingAriaLabel: string;
+    monthlyLabel: string;
+    annualLabel: string;
+    saveBadge: string;
+    perMonth: string;
+    billedMonthly: string;
+    billedAnnual: string;
+    footnote: string;
+    plans: Array<{
+      id: 'starter' | 'growth' | 'business';
+      name: string;
+      description: string;
+      badge?: string;
+      featured?: boolean;
+      monthlyPrice: string;
+      annualPrice: string;
+      currency: string;
+      ctaLabel: string;
+      features: string[];
+    }>;
+  };
   faq: {
     eyebrow: string;
     title: string;
@@ -124,7 +172,8 @@ const EN: MarketingCopy = {
   nav: {
     themes: 'Themes',
     platform: 'Platform',
-    operations: 'Fulfillment',
+    operations: 'Shipping',
+    pricing: 'Pricing',
     faq: 'FAQ',
     cta: 'Explore themes',
     skipToContent: 'Skip to main content',
@@ -304,6 +353,119 @@ const EN: MarketingCopy = {
       { label: 'العربية', tag: 'RTL', sample: 'المجموعة الجديدة متوفرة الآن', dir: 'rtl' },
     ],
   },
+  shipping: {
+    eyebrow: 'Shipping',
+    title: 'Ship to every governorate without opening carrier portals.',
+    subtitle:
+      'Connect your carrier account once, then print waybills, track parcels, and follow Cash on Delivery collection from one simple dashboard.',
+    carriers: [
+      { name: 'First Delivery Group', monogram: 'FDG', status: 'API v2 ready', active: true, tone: 'emerald' },
+      { name: 'Navex Delivery', monogram: 'NVX', status: 'On roadmap', active: false, tone: 'muted' },
+      { name: '24 Governorates', monogram: 'TN', status: 'Locality sync', active: true, tone: 'obsidian' },
+      { name: 'Pickup Manifests', monogram: 'PDF', status: 'Batch dispatch', active: true, tone: 'accent' },
+      { name: 'COD Tracking', monogram: 'TND', status: 'Remittance ledger', active: true, tone: 'emerald' },
+    ],
+    features: [
+      {
+        title: 'One-click waybill',
+        description: 'Create the shipment and print the carrier label directly from the order page.',
+      },
+      {
+        title: 'Live status tracking',
+        description: 'Shipment statuses stay synced automatically so you and your customer always know where the parcel is.',
+      },
+      {
+        title: 'Cash on Delivery tracking',
+        description: 'Keep expected, collected, and remitted COD amounts separated clearly from customer order payments.',
+      },
+      {
+        title: 'Rate per zone',
+        description: 'Set flat, free, or weight-based delivery fees per governorate or shipping zone.',
+      },
+    ],
+    tracker: {
+      carrierLabel: 'First Delivery Group',
+      subtitle: 'Illustrative shipment preview',
+      code: 'FDG-48213',
+      codAmount: '145 TND',
+      note: 'Synced with your own merchant carrier account',
+      liveTag: 'API v2',
+      steps: [
+        { label: 'Shipment booked', state: 'active' },
+        { label: 'Picked up by courier', state: 'done' },
+        { label: 'Out for delivery', state: 'pending' },
+        { label: 'Delivered & COD collected', state: 'pending' },
+      ],
+    },
+  },
+  pricing: {
+    eyebrow: 'Pricing',
+    title: 'Simple, transparent pricing in TND.',
+    subtitle:
+      'Keep 100% of your sales and negotiate your own delivery rates. Zero commission on Cash on Delivery orders.',
+    billingAriaLabel: 'Billing cycle',
+    monthlyLabel: 'Monthly',
+    annualLabel: 'Annual',
+    saveBadge: '-20%',
+    perMonth: '/ month',
+    billedMonthly: 'Billed monthly · Cancel anytime',
+    billedAnnual: 'Billed annually · 20% savings applied',
+    footnote:
+      'Prices shown in Tunisian Dinars (TND). Sample plans for launch — confirm final commercial rates before billing activation. No commission taken on shipping or COD.',
+    plans: [
+      {
+        id: 'starter',
+        name: 'Starter',
+        description: 'Everything you need to launch your first branded storefront in Tunisia.',
+        monthlyPrice: '49',
+        annualPrice: '39',
+        currency: 'TND',
+        ctaLabel: 'Explore themes',
+        features: [
+          '1 branded storefront with custom theme studio',
+          'Products, variants, SKU & media optimization',
+          'Cash on Delivery checkout & order management',
+          'Shipping zones, rates & discount codes',
+          'Arabic (RTL), French & English storefronts',
+        ],
+      },
+      {
+        id: 'growth',
+        name: 'Growth',
+        description: 'Built for growing Tunisian brands shipping daily across all governorates.',
+        badge: 'Popular',
+        featured: true,
+        monthlyPrice: '99',
+        annualPrice: '79',
+        currency: 'TND',
+        ctaLabel: 'Explore themes',
+        features: [
+          'Everything in Starter',
+          'First Delivery Group API v2 carrier integration',
+          'Waybill generation, pickup manifests & tracking',
+          'COD collection & remittance reconciliation ledger',
+          'Store-wide analytics & low-stock alerts',
+          'Custom verified domain & team roles',
+        ],
+      },
+      {
+        id: 'business',
+        name: 'Business',
+        description: 'For established merchants managing multiple storefronts and larger teams.',
+        monthlyPrice: '199',
+        annualPrice: '159',
+        currency: 'TND',
+        ctaLabel: 'Explore themes',
+        features: [
+          'Everything in Growth',
+          'Multiple isolated storefronts under one account',
+          'Verified custom domain per storefront',
+          'Granular role-based access control',
+          'Dedicated onboarding & migration assistance',
+        ],
+      },
+    ],
+  },
   faq: {
     eyebrow: 'FAQ',
     title: 'Questions merchants ask.',
@@ -366,6 +528,7 @@ const FR: MarketingCopy = {
     themes: 'Thèmes',
     platform: 'Plateforme',
     operations: 'Expédition',
+    pricing: 'Tarifs',
     faq: 'FAQ',
     cta: 'Découvrir les thèmes',
     skipToContent: 'Aller au contenu principal',
@@ -545,6 +708,119 @@ const FR: MarketingCopy = {
       { label: 'العربية', tag: 'RTL', sample: 'المجموعة الجديدة متوفرة الآن', dir: 'rtl' },
     ],
   },
+  shipping: {
+    eyebrow: 'Expédition',
+    title: 'Expédiez vers chaque gouvernorat sans quitter votre tableau de bord.',
+    subtitle:
+      'Connectez votre compte transporteur une seule fois, puis générez les bordereaux, suivez vos colis et contrôlez les encaissements COD depuis une interface claire.',
+    carriers: [
+      { name: 'First Delivery Group', monogram: 'FDG', status: 'API v2 prête', active: true, tone: 'emerald' },
+      { name: 'Navex Delivery', monogram: 'NVX', status: 'Bientôt disponible', active: false, tone: 'muted' },
+      { name: '24 Gouvernorats', monogram: 'TN', status: 'Localités synchronisées', active: true, tone: 'obsidian' },
+      { name: 'Ramassage groupé', monogram: 'PDF', status: 'Manifestes batch', active: true, tone: 'accent' },
+      { name: 'Suivi COD', monogram: 'TND', status: 'Grand livre dédié', active: true, tone: 'emerald' },
+    ],
+    features: [
+      {
+        title: 'Bordereau en un clic',
+        description: 'Créez l’expédition et imprimez l’étiquette transporteur directement depuis la fiche commande.',
+      },
+      {
+        title: 'Suivi en direct',
+        description: 'Les statuts de livraison se mettent à jour automatiquement pour vous et vos clients.',
+      },
+      {
+        title: 'Suivi des encaissements COD',
+        description: 'Distinguez clairement les montants attendus, encaissés et reversés par le transporteur.',
+      },
+      {
+        title: 'Tarif par zone',
+        description: 'Configurez des frais fixes, gratuits ou selon le poids par gouvernorat ou région.',
+      },
+    ],
+    tracker: {
+      carrierLabel: 'First Delivery Group',
+      subtitle: 'Aperçu illustratif de suivi',
+      code: 'FDG-48213',
+      codAmount: '145 TND',
+      note: 'Connecté à votre propre compte marchand',
+      liveTag: 'API v2',
+      steps: [
+        { label: 'Expédition créée', state: 'active' },
+        { label: 'Prise en charge par le livreur', state: 'done' },
+        { label: 'En cours de livraison', state: 'pending' },
+        { label: 'Livrée et COD encaissé', state: 'pending' },
+      ],
+    },
+  },
+  pricing: {
+    eyebrow: 'Tarifs',
+    title: 'Des tarifs clairs et transparents en TND.',
+    subtitle:
+      'Conservez 100 % de vos ventes et vos propres tarifs transporteur. Aucune commission sur le paiement à la livraison.',
+    billingAriaLabel: 'Cycle de facturation',
+    monthlyLabel: 'Mensuel',
+    annualLabel: 'Annuel',
+    saveBadge: '-20%',
+    perMonth: '/ mois',
+    billedMonthly: 'Facturation mensuelle · Sans engagement',
+    billedAnnual: 'Facturation annuelle · Remise de 20 % appliquée',
+    footnote:
+      'Tarifs affichés en dinars tunisiens (TND). Grille indicative de lancement — à confirmer avant activation commerciale. Aucune commission sur vos livraisons ni COD.',
+    plans: [
+      {
+        id: 'starter',
+        name: 'Starter',
+        description: 'L’essentiel pour lancer votre première marque en ligne en Tunisie.',
+        monthlyPrice: '49',
+        annualPrice: '39',
+        currency: 'TND',
+        ctaLabel: 'Découvrir les thèmes',
+        features: [
+          '1 boutique complète avec studio de thème',
+          'Produits, variantes, SKU et optimisation médias',
+          'Paiement à la livraison et gestion des commandes',
+          'Zones de livraison, tarifs et codes promo',
+          'Boutique en français, arabe (RTL) et anglais',
+        ],
+      },
+      {
+        id: 'growth',
+        name: 'Growth',
+        description: 'Idéal pour les marques tunisiennes qui expédient chaque jour.',
+        badge: 'Populaire',
+        featured: true,
+        monthlyPrice: '99',
+        annualPrice: '79',
+        currency: 'TND',
+        ctaLabel: 'Découvrir les thèmes',
+        features: [
+          'Tout ce qui est inclus dans Starter',
+          'Intégration First Delivery Group API v2',
+          'Bordereaux, ramassages groupés et suivi colis',
+          'Rapprochement COD et journal des reversements',
+          'Analytique complète et alertes de stock bas',
+          'Domaine personnalisé vérifié et rôles équipe',
+        ],
+      },
+      {
+        id: 'business',
+        name: 'Business',
+        description: 'Pour les enseignes multi-boutiques et les équipes à fort volume.',
+        monthlyPrice: '199',
+        annualPrice: '159',
+        currency: 'TND',
+        ctaLabel: 'Découvrir les thèmes',
+        features: [
+          'Tout ce qui est inclus dans Growth',
+          'Plusieurs boutiques isolées sous un même compte',
+          'Domaine personnalisé vérifié par boutique',
+          'Permissions avancées par membre',
+          'Accompagnement au lancement et migration',
+        ],
+      },
+    ],
+  },
   faq: {
     eyebrow: 'FAQ',
     title: 'Questions fréquentes.',
@@ -606,7 +882,8 @@ const AR: MarketingCopy = {
   nav: {
     themes: 'القوالب',
     platform: 'المنصة',
-    operations: 'العمليات',
+    operations: 'الشحن',
+    pricing: 'الأسعار',
     faq: 'الأسئلة',
     cta: 'اكتشف القوالب',
     skipToContent: 'تخطَّ إلى المحتوى الرئيسي',
@@ -784,6 +1061,119 @@ const AR: MarketingCopy = {
       { label: 'العربية', tag: 'RTL', sample: 'المجموعة الجديدة متوفرة الآن', dir: 'rtl' },
       { label: 'Français', tag: 'LTR', sample: 'Nouvelle collection disponible', dir: 'ltr' },
       { label: 'English', tag: 'LTR', sample: 'New season collection live', dir: 'ltr' },
+    ],
+  },
+  shipping: {
+    eyebrow: 'الشحن والتوصيل',
+    title: 'اشحن لكل ولاية دون الحاجة لفتح موقع شركة الشحن.',
+    subtitle:
+      'اربط حساب شركة التوصيل مرة واحدة، وبعدها أنشئ البوليصة وتابع الشحنات وتحصيل الدفع عند الاستلام كلها من لوحة تحكم واحدة بسيطة.',
+    carriers: [
+      { name: 'First Delivery Group', monogram: 'FDG', status: 'API v2 جاهزة', active: true, tone: 'emerald' },
+      { name: 'Navex Delivery', monogram: 'NVX', status: 'ضمن الخطة القادمة', active: false, tone: 'muted' },
+      { name: '24 ولاية', monogram: 'TN', status: 'مزامنة المناطق', active: true, tone: 'obsidian' },
+      { name: 'طلبات الاستلام', monogram: 'PDF', status: 'كشوفات مجمّعة', active: true, tone: 'accent' },
+      { name: 'تتبع التحصيل', monogram: 'TND', status: 'سجل COD مستقل', active: true, tone: 'emerald' },
+    ],
+    features: [
+      {
+        title: 'بوليصة بضغطة واحدة',
+        description: 'أنشئ الشحنة واطبع البوليصة مباشرة من صفحة الطلب داخل لوحة التحكم.',
+      },
+      {
+        title: 'تتبع مباشر',
+        description: 'تتحدث حالة الشحنة تلقائيًا لتبقى أنت وعميلك على اطلاع دائم بمكان الطرد.',
+      },
+      {
+        title: 'تحصيل الدفع عند الاستلام',
+        description: 'فصل واضح بين المبالغ المتوقعة والمحصّلة والمحوّلة من شركة التوصيل.',
+      },
+      {
+        title: 'سعر لكل ولاية ومنطقة',
+        description: 'حدّد مصاريف الشحن لكل ولاية أو فعّل الشحن المجاني أو حسب الوزن.',
+      },
+    ],
+    tracker: {
+      carrierLabel: 'First Delivery Group',
+      subtitle: 'معاينة توضيحية لتتبع الشحنة',
+      code: 'FDG-48213',
+      codAmount: '145 TND',
+      note: 'مربوط مباشرة بحسابك لدى شركة التوصيل',
+      liveTag: 'API v2',
+      steps: [
+        { label: 'تم حجز الشحنة', state: 'active' },
+        { label: 'استلمها المندوب', state: 'done' },
+        { label: 'في الطريق للتوصيل', state: 'pending' },
+        { label: 'تم التسليم وتحصيل المبلغ', state: 'pending' },
+      ],
+    },
+  },
+  pricing: {
+    eyebrow: 'الأسعار',
+    title: 'باقات واضحة وشفافة بالدينار التونسي.',
+    subtitle:
+      'احتفظ بكامل أرباحك وأسعارك المتفاوض عليها مع شركات التوصيل. بدون أي عمولة على الدفع عند الاستلام.',
+    billingAriaLabel: 'فترة الدفع',
+    monthlyLabel: 'شهري',
+    annualLabel: 'سنوي',
+    saveBadge: 'وفّر 20%',
+    perMonth: '/ شهريًا',
+    billedMonthly: 'دفع شهري · يمكنك الإلغاء في أي وقت',
+    billedAnnual: 'دفع سنوي · شامل خصم 20%',
+    footnote:
+      'الأسعار معروضة بالدينار التونسي (TND). باقات مبدئية للإطلاق — يُرجى تأكيد التسعيرة النهائية قبل التفعيل التجاري. لا توجد أي عمولة على الشحن أو COD.',
+    plans: [
+      {
+        id: 'starter',
+        name: 'Starter',
+        description: 'كل ما تحتاجه لإطلاق متجرك الأول بهوية احترافية في تونس.',
+        monthlyPrice: '49',
+        annualPrice: '39',
+        currency: 'TND',
+        ctaLabel: 'اكتشف القوالب',
+        features: [
+          'متجر واحد مع محرر القوالب وتخصيص الهوية',
+          'المنتجات والمتغيرات وSKU وتحسين الصور تلقائيًا',
+          'الدفع عند الاستلام وإدارة الطلبات الكاملة',
+          'مناطق وأسعار الشحن ورموز الخصم',
+          'واجهة بالعربية (RTL) والفرنسية والإنجليزية',
+        ],
+      },
+      {
+        id: 'growth',
+        name: 'Growth',
+        description: 'مصممة للعلامات التجارية التونسية التي تشحن يوميًا لكل الولايات.',
+        badge: 'الأكثر اختيارًا',
+        featured: true,
+        monthlyPrice: '99',
+        annualPrice: '79',
+        currency: 'TND',
+        ctaLabel: 'اكتشف القوالب',
+        features: [
+          'كل مميزات باقة Starter',
+          'ربط مباشر مع First Delivery Group API v2',
+          'إصدار البوالص وطلبات الاستلام وتتبع الشحنات',
+          'مطابقة مبالغ COD وسجل التحويلات المالية',
+          'تحليلات شاملة وتنبيهات نفاد المخزون',
+          'نطاق مخصص موثّق وصلاحيات فريق العمل',
+        ],
+      },
+      {
+        id: 'business',
+        name: 'Business',
+        description: 'للعلامات التجارية الكبيرة التي تدير عدة متاجر وفرق عمل متعددة.',
+        monthlyPrice: '199',
+        annualPrice: '159',
+        currency: 'TND',
+        ctaLabel: 'اكتشف القوالب',
+        features: [
+          'كل مميزات باقة Growth',
+          'عدة متاجر مستقلة تحت حساب واحد',
+          'نطاق مخصص موثّق لكل متجر',
+          'تحكم دقيق في صلاحيات الأعضاء',
+          'مرافقة خاصة عند الإطلاق ونقل البيانات',
+        ],
+      },
     ],
   },
   faq: {

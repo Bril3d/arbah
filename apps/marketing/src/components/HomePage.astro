@@ -2,6 +2,8 @@
 import type { MarketingCopy } from '@/i18n';
 import { buildShowcaseUrl, getOnboardingAction } from '@/lib/site-config';
 import ThemeShowcase from './ThemeShowcase.astro';
+import ShippingSection from './ShippingSection.astro';
+import PricingSection from './PricingSection.astro';
 
 interface Props {
   copy: MarketingCopy;
@@ -271,8 +273,11 @@ const primaryHref = onboarding.configured && onboarding.href ? onboarding.href :
   </div>
 </section>
 
+<!-- 4.5. Dedicated Shipping & Carrier Integration Bento Showcase -->
+<ShippingSection copy={copy} />
+
 <!-- 5. Three-Step Journey + Multilingual Showcase -->
-<section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-20 lg:pb-24 space-y-8">
+<section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-20 lg:py-24 space-y-8">
   <div class="rounded-[32px] bg-obsidian text-white p-8 sm:p-12 deck-shadow">
     <div class="max-w-xl space-y-2 mb-10">
       <p class="text-xs font-semibold uppercase tracking-wider text-[#C6C4FF]">{copy.steps.eyebrow}</p>
@@ -327,6 +332,9 @@ const primaryHref = onboarding.configured && onboarding.href ? onboarding.href :
     </div>
   </div>
 </section>
+
+<!-- 5.5. Pricing Table -->
+<PricingSection copy={copy} />
 
 <!-- 6. FAQ Accordion -->
 <section id="faq" class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16 lg:py-20 scroll-mt-20">
