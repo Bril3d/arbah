@@ -134,6 +134,21 @@ func DefaultRegistry() *ThemeRegistry {
 				PageKeyProduct: append([]string(nil), defaultProductAllowedSections...),
 			},
 		},
+		ThemeMetadata{
+			Key:           ThemeKeyMotion,
+			Name:          "Motion Athletic",
+			Version:       "1.0.0",
+			Description:   "High-impact dark carbon & volt-lime gym equipment storefront featuring kinetic reveal motion, dark category tiles, and workout collection bands.",
+			Status:        ThemeStatusImplemented,
+			Selectable:    true,
+			FontPresets:   []string{"motion_athletic", "moto_industrial"},
+			RadiusPresets: []string{"sharp", "machined"},
+			AllowedSections: map[PageKey][]string{
+				PageKeyHome:    append([]string(nil), defaultHomeAllowedSections...),
+				PageKeyCatalog: append([]string(nil), defaultCatalogAllowedSections...),
+				PageKeyProduct: append([]string(nil), defaultProductAllowedSections...),
+			},
+		},
 	)
 	return reg
 }
@@ -207,6 +222,12 @@ func DefaultThemeConfig(themeKey ThemeKey, storeName string, legacyPublicSetting
 
 	if themeKey == ThemeKeyMaison {
 		doc := defaultMaisonThemeConfig(brandName)
+		applyLegacyPublicSettings(&doc, legacyPublicSettings)
+		return doc
+	}
+
+	if themeKey == ThemeKeyMotion {
+		doc := defaultMotionThemeConfig(brandName)
 		applyLegacyPublicSettings(&doc, legacyPublicSettings)
 		return doc
 	}
@@ -1445,6 +1466,255 @@ func defaultMaisonThemeConfig(brandName string) ThemeConfigDocument {
 							{Label: "الخامات", Value: "بلوط وكتان طبيعي"},
 							{Label: "الجودة", Value: "مصمّم ليدوم"},
 							{Label: "الدفع", Value: "عند الاستلام"},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func defaultMotionThemeConfig(brandName string) ThemeConfigDocument {
+	return ThemeConfigDocument{
+		GlobalSettings: GlobalSettings{
+			Branding: ThemeBranding{
+				BrandName:    brandName,
+				Tagline:      "Performance gym equipment, free weights, and training gear built to last.",
+				LogoURL:      nil,
+				Announcement: strPtr("Built for athletes · Tracked delivery & transparent COD checkout"),
+			},
+			Tokens: ThemeTokens{
+				PalettePreset:  "motion_volt",
+				BgCanvas:       "#FFFFFF",
+				BgSurface:      "#FFFFFF",
+				BgMuted:        "#F3F5F7",
+				HeaderBg:       "#0D1014",
+				TextInk:        "#0D1014",
+				TextMuted:      "#4B5563",
+				BorderHairline: "#E2E8F0",
+				AccentPrimary:  "#C7F000",
+				AccentSecond:   "#0D1014",
+				FontPreset:     "motion_athletic",
+				RadiusPreset:   "sharp",
+			},
+			Header: ThemeHeaderSettings{
+				ShowSearch:        true,
+				SearchPlaceholder: "Search dumbbells, kettlebells, racks, gear...",
+				ShowOrderLookup:   true,
+			},
+			Footer: ThemeFooterSettings{
+				SupportNote:   "Heavy-duty specifications · Shipping calculated clearly at checkout",
+				ShowStoreMeta: true,
+			},
+			SEO: ThemeSEOSettings{
+				Title:       truncateRunes(brandName+" — Gym Equipment & Athletic Gear", maxSEOTitleLen),
+				Description: "Shop strength equipment, cardio machines, conditioning tools, and training accessories.",
+			},
+		},
+		Pages: PagesConfig{
+			Home: HomePageConfig{
+				Sections: []PageSection{
+					{
+						ID:      "hero-main",
+						Type:    SectionTypeHeroShowcase,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":             "UNLEASH YOUR POWER",
+							"subheading":          "Heavy-duty gear. Real performance. Built for athletes who train hard every day.",
+							"primary_cta_label":   "Shop Now",
+							"primary_cta_href":    "/products",
+							"secondary_cta_label": "Explore Collections",
+							"secondary_cta_href":  "/products?sort=newest",
+							"image_url":           nil,
+							"image_alt":           "Dark athletic strength training studio",
+							"show_search_bar":     false,
+							"highlights":          []any{"Top Quality", "Live Inventory", "Fast Delivery"},
+						},
+					},
+					{
+						ID:      "categories-overview",
+						Type:    SectionTypeCategoryGrid,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":    "Browse by Category",
+							"subheading": "Navigate strength, cardio, recovery, and conditioning gear.",
+							"max_items":  8,
+							"layout":     "grid",
+						},
+					},
+					{
+						ID:      "featured-newest",
+						Type:    SectionTypeFeaturedProducts,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":       "Featured Equipment",
+							"subheading":    "Commercial-grade tools ready for your training space.",
+							"filter":        "newest",
+							"category_slug": nil,
+							"limit":         8,
+							"columns":       4,
+						},
+					},
+					{
+						ID:      "spotlight-banner",
+						Type:    SectionTypePromoBanner,
+						Enabled: true,
+						Settings: map[string]any{
+							"label":       "Best Value",
+							"title":       "Build Your Home Gym",
+							"description": "Everything you need for strength, conditioning, and daily mobility.",
+							"cta_label":   "Shop Equipment",
+							"cta_href":    "/products",
+							"tone":        "accent",
+						},
+					},
+					{
+						ID:      "brand-story",
+						Type:    SectionTypeBrandStory,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":   "TRAIN HARD. STAY FOCUSED. BE YOUR BEST.",
+							"body":      "Every listing shows accurate specs, live stock availability, and transparent cash-on-delivery totals before you confirm.",
+							"image_url": nil,
+							"image_alt": "",
+							"callouts": []any{
+								map[string]any{"label": "Specs", "value": "Weight & grade listed"},
+								map[string]any{"label": "Stock", "value": "Live inventory"},
+								map[string]any{"label": "Delivery", "value": "Tracked shipping"},
+							},
+						},
+					},
+					{
+						ID:      "store-standards",
+						Type:    SectionTypeFeatureStrip,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading": "Why Shop With Us",
+							"items": []any{
+								map[string]any{"title": "Fast Delivery", "description": "Tracked dispatch to every region.", "icon": "truck"},
+								map[string]any{"title": "Secure Checkout", "description": "Server-calculated totals every time.", "icon": "shield"},
+								map[string]any{"title": "Easy Returns", "description": "Clear support across every order.", "icon": "gauge"},
+								map[string]any{"title": "Quality Guarantee", "description": "Durable gear built for daily training.", "icon": "check"},
+							},
+						},
+					},
+				},
+			},
+			Catalog: CatalogPageConfig{
+				Sections: []PageSection{},
+				Settings: CatalogPageSettings{
+					GridColumns:       4,
+					ShowSKUOnCards:    true,
+					ShowStockBadge:    true,
+					ShowCategoryPills: true,
+				},
+			},
+			Product: ProductPageConfig{
+				Sections: []PageSection{},
+				Settings: ProductPageSettings{
+					ShowSpecsTable:          true,
+					ShowWeight:              true,
+					ShowCompatibilityNotice: false,
+				},
+			},
+		},
+		Translations: map[string]ThemeLocaleTranslation{
+			"fr": {
+				GlobalSettings: &ThemeGlobalCopyTranslation{
+					Tagline:           "Équipement de musculation, haltères et matériel sportif haute résistance.",
+					Announcement:      "Conçu pour les athlètes · Livraison suivie et paiement à la livraison",
+					SearchPlaceholder: "Rechercher haltères, kettlebells, bancs, racks...",
+					SupportNote:       "Spécifications détaillées · Livraison calculée au panier",
+				},
+				Sections: map[string]ThemeSectionCopyPatch{
+					"hero-main": {
+						Heading:           "LIBÉREZ VOTRE PUISSANCE",
+						Subheading:        "Équipement robuste. Performance réelle. Pensé pour l’entraînement intensif.",
+						PrimaryCTALabel:   "Voir le catalogue",
+						SecondaryCTALabel: "Explorer",
+						ImageAlt:          "Studio de musculation sombre",
+						Highlights:        []string{"Haute qualité", "Stock réel", "Livraison rapide"},
+					},
+					"categories-overview": {
+						Heading:    "Parcourir par catégorie",
+						Subheading: "Force, cardio, récupération et accessoires.",
+					},
+					"featured-newest": {
+						Heading:    "Équipements phares",
+						Subheading: "Matériel durable prêt pour votre salle.",
+					},
+					"spotlight-banner": {
+						Label:       "Sélection pro",
+						Title:       "Créez votre Home Gym",
+						Description: "Tout l’essentiel pour la force, le HIIT et la mobilité.",
+						CTALabel:    "Voir le matériel",
+					},
+					"brand-story": {
+						Heading: "ENTRAÎNEZ-VOUS DUR. RESTEZ CONCENTRÉ.",
+						Body:    "Des fiches techniques claires, un stock réel et un total transparent avant chaque commande.",
+						Callouts: []ThemeCalloutPatch{
+							{Label: "Fiches", Value: "Poids & specs clairs"},
+							{Label: "Stock", Value: "Temps réel"},
+							{Label: "Livraison", Value: "Suivie"},
+						},
+					},
+					"store-standards": {
+						Heading: "Pourquoi nous choisir",
+						Items: []ThemeFeatureItemPatch{
+							{Title: "Livraison rapide", Description: "Expédition suivie dans toute la région."},
+							{Title: "Paiement sécurisé", Description: "Total vérifié côté serveur."},
+							{Title: "Retours simples", Description: "Support clair sur chaque commande."},
+							{Title: "Qualité durable", Description: "Matériel conçu pour durer."},
+						},
+					},
+				},
+			},
+			"ar": {
+				GlobalSettings: &ThemeGlobalCopyTranslation{
+					Tagline:           "معدات جيم وأوزان حرة وأجهزة تدريب مصممة للأداء العالي.",
+					Announcement:      "للرياضيين · توصيل متتبّع والدفع عند الاستلام",
+					SearchPlaceholder: "ابحث عن الدمبل، الكيتل بل، البنش، الأوزان...",
+					SupportNote:       "مواصفات دقيقة · تكلفة التوصيل موضّحة عند إتمام الطلب",
+				},
+				Sections: map[string]ThemeSectionCopyPatch{
+					"hero-main": {
+						Heading:           "أطلق قوتك الحقيقية",
+						Subheading:        "معدات متينة وأداء احترافي لكل من يتدرب بجدية كل يوم.",
+						PrimaryCTALabel:   "تسوّق الآن",
+						SecondaryCTALabel: "استكشف المجموعات",
+						ImageAlt:          "صالة تدريب رياضي داكنة",
+						Highlights:        []string{"جودة عالية", "مخزون مباشر", "توصيل سريع"},
+					},
+					"categories-overview": {
+						Heading:    "تصفّح حسب القسم",
+						Subheading: "القوة، الكارديو، المرونة، والاستشفاء.",
+					},
+					"featured-newest": {
+						Heading:    "معدات مميزة",
+						Subheading: "أدوات احترافية جاهزة لتجهيز صالتك.",
+					},
+					"spotlight-banner": {
+						Label:       "أفضل قيمة",
+						Title:       "جهّز جيم منزلك",
+						Description: "كل ما تحتاجه للقوة واللياقة والتدريب اليومي.",
+						CTALabel:    "تسوّق المعدات",
+					},
+					"brand-story": {
+						Heading: "تدرّب بقوة. حافظ على تركيزك.",
+						Body:    "نعرض المواصفات والأوزان وتوفر المخزون وتكلفة التوصيل بوضوح قبل تأكيد الطلب.",
+						Callouts: []ThemeCalloutPatch{
+							{Label: "المواصفات", Value: "الأوزان واضحة"},
+							{Label: "المخزون", Value: "مباشر ودقيق"},
+							{Label: "التوصيل", Value: "متتبّع بالكامل"},
+						},
+					},
+					"store-standards": {
+						Heading: "لماذا تتسوّق معنا",
+						Items: []ThemeFeatureItemPatch{
+							{Title: "توصيل سريع", Description: "شحن متتبّع إلى جميع المناطق."},
+							{Title: "طلب آمن", Description: "إجمالي محسوب بدقة قبل التأكيد."},
+							{Title: "استبدال سهل", Description: "دعم واضح في كل خطوة."},
+							{Title: "ضمان الجودة", Description: "معدات متينة للاستخدام المكثف."},
 						},
 					},
 				},

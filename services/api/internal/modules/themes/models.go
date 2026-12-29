@@ -34,6 +34,7 @@ const (
 	ThemeKeyVolt    ThemeKey = "volt"
 	ThemeKeyAtelier ThemeKey = "atelier"
 	ThemeKeyMaison  ThemeKey = "maison"
+	ThemeKeyMotion  ThemeKey = "motion"
 )
 
 // ThemeStatus describes the availability of a registered theme.

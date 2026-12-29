@@ -1,0 +1,109 @@
+---
+import type { FeaturedProductsSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+import type { PublicProduct } from '@/lib/types';
+import MotionProductCard from '../MotionProductCard.astro';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: FeaturedProductsSettings;
+  products: PublicProduct[];
+  storeHasAnyProducts?: boolean;
+  showSku?: boolean;
+  showStockBadge?: boolean;
+}
+
+const {
+  ctx, settings, products, storeHasAnyProducts = products.length > 0,
+  showSku = true, showStockBadge = true,
+} = Astro.props;
+
+const displayProducts = products.slice(0, settings.limit);
+const gridCols = settings.columns === 3 ? 'grid grid-cols-2 lg:grid-cols-3 gap-4' : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4';
+const words = settings.heading.trim().split(/\s+/);
+const lastWord = words.length > 1 ? words.pop() : null;
+const viewAllLabel = ctx.locale === 'ar' ? 'عرض الكل' : ctx.locale === 'fr' ? 'Tout voir' : 'View All';
+const collectionsHeading = ctx.locale === 'ar' ? 'مجموعات التدريب' : ctx.locale === 'fr' ? 'COLLECTIONS D’ENTRAÎNEMENT' : 'WORKOUT COLLECTIONS';
+const workoutCards = [
+  {
+    title: ctx.locale === 'ar' ? 'بناء القوة' : ctx.locale === 'fr' ? 'FORCE' : 'BUILD STRENGTH',
+    sub: ctx.locale === 'ar' ? 'ارفع مستواك بأوزان متينة' : ctx.locale === 'fr' ? 'Haltères et barres lourdes' : 'Power up your lifts',
+    img: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    title: ctx.locale === 'ar' ? 'تمارين الكارديو' : ctx.locale === 'fr' ? 'HIIT & CARDIO' : 'HIIT TRAINING',
+    sub: ctx.locale === 'ar' ? 'أداء عالٍ في كل دقيقة' : ctx.locale === 'fr' ? 'Intensité maximale' : 'Maximize every minute',
+    img: 'https://images.unsplash.com/photo-1549060279-7e168fcee0c2?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    title: ctx.locale === 'ar' ? 'تشكيل اللياقة' : ctx.locale === 'fr' ? 'CONDITIONING' : 'LEAN & TONE',
+    sub: ctx.locale === 'ar' ? 'معدات عملية يومية' : ctx.locale === 'fr' ? 'Équipement polyvalent' : 'Everyday athletic gear',
+    img: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    title: ctx.locale === 'ar' ? 'الاستشفاء والمرونة' : ctx.locale === 'fr' ? 'RÉCUPÉRATION' : 'RECOVERY & MOBILITY',
+    sub: ctx.locale === 'ar' ? 'حركة أفضل وألم أقل' : ctx.locale === 'fr' ? 'Souplesse & bien-être' : 'Move better, feel better',
+    img: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=900&q=80',
+  },
+];
+const emptyTitle = ctx.locale === 'ar' ? 'المعدات قادمة قريبًا' : ctx.locale === 'fr' ? 'Équipement en préparation' : 'Equipment arriving soon';
+const emptyDesc = ctx.locale === 'ar' ? 'لم يتم نشر منتجات نشطة بعد.' : ctx.locale === 'fr' ? 'Aucun produit actif publié pour le moment.' : 'No active equipment is published in this store yet.';
+---
+
+<section class="w-full bg-white py-10 sm:py-12" data-motion-reveal>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+    {displayProducts.length > 0 ? (
+      <>
+        <div class="flex items-end justify-between gap-4">
+          <h2 class="font-display text-2xl sm:text-3xl font-black uppercase tracking-wide text-[#0D1014]">
+            <span>{words.join(' ')}</span>{' '}
+            {lastWord && <span class="text-[#6E8B00]">{lastWord}</span>}
+          </h2>
+          <a href={ctx.localeHref('/products')} class="text-xs font-extrabold uppercase tracking-wider text-[#0D1014] hover:text-[#6E8B00] transition-colors inline-flex items-center gap-1 whitespace-nowrap">
+            <span>{viewAllLabel}</span>
+            <span class="rtl-flip">→</span>
+          </a>
+        </div>
+
+        <div class={gridCols}>
+          {displayProducts.map((product) => (
+            <MotionProductCard product={product} showSku={showSku} showStockBadge={showStockBadge} locale={ctx.locale} defaultLocale={ctx.localeConfig.default_locale} />
+          ))}
+        </div>
+      </>
+    ) : !storeHasAnyProducts ? (
+      <div class="border border-[#E2E8F0] bg-[#F4F6F8] p-10 text-center space-y-2">
+        <p class="font-display text-2xl font-black uppercase text-[#0D1014]">{emptyTitle}</p>
+        <p class="text-sm text-ink-muted">{emptyDesc}</p>
+      </div>
+    ) : null}
+  </div>
+</section>
+
+<!-- Dark Workout Collections Band -->
+<section class="w-full bg-[#0D1014] text-white py-10 sm:py-12 border-y border-white/10" data-motion-reveal>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+    <div class="flex items-end justify-between gap-4">
+      <h2 class="font-display text-2xl sm:text-3xl font-black uppercase tracking-wide">
+        {collectionsHeading}
+      </h2>
+      <a href={ctx.localeHref('/products')} class="text-xs font-bold uppercase tracking-wider text-white/75 hover:text-[#C7F000] transition-colors inline-flex items-center gap-1 whitespace-nowrap">
+        <span>{viewAllLabel}</span>
+        <span class="rtl-flip">→</span>
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {workoutCards.map((card) => (
+        <a href={ctx.localeHref('/products')} class="group relative aspect-[4/3] overflow-hidden bg-[#191E26] border border-white/10 hover:border-[#C7F000] transition-colors">
+          <img src={card.img} alt={card.title} loading="lazy" class="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.08] opacity-85" />
+          <div class="absolute inset-0 bg-gradient-to-t from-[#0D1014] via-[#0D1014]/35 to-transparent" aria-hidden="true"></div>
+          <div class="absolute inset-x-0 bottom-0 p-4 space-y-0.5">
+            <h3 class="font-display text-xl font-black uppercase leading-none text-white group-hover:text-[#C7F000] transition-colors">{card.title}</h3>
+            <p class="text-[11px] text-white/70">{card.sub}</p>
+          </div>
+        </a>
+      ))}
+    </div>
+  </div>
+</section>

@@ -8,6 +8,7 @@ import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
 import VoltSectionRenderer from '@/themes/volt/VoltSectionRenderer.astro';
 import AtelierSectionRenderer from '@/themes/atelier/AtelierSectionRenderer.astro';
 import MaisonSectionRenderer from '@/themes/maison/MaisonSectionRenderer.astro';
+import MotionSectionRenderer from '@/themes/motion/MotionSectionRenderer.astro';
 
 const rawTheme = Astro.params.theme;
 if (!isShowcaseThemeKey(rawTheme)) {
@@ -78,6 +79,14 @@ const demo = isShowcaseThemeKey(rawTheme) ? buildShowcaseDemo(rawTheme, locale) 
       />
     ) : demo.ctx.themeKey === 'maison' ? (
       <MaisonSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : demo.ctx.themeKey === 'motion' ? (
+      <MotionSectionRenderer
         ctx={demo.ctx}
         sections={demo.ctx.theme.pages.home.sections}
         newestProducts={demo.products}

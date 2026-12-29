@@ -14,7 +14,7 @@ import type {
 } from './types';
 
 export interface PalettePresetDefinition {
-  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'volt_electric' | 'atelier_blush' | 'maison_nordic';
+  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'volt_electric' | 'atelier_blush' | 'maison_nordic' | 'motion_volt';
   label: string;
   description: string;
   tokens: Omit<ThemeTokens, 'palette_preset' | 'font_preset' | 'radius_preset'>;
@@ -67,6 +67,22 @@ export const PALETTE_PRESETS: PalettePresetDefinition[] = [
       border_hairline: '#E4E4E7',
       accent_primary: '#D4F500',
       accent_secondary: '#000000',
+    },
+  },
+  {
+    key: 'motion_volt',
+    label: 'Motion Volt',
+    description: 'Carbon dark obsidian with electric volt-lime accents engineered for gym equipment & athletic gear.',
+    tokens: {
+      bg_canvas: '#FFFFFF',
+      bg_surface: '#FFFFFF',
+      bg_muted: '#F3F5F7',
+      header_bg: '#0D1014',
+      text_ink: '#0D1014',
+      text_muted: '#4B5563',
+      border_hairline: '#E2E8F0',
+      accent_primary: '#C7F000',
+      accent_secondary: '#0D1014',
     },
   },
   {

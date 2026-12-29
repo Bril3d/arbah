@@ -126,6 +126,20 @@ func TestRecommendationRegistry_FutureThemeActivationRequiresNoOnboardingChange(
 				PageKeyProduct: append([]string(nil), defaultProductAllowedSections...),
 			},
 		},
+		ThemeMetadata{
+			Key:           ThemeKeyMotion,
+			Name:          "Motion Athletic",
+			Version:       "1.0.0",
+			Status:        ThemeStatusImplemented,
+			Selectable:    true,
+			FontPresets:   []string{"motion_athletic", "moto_industrial"},
+			RadiusPresets: []string{"sharp", "machined"},
+			AllowedSections: map[PageKey][]string{
+				PageKeyHome:    append([]string(nil), defaultHomeAllowedSections...),
+				PageKeyCatalog: append([]string(nil), defaultCatalogAllowedSections...),
+				PageKeyProduct: append([]string(nil), defaultProductAllowedSections...),
+			},
+		},
 	)
 	if err != nil {
 		t.Fatalf("failed to construct future registry: %v", err)

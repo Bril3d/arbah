@@ -19,7 +19,7 @@ func TestResolvePresetForBusinessType(t *testing.T) {
 		{"gifts_handmade", PresetHomeLiving, ThemeKeyPulse},
 		{"automotive", PresetAutomotive, ThemeKeyMoto},
 		{"electronics", PresetElectronics, ThemeKeyVolt},
-		{"sports", PresetElectronics, ThemeKeyPulse},
+		{"sports", PresetElectronics, ThemeKeyMotion},
 		{"food_groceries", PresetGeneral, ThemeKeyPulse},
 		{"other", PresetGeneral, ThemeKeyPulse},
 		{"unknown_future_category", PresetGeneral, ThemeKeyPulse},

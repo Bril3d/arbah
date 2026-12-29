@@ -92,6 +92,23 @@ const VOLT_DEFINITION: ThemeDefinition = {
   },
 };
 
+const MOTION_DEFINITION: ThemeDefinition = {
+  key: 'motion',
+  name: 'Motion Athletic',
+  version: '1.0.0',
+  description:
+    'High-impact dark carbon & volt-lime gym equipment storefront featuring kinetic reveal motion, dark category tiles, and workout collection bands.',
+  status: 'implemented',
+  selectable: true,
+  fontPresets: ['motion_athletic', 'moto_industrial'],
+  radiusPresets: ['sharp', 'machined'],
+  allowedSections: {
+    home: HOME_SECTIONS,
+    catalog: CATALOG_SECTIONS,
+    product: PRODUCT_SECTIONS,
+  },
+};
+
 const ATELIER_DEFINITION: ThemeDefinition = {
   key: 'atelier',
   name: 'Atelier Beauty',
@@ -136,9 +153,10 @@ export const THEME_REGISTRY: Readonly<Record<ThemeKey, ThemeDefinition>> = {
   volt: VOLT_DEFINITION,
   atelier: ATELIER_DEFINITION,
   maison: MAISON_DEFINITION,
+  motion: MOTION_DEFINITION,
 };
 
-const REGISTERED_ORDER: readonly ThemeKey[] = ['moto', 'pulse', 'volt', 'atelier', 'maison'];
+const REGISTERED_ORDER: readonly ThemeKey[] = ['moto', 'pulse', 'volt', 'atelier', 'maison', 'motion'];
 
 export function getRegisteredThemes(): ThemeDefinition[] {
   return REGISTERED_ORDER.map((key) => THEME_REGISTRY[key]);
@@ -152,7 +170,8 @@ export function isImplementedThemeKey(themeKey: string | null | undefined): them
     normalized !== 'pulse' &&
     normalized !== 'volt' &&
     normalized !== 'atelier' &&
-    normalized !== 'maison'
+    normalized !== 'maison' &&
+    normalized !== 'motion'
   ) {
     return false;
   }
@@ -170,7 +189,8 @@ export function resolveThemeDefinition(themeKey?: string | null): ResolvedThemeD
     normalized === 'pulse' ||
     normalized === 'volt' ||
     normalized === 'atelier' ||
-    normalized === 'maison'
+    normalized === 'maison' ||
+    normalized === 'motion'
   ) {
     const def = THEME_REGISTRY[normalized];
     if (def.status === 'implemented') {

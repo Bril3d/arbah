@@ -6,6 +6,7 @@ import PulseLayout from '@/themes/pulse/PulseLayout.astro';
 import VoltLayout from '@/themes/volt/VoltLayout.astro';
 import AtelierLayout from '@/themes/atelier/AtelierLayout.astro';
 import MaisonLayout from '@/themes/maison/MaisonLayout.astro';
+import MotionLayout from '@/themes/motion/MotionLayout.astro';
 
 interface Props {
   ctx: StorefrontContext;
@@ -39,6 +40,10 @@ const resolved = resolveThemeDefinition(ctx.themeKey);
   <MaisonLayout ctx={ctx} {...rest}>
     <slot />
   </MaisonLayout>
+) : resolved.resolvedKey === 'motion' ? (
+  <MotionLayout ctx={ctx} {...rest}>
+    <slot />
+  </MotionLayout>
 ) : (
   <MotoLayout ctx={ctx} {...rest}>
     <slot />

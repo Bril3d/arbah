@@ -1,0 +1,156 @@
+---
+import '@/styles/global.css';
+import type { StorefrontContext } from '@/lib/store-context';
+import MotoPreviewBanner from '@/themes/moto/MotoPreviewBanner.astro';
+import MotionFooter from './MotionFooter.astro';
+import MotionHeader from './MotionHeader.astro';
+
+interface Props {
+  ctx: StorefrontContext;
+  title?: string;
+  description?: string;
+  canonicalUrl?: string;
+  ogType?: string;
+  jsonLd?: Record<string, unknown>;
+  minimalNav?: boolean;
+  searchQuery?: string;
+}
+
+const {
+  ctx,
+  title = ctx.theme.seoTitle,
+  description = ctx.theme.seoDescription,
+  canonicalUrl,
+  ogType = 'website',
+  jsonLd,
+  minimalNav = false,
+  searchQuery = '',
+} = Astro.props;
+
+const currentPath = Astro.url.pathname;
+const jsonLdText = jsonLd
+  ? JSON.stringify(jsonLd)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029')
+  : null;
+
+const arabicFontParam = ctx.locale === 'ar' ? '&family=Noto+Sans+Arabic:wght@400;500;600;700;800' : '';
+const fontHref =
+  `https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;0,900;1,700&family=Inter:wght@400;500;600;700;800${arabicFontParam}&display=swap`;
+---
+
+<!doctype html>
+<html lang={ctx.locale} dir={ctx.dir} style={ctx.theme.styleVars}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    {ctx.hreflangLinks.map((link) => (
+      <link rel="alternate" hreflang={link.hreflang} href={link.href} />
+    ))}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={ctx.theme.brandName} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href={fontHref} rel="stylesheet" />
+    {jsonLdText && <script is:inline type="application/ld+json" set:html={jsonLdText} />}
+    <style is:global>
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+      [data-motion-reveal] {
+        opacity: 0;
+        transform: translateY(18px) scale(0.985);
+        transition:
+          opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+          transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      [data-motion-reveal].is-revealed {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      @keyframes motion-pulse-volt {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(199, 240, 0, 0.45); }
+        50% { box-shadow: 0 0 0 6px rgba(199, 240, 0, 0); }
+      }
+      .motion-live-dot {
+        animation: motion-pulse-volt 2s ease-in-out infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-motion-reveal] {
+          opacity: 1 !important;
+          transform: none !important;
+          transition: none !important;
+        }
+        .motion-live-dot {
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="min-h-screen flex flex-col bg-canvas text-ink font-ui overflow-x-clip selection:bg-accent selection:text-[#0D1014]">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[60] focus:px-4 focus:py-2 focus:bg-accent focus:text-[#0D1014] focus:text-sm focus:font-extrabold"
+    >
+      {ctx.t('common.skipToContent')}
+    </a>
+
+    {ctx.isPreview && (
+      <MotoPreviewBanner
+        themeName={ctx.theme.themeDefinition.name}
+        revision={ctx.previewRevision}
+        ctx={ctx}
+      />
+    )}
+
+    <MotionHeader ctx={ctx} currentPath={currentPath} minimalNav={minimalNav} searchQuery={searchQuery} />
+
+    <main id="main-content" class="flex-1 w-full">
+      <slot />
+    </main>
+
+    <MotionFooter ctx={ctx} />
+
+    <script is:inline>
+      (() => {
+        const items = document.querySelectorAll('[data-motion-reveal]');
+        if (!items.length) return;
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduce || !('IntersectionObserver' in window)) {
+          items.forEach((el) => el.classList.add('is-revealed'));
+          return;
+        }
+        const obs = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('is-revealed');
+                obs.unobserve(entry.target);
+              }
+            });
+          },
+          { rootMargin: '0px 0px -30px 0px', threshold: 0.05 },
+        );
+        items.forEach((el) => obs.observe(el));
+        requestAnimationFrame(() => {
+          items.forEach((el) => {
+            if (el.getBoundingClientRect().top < window.innerHeight + 20) el.classList.add('is-revealed');
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

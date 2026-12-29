@@ -1,0 +1,93 @@
+---
+import type { HeroShowcaseSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+import type { PublicProduct } from '@/lib/types';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: HeroShowcaseSettings;
+  leadProduct?: PublicProduct | null;
+}
+
+const { ctx, settings, leadProduct = null } = Astro.props;
+const fallbackHero = 'https://images.unsplash.com/photo-1599058917212-d750089bc07e?auto=format&fit=crop&w=1600&q=80';
+const heroSrc = settings.image_url || leadProduct?.image_url || fallbackHero;
+const heroAlt = settings.image_alt || leadProduct?.name || ctx.theme.brandName;
+const words = settings.heading.trim().split(/\s+/);
+const lastWord = words.length > 1 ? words.pop() : null;
+const firstPart = words.join(' ');
+const highlights = settings.highlights.slice(0, 3);
+---
+
+<section class="relative w-full bg-[#0D1014] text-white overflow-hidden" data-motion-reveal>
+  <div class="relative max-w-[1440px] mx-auto min-h-[430px] sm:min-h-[500px] lg:min-h-[560px] flex flex-col justify-between">
+    <div class="absolute inset-0">
+      <img
+        src={heroSrc}
+        alt={heroAlt}
+        loading="eager"
+        fetchpriority="high"
+        class="w-full h-full object-cover object-center rtl:scale-x-[-1] opacity-85"
+      />
+      <div class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-[#0D1014] via-[#0D1014]/82 to-[#0D1014]/20" aria-hidden="true"></div>
+      <div class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0D1014] to-transparent" aria-hidden="true"></div>
+    </div>
+
+    <!-- Diagonal volt-lime graphic accent bar -->
+    <div class="hidden sm:block absolute bottom-0 start-0 w-24 h-1 bg-[#C7F000] z-10" aria-hidden="true"></div>
+
+    <div class="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-16 pb-8 my-auto">
+      <div class="max-w-xl space-y-5">
+        <div class="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#C7F000]">
+          <span class="w-2 h-2 rounded-full bg-[#C7F000] motion-live-dot" aria-hidden="true"></span>
+          <span>{ctx.theme.brandName}</span>
+        </div>
+
+        <h1 class="font-display text-5xl sm:text-6xl lg:text-[74px] font-black uppercase leading-[0.9] tracking-[-0.01em] text-white">
+          <span>{firstPart}</span>
+          {lastWord && (
+            <>
+              {' '}
+              <span class="text-[#C7F000]">{lastWord}</span>
+            </>
+          )}
+        </h1>
+
+        <p class="text-sm sm:text-base text-white/80 leading-relaxed max-w-[40ch]">
+          {settings.subheading}
+        </p>
+
+        <div class="pt-1 flex flex-wrap items-center gap-3">
+          <a
+            href={ctx.localeHref(settings.primary_cta_href)}
+            class="group inline-flex items-center gap-2.5 bg-[#C7F000] text-[#0D1014] px-6 py-3 text-xs font-black uppercase tracking-[0.12em] hover:opacity-90 transition-all hover:translate-x-0.5"
+          >
+            <span>{settings.primary_cta_label}</span>
+            <span class="rtl-flip">→</span>
+          </a>
+          {settings.secondary_cta_label && settings.secondary_cta_href && (
+            <a
+              href={ctx.localeHref(settings.secondary_cta_href)}
+              class="inline-flex items-center border border-white/35 bg-white/5 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-white hover:border-[#C7F000] hover:text-[#C7F000] transition-colors"
+            >
+              {settings.secondary_cta_label}
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+
+    {highlights.length > 0 && (
+      <div class="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-6 pt-3 flex flex-wrap items-center gap-x-8 gap-y-2 border-t border-white/10">
+        {highlights.map((item) => (
+          <span class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white/90">
+            <span class="w-5 h-5 border border-[#C7F000]/60 text-[#C7F000] flex items-center justify-center shrink-0" aria-hidden="true">
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5" /></svg>
+            </span>
+            <span>{item}</span>
+          </span>
+        ))}
+      </div>
+    )}
+  </div>
+</section>

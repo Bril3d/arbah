@@ -89,6 +89,10 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const MONO_FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 const FONT_PRESETS: Record<string, { display: string; body: string }> = {
+  motion_athletic: {
+    display: '"Barlow Condensed", "Space Grotesk", "Inter", system-ui, sans-serif',
+    body: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
+  },
   maison_sans: {
     display: '"DM Sans", "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif',
     body: '"DM Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif',

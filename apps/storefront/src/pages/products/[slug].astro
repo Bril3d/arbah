@@ -19,6 +19,7 @@ import PulseProductDetailView from '@/themes/pulse/PulseProductDetailView.astro'
 import VoltProductDetailView from '@/themes/volt/VoltProductDetailView.astro';
 import AtelierProductDetailView from '@/themes/atelier/AtelierProductDetailView.astro';
 import MaisonProductDetailView from '@/themes/maison/MaisonProductDetailView.astro';
+import MotionProductDetailView from '@/themes/motion/MotionProductDetailView.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 const slug = Astro.params['slug'] ?? '';
@@ -31,7 +32,7 @@ if (ctx.ok) {
   const res = await fetchPublicProduct(ctx.host, slug);
   if (res.ok && res.data?.product) {
     product = localizeProduct(res.data.product, ctx.locale, ctx.localeConfig.default_locale);
-    if (ctx.theme.themeKey === 'pulse' || ctx.theme.themeKey === 'volt' || ctx.theme.themeKey === 'atelier' || ctx.theme.themeKey === 'maison') {
+    if (ctx.theme.themeKey === 'pulse' || ctx.theme.themeKey === 'volt' || ctx.theme.themeKey === 'atelier' || ctx.theme.themeKey === 'maison' || ctx.theme.themeKey === 'motion') {
       const primaryCatSlug = product.categories?.[0]?.slug;
       const relRes = await fetchPublicProducts(ctx.host, {
         limit: 5,
@@ -80,7 +81,8 @@ const isPulseTheme = ctx.ok && ctx.theme.themeKey === 'pulse';
 const isVoltTheme = ctx.ok && ctx.theme.themeKey === 'volt';
 const isAtelierTheme = ctx.ok && ctx.theme.themeKey === 'atelier';
 const isMaisonTheme = ctx.ok && ctx.theme.themeKey === 'maison';
-const demoGallery = product && !isPulseTheme && !isVoltTheme && !isAtelierTheme && !isMaisonTheme ? resolveMotoProductGallery(product) : [];
+const isMotionTheme = ctx.ok && ctx.theme.themeKey === 'motion';
+const demoGallery = product && !isPulseTheme && !isVoltTheme && !isAtelierTheme && !isMaisonTheme && !isMotionTheme ? resolveMotoProductGallery(product) : [];
 const primaryDemo = !hasMerchantPrimary ? demoGallery[0] ?? null : null;
 const primaryImage = hasMerchantPrimary ? merchantPrimaryImage : primaryDemo?.src ?? null;
 const primaryVariants = hasMerchantPrimary ? product?.image_variants : primaryDemo?.variants;
@@ -243,6 +245,14 @@ const verifiedCompatibility =
       />
     ) : isMaisonTheme ? (
       <MaisonProductDetailView
+        ctx={ctx}
+        product={product}
+        relatedProducts={relatedProducts}
+        productSettings={productSettings}
+        productSections={productSections}
+      />
+    ) : isMotionTheme ? (
+      <MotionProductDetailView
         ctx={ctx}
         product={product}
         relatedProducts={relatedProducts}

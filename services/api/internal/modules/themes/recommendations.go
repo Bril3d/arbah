@@ -75,7 +75,7 @@ func DefaultRecommendationRegistry() *RecommendationRegistry {
 		},
 		ThemeRecommendationRule{
 			BusinessType:    "sports",
-			PreferredTheme:  ThemeKeyPulse,
+			PreferredTheme:  ThemeKeyMotion,
 			PreferredPreset: PresetElectronics,
 			FallbackTheme:   ThemeKeyPulse,
 			FallbackPreset:  PresetElectronics,
@@ -230,6 +230,8 @@ func (rr *RecommendationRegistry) Resolve(themeReg *ThemeRegistry, businessType,
 		doc = DefaultThemeConfig(ThemeKeyAtelier, brandName, nil)
 	} else if chosenTheme == ThemeKeyMaison && chosenPreset == PresetHomeLiving {
 		doc = DefaultThemeConfig(ThemeKeyMaison, brandName, nil)
+	} else if chosenTheme == ThemeKeyMotion {
+		doc = DefaultThemeConfig(ThemeKeyMotion, brandName, nil)
 	} else {
 		spec := starterSpecFor(chosenPreset)
 		spec.ThemeKey = chosenTheme

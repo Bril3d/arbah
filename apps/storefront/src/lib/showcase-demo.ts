@@ -20,7 +20,7 @@ import { buildPulseResolvedImage } from '@/themes/pulse/demo-media';
 import { buildUnsplashUrl, MOTO_DEMO_ASSETS } from '@/themes/moto/demo-media';
 
 /** Strict compile-time allowlist for public, zero-PII theme showcase previews. */
-export const SHOWCASE_THEME_KEYS = ['moto', 'pulse', 'volt', 'atelier', 'maison'] as const;
+export const SHOWCASE_THEME_KEYS = ['moto', 'pulse', 'volt', 'atelier', 'maison', 'motion'] as const;
 export type ShowcaseThemeKey = (typeof SHOWCASE_THEME_KEYS)[number];
 
 export function isShowcaseThemeKey(raw: string | undefined): raw is ShowcaseThemeKey {
@@ -1266,6 +1266,157 @@ function buildMaisonDemo(locale: SupportedLocale): {
   };
 }
 
+function buildMotionDemo(locale: SupportedLocale): {
+  ctx: StorefrontContext;
+  products: PublicProduct[];
+  categoryProductsBySlug: Record<string, PublicProduct[]>;
+} {
+  const isAr = locale === 'ar';
+  const isFr = locale === 'fr';
+  const brandName = isAr ? 'موشن جيم' : 'PeakForce';
+  const categories: PublicCategory[] = [
+    { id: 'demo-g-1', name: isAr ? 'القوة' : isFr ? 'Force' : 'Strength', slug: 'strength', description: '', image_url: null, sort_order: 1 },
+    { id: 'demo-g-2', name: isAr ? 'كارديو' : isFr ? 'Cardio' : 'Cardio', slug: 'cardio', description: '', image_url: null, sort_order: 2 },
+    { id: 'demo-g-3', name: isAr ? 'المرونة' : isFr ? 'Mobilité' : 'Yoga & Mobility', slug: 'mobility', description: '', image_url: null, sort_order: 3 },
+    { id: 'demo-g-4', name: isAr ? 'كيتل بل' : isFr ? 'Kettlebells' : 'Kettlebells', slug: 'kettlebells', description: '', image_url: null, sort_order: 4 },
+    { id: 'demo-g-5', name: isAr ? 'الاستشفاء' : isFr ? 'Récupération' : 'Recovery', slug: 'recovery', description: '', image_url: null, sort_order: 5 },
+    { id: 'demo-g-6', name: isAr ? 'مكملات' : isFr ? 'Suppléments' : 'Supplements', slug: 'supplements', description: '', image_url: null, sort_order: 6 },
+    { id: 'demo-g-7', name: isAr ? 'ملابس' : isFr ? 'Tenues' : 'Apparel', slug: 'apparel', description: '', image_url: null, sort_order: 7 },
+    { id: 'demo-g-8', name: isAr ? 'إكسسوارات' : isFr ? 'Accessoires' : 'Accessories', slug: 'accessories', description: '', image_url: null, sort_order: 8 },
+  ];
+
+  const baseMeta = { store_id: 'demo-motion', description: '', short_description: '', seo_title: '', seo_description: '' };
+  const products: PublicProduct[] = [
+    {
+      ...baseMeta, id: 'demo-gp-1',
+      name: isAr ? 'طقم دمبل قابل للتعديل' : isFr ? 'Haltères réglables 24kg' : 'Adjustable Dumbbell Set', slug: 'adjustable-dumbbell-set',
+      product_type: 'simple', brand: 'Motion', sku: 'MTN-DB-24', price: '649.00', compare_at_price: '799.00', currency_code: 'TND', in_stock: true, available_quantity: 10,
+      image_url: 'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=800&q=80', image_alt: 'Adjustable Dumbbell Set', variants: [], categories: categories.slice(0, 1),
+    },
+    {
+      ...baseMeta, id: 'demo-gp-2',
+      name: isAr ? 'كيتل بل احترافي 16 كغ' : isFr ? 'Kettlebell compétition 16kg' : 'Competition Kettlebell 16kg', slug: 'competition-kettlebell-16',
+      product_type: 'simple', brand: 'Motion', sku: 'MTN-KB-16', price: '189.00', compare_at_price: '229.00', currency_code: 'TND', in_stock: true, available_quantity: 18,
+      image_url: 'https://images.unsplash.com/photo-1517963879433-6ad2b056d712?auto=format&fit=crop&w=800&q=80', image_alt: 'Competition Kettlebell', variants: [], categories: categories.slice(3, 4),
+    },
+    {
+      ...baseMeta, id: 'demo-gp-3',
+      name: isAr ? 'طقم بار أولمبي 100 كغ' : isFr ? 'Barre olympique + disques' : 'Olympic Barbell Set', slug: 'olympic-barbell-set',
+      product_type: 'simple', brand: 'Motion', sku: 'MTN-BB-100', price: '980.00', currency_code: 'TND', in_stock: true, available_quantity: 6,
+      image_url: 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=800&q=80', image_alt: 'Olympic Barbell Set', variants: [], categories: categories.slice(0, 1),
+    },
+    {
+      ...baseMeta, id: 'demo-gp-4',
+      name: isAr ? 'بنش تدريب قابل للتعديل' : isFr ? 'Banc de musculation pro' : 'Adjustable Training Bench', slug: 'adjustable-training-bench',
+      product_type: 'simple', brand: 'Motion', sku: 'MTN-BN-02', price: '540.00', compare_at_price: '650.00', currency_code: 'TND', in_stock: true, available_quantity: 8,
+      image_url: 'https://images.unsplash.com/photo-1576678927484-cc907957088c?auto=format&fit=crop&w=800&q=80', image_alt: 'Adjustable Training Bench', variants: [], categories: categories.slice(1, 2),
+    },
+  ];
+
+  const doc: ThemeConfigDocument = {
+    global_settings: {
+      branding: {
+        brand_name: brandName,
+        tagline: isAr ? 'معدات جيم وأوزان حرة مصممة للأداء العالي.' : isFr ? 'Matériel de musculation et équipement haute performance.' : 'Performance gym equipment and training gear built to last.',
+        logo_url: null,
+        announcement: isAr ? 'للرياضيين · توصيل متتبّع والدفع عند الاستلام' : isFr ? 'Conçu pour les athlètes · Livraison suivie & COD' : 'Built for athletes · Tracked delivery & transparent COD checkout',
+      },
+      tokens: {
+        palette_preset: 'motion_volt',
+        bg_canvas: '#FFFFFF', bg_surface: '#FFFFFF', bg_muted: '#F3F5F7',
+        header_bg: '#0D1014', text_ink: '#0D1014', text_muted: '#4B5563',
+        border_hairline: '#E2E8F0', accent_primary: '#C7F000', accent_secondary: '#0D1014',
+        font_preset: 'motion_athletic', radius_preset: 'sharp',
+      },
+      header: { show_search: true, search_placeholder: isAr ? 'ابحث عن الدمبل، الكيتل بل...' : isFr ? 'Rechercher haltères, racks...' : 'Search equipment, weights, gear...', show_order_lookup: true },
+      footer: { support_note: isAr ? 'مواصفات دقيقة ودفع عند الاستلام' : isFr ? 'Specs vérifiées · Paiement à la livraison' : 'Heavy-duty specs · Cash on Delivery', show_store_meta: true },
+      seo: { title: `${brandName} — Gym Equipment`, description: 'Gym Equipment & Athletic Gear' },
+    },
+    pages: {
+      home: {
+        sections: [
+          {
+            id: 'hero-main', type: 'hero_showcase', enabled: true,
+            settings: {
+              heading: isAr ? 'أطلق قوتك الحقيقية' : isFr ? 'LIBÉREZ VOTRE PUISSANCE' : 'UNLEASH YOUR POWER',
+              subheading: isAr ? 'معدات متينة وأداء احترافي لكل من يتدرب بجدية.' : isFr ? 'Équipement robuste. Performance réelle.' : 'Premium gear. Proven performance. Built for athletes.',
+              primary_cta_label: isAr ? 'تسوّق الآن' : isFr ? 'Voir le catalogue' : 'Shop Now',
+              primary_cta_href: '#catalog',
+              secondary_cta_label: isAr ? 'استكشف' : isFr ? 'Explorer' : 'Explore Collections',
+              secondary_cta_href: '#collections',
+              image_url: null, image_alt: 'Athletic battle rope training', show_search_bar: false,
+              highlights: isAr ? ['جودة عالية', 'مخزون مباشر', 'توصيل سريع'] : isFr ? ['Haute qualité', 'Stock réel', 'Livraison rapide'] : ['Top Quality', 'Live Inventory', 'Fast Delivery'],
+            },
+          },
+          {
+            id: 'categories-overview', type: 'category_grid', enabled: true,
+            settings: { heading: isAr ? 'تصفّح حسب القسم' : isFr ? 'PARCOURIR PAR CATÉGORIE' : 'BROWSE BY CATEGORY', subheading: '', max_items: 8, layout: 'grid' },
+          },
+          {
+            id: 'featured-newest', type: 'featured_products', enabled: true,
+            settings: { heading: isAr ? 'معدات مميزة' : isFr ? 'ÉQUIPEMENTS PHARES' : 'FEATURED EQUIPMENT', subheading: '', filter: 'newest', category_slug: null, limit: 4, columns: 4 },
+          },
+          {
+            id: 'spotlight-banner', type: 'promo_banner', enabled: true,
+            settings: { label: isAr ? 'أفضل قيمة' : isFr ? 'SÉLECTION PRO' : 'BEST VALUE', title: isAr ? 'جهّز جيم منزلك' : isFr ? 'CRÉEZ VOTRE HOME GYM' : 'ULTIMATE HOME GYM', description: isAr ? 'كل ما تحتاجه للقوة واللياقة.' : isFr ? 'Tout pour la force et le HIIT.' : 'Everything you need to build a complete strength space.', cta_label: isAr ? 'تسوّق المعدات' : isFr ? 'Voir le matériel' : 'Shop Equipment', cta_href: '#catalog', tone: 'accent' },
+          },
+          {
+            id: 'brand-story', type: 'brand_story', enabled: true,
+            settings: {
+              heading: isAr ? 'تدرّب بقوة. حافظ على تركيزك.' : isFr ? 'ENTRAÎNEZ-VOUS DUR. RESTEZ CONCENTRÉ.' : 'TRAIN HARD. STAY FOCUSED. BE YOUR BEST.',
+              body: isAr ? 'مواصفات دقيقة وأوزان واضحة وتكلفة شفافة قبل كل طلب.' : isFr ? 'Fiches techniques claires, stock réel et livraison suivie.' : 'Verified weight specs, real availability, and transparent cash-on-delivery totals.',
+              image_url: null, image_alt: '',
+              callouts: [
+                { label: isAr ? 'المواصفات' : isFr ? 'Fiches' : 'Specs', value: isAr ? 'الأوزان واضحة' : isFr ? 'Poids clairs' : 'Weight & grade listed' },
+                { label: isAr ? 'المخزون' : isFr ? 'Stock' : 'Stock', value: isAr ? 'مباشر' : isFr ? 'Temps réel' : 'Live inventory' },
+                { label: isAr ? 'التوصيل' : isFr ? 'Livraison' : 'Delivery', value: isAr ? 'متتبّع' : isFr ? 'Suivie' : 'Tracked shipping' },
+              ],
+            },
+          },
+          {
+            id: 'store-standards', type: 'feature_strip', enabled: true,
+            settings: {
+              heading: isAr ? 'لماذا تتسوّق معنا' : isFr ? 'POURQUOI NOUS CHOISIR' : 'WHY SHOP WITH US',
+              items: [
+                { title: isAr ? 'توصيل سريع' : isFr ? 'Livraison rapide' : 'Fast Delivery', description: isAr ? 'شحن لكل المناطق.' : isFr ? 'Expédition suivie.' : 'Tracked dispatch nationwide.', icon: 'truck' },
+                { title: isAr ? 'طلب آمن' : isFr ? 'Paiement sécurisé' : 'Secure Checkout', description: isAr ? 'إجمالي موثّق.' : isFr ? 'Totaux vérifiés.' : 'Server-calculated totals.', icon: 'shield' },
+                { title: isAr ? 'استبدال سهل' : isFr ? 'Retours simples' : 'Easy Returns', description: isAr ? 'دعم واضح.' : isFr ? 'Support clair.' : 'Clear order support.', icon: 'gauge' },
+                { title: isAr ? 'ضمان الجودة' : isFr ? 'Qualité durable' : 'Quality Guarantee', description: isAr ? 'معدات متينة.' : isFr ? 'Matériel robuste.' : 'Built for heavy training.', icon: 'check' },
+              ],
+            },
+          },
+        ],
+      },
+      catalog: { sections: [], settings: { grid_columns: 4, show_sku_on_cards: true, show_stock_badge: true, show_category_pills: true } },
+      product: { sections: [], settings: { show_specs_table: true, show_weight: true, show_compatibility_notice: false } },
+    },
+  };
+
+  const payload: PublicThemeResolution = {
+    store_id: 'demo-motion', store_name: brandName, store_slug: 'motion-demo',
+    currency_code: 'TND', time_zone: 'Africa/Tunis', domain: 'demo.arbah.tn',
+    theme_key: 'motion', theme_version: '1.0.0', revision: 1, is_draft: false, config: doc,
+    locale: { default_locale: locale, enabled_locales: ['en', 'fr', 'ar'], show_language_switcher: true },
+  };
+  const localeConfig = resolveStoreLocaleConfig(payload.locale);
+  const theme = resolveConfiguredTheme(payload, locale, localeConfig.default_locale);
+
+  return {
+    ctx: {
+      ok: true, host: 'demo.arbah.tn',
+      store: { store_id: 'demo-motion', tenant_id: 'demo', store_name: brandName, store_slug: 'motion-demo', currency_code: 'TND', time_zone: 'Africa/Tunis', domain: 'demo.arbah.tn', public_settings: {} },
+      theme, themeKey: 'motion' as ThemeKey, isPreview: false, previewRevision: null,
+      categories, cartItemCount: 0, locale, dir: getLocaleDirection(locale), localeConfig,
+      basePathname: '/showcase/motion',
+      hreflangLinks: buildHreflangLinks({ domain: 'demo.arbah.tn', basePathname: '/showcase/motion', config: localeConfig }),
+      localeHref: (path) => buildLocalizedPathname(path.startsWith('#') ? `/showcase/motion${path}` : path, locale, localeConfig.default_locale),
+      t: createTranslator(locale),
+    },
+    products,
+    categoryProductsBySlug: {},
+  };
+}
+
 export function buildShowcaseDemo(themeKey: ShowcaseThemeKey, locale: SupportedLocale) {
   const def = resolveThemeDefinition(themeKey).definition;
   if (themeKey === 'moto') {
@@ -1282,6 +1433,9 @@ export function buildShowcaseDemo(themeKey: ShowcaseThemeKey, locale: SupportedL
   }
   if (themeKey === 'maison') {
     return { mode: 'live' as const, definition: def, ...buildMaisonDemo(locale) };
+  }
+  if (themeKey === 'motion') {
+    return { mode: 'live' as const, definition: def, ...buildMotionDemo(locale) };
   }
   return { mode: 'scheduled' as const, definition: def, preview: getScheduledThemePreview(themeKey, locale) };
 }

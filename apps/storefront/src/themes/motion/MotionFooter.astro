@@ -1,0 +1,71 @@
+---
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+}
+
+const { ctx } = Astro.props;
+const { t, localeHref } = ctx;
+const year = new Date().getUTCFullYear();
+const shopCats = ctx.categories.slice(0, 5);
+const shopHeading = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? 'BOUTIQUE' : 'SHOP';
+const helpHeading = ctx.locale === 'ar' ? 'المساعدة' : ctx.locale === 'fr' ? 'SUPPORT' : 'HELP';
+const payHeading = ctx.locale === 'ar' ? 'طرق الدفع' : ctx.locale === 'fr' ? 'PAIEMENT' : 'WE ACCEPT';
+const codLabel = ctx.locale === 'ar' ? 'الدفع عند الاستلام' : ctx.locale === 'fr' ? 'Paiement à la livraison' : 'Cash on Delivery';
+---
+
+<footer class="bg-[#0D1014] text-white border-t border-white/10 mt-auto">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
+      <div class="lg:col-span-4 space-y-3">
+        <a href={localeHref('/')} class="inline-flex items-center gap-2.5">
+          <span class="w-8 h-8 bg-[#C7F000] text-[#0D1014] flex items-center justify-center shrink-0" style="clip-path: polygon(50% 6%, 96% 92%, 4% 92%);" aria-hidden="true">
+            <span class="w-2.5 h-2.5 bg-[#0D1014] translate-y-1.5" style="clip-path: polygon(50% 0%, 100% 100%, 0% 100%);"></span>
+          </span>
+          <span class="font-display text-2xl font-black uppercase tracking-[0.04em] text-white">{ctx.theme.brandName}</span>
+        </a>
+        <p class="text-sm text-white/65 leading-relaxed max-w-[34ch]">{ctx.theme.tagline}</p>
+        {ctx.theme.footer.support_note && (
+          <p class="text-xs text-white/45">{ctx.theme.footer.support_note}</p>
+        )}
+      </div>
+
+      <div class="lg:col-span-3 space-y-3">
+        <h3 class="text-xs font-extrabold uppercase tracking-[0.14em] text-[#C7F000]">{shopHeading}</h3>
+        <ul class="space-y-2 text-sm text-white/65">
+          <li><a href={localeHref('/products')} class="hover:text-white transition-colors">{t('common.allProducts')}</a></li>
+          <li><a href={localeHref('/products?sort=newest')} class="hover:text-white transition-colors">{t('nav.newIn')}</a></li>
+          {shopCats.map((cat) => (
+            <li><a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="hover:text-white transition-colors">{cat.name}</a></li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="lg:col-span-3 space-y-3">
+        <h3 class="text-xs font-extrabold uppercase tracking-[0.14em] text-[#C7F000]">{helpHeading}</h3>
+        <ul class="space-y-2 text-sm text-white/65">
+          <li><a href={localeHref('/orders/lookup')} class="hover:text-white transition-colors">{t('nav.trackOrder')}</a></li>
+          <li><a href={localeHref('/cart')} class="hover:text-white transition-colors">{t('nav.cart')}</a></li>
+          <li><a href={localeHref('/checkout')} class="hover:text-white transition-colors">{t('nav.checkout')}</a></li>
+        </ul>
+      </div>
+
+      <div class="lg:col-span-2 space-y-3">
+        <h3 class="text-xs font-extrabold uppercase tracking-[0.14em] text-[#C7F000]">{payHeading}</h3>
+        <div class="inline-flex items-center gap-2 border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-white/90">
+          <svg class="w-4 h-4 text-[#C7F000] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>
+          <span>{codLabel}</span>
+        </div>
+        {ctx.theme.footer.show_store_meta && (
+          <p class="text-xs text-white/45 pt-1 tabular-nums">{ctx.store.currency_code} · {ctx.store.time_zone}</p>
+        )}
+      </div>
+    </div>
+
+    <div class="mt-10 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-white/45">
+      <p>© {year} {ctx.theme.brandName}. {t('footer.allRightsReserved')}</p>
+      <p class="uppercase tracking-[0.14em] text-[10px] font-bold text-white/35">Arbah</p>
+    </div>
+  </div>
+</footer>

@@ -105,7 +105,7 @@ export interface PublicProduct {
   available_quantity?: number | null;
 }
 
-export type ThemeKey = 'moto' | 'pulse' | 'volt' | 'atelier' | 'maison';
+export type ThemeKey = 'moto' | 'pulse' | 'volt' | 'atelier' | 'maison' | 'motion';
 
 export type ThemeStatus = 'implemented' | 'registered_stub' | 'planned';
 
