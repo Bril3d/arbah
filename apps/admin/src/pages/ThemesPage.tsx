@@ -75,6 +75,8 @@ const PUB_COPY = {
     unpublishConfirmDesc: 'Public visitors will stop seeing your storefront until you publish again. Your draft, products, orders, and admin access are preserved.',
     unpublishConfirmLabel: 'Unpublish store',
     unpublishSuccess: 'Storefront unpublished. Public access is now disabled while your data and draft remain intact.',
+    guardrailNoProducts: 'No active products yet — visitors will see an empty catalog until you add one.',
+    guardrailNoPayments: 'No payment method enabled yet — enable Cash on Delivery so customers can complete orders.',
   },
   fr: {
     unpublishedTitle: 'Votre boutique est non publiée',
@@ -92,6 +94,8 @@ const PUB_COPY = {
     unpublishConfirmDesc: 'Les visiteurs ne verront plus votre boutique jusqu’à une nouvelle publication. Votre brouillon, vos produits, vos commandes et votre accès admin sont conservés.',
     unpublishConfirmLabel: 'Dépublier',
     unpublishSuccess: 'Boutique dépubliée. L’accès public est désactivé et toutes vos données restent conservées.',
+    guardrailNoProducts: 'Aucun produit actif — les visiteurs verront un catalogue vide tant que vous n’en ajoutez pas.',
+    guardrailNoPayments: 'Aucun mode de paiement activé — activez le paiement à la livraison (COD) pour recevoir des commandes.',
   },
   ar: {
     unpublishedTitle: 'متجرك غير منشور بعد',
@@ -109,6 +113,8 @@ const PUB_COPY = {
     unpublishConfirmDesc: 'لن يتمكن الزوار من رؤية المتجر حتى تعيد نشره. تبقى المسودة والمنتجات والطلبات ولوحة التحكم محفوظة بالكامل.',
     unpublishConfirmLabel: 'إلغاء النشر',
     unpublishSuccess: 'تم إلغاء نشر المتجر مع الاحتفاظ بجميع بياناتك ومسودتك.',
+    guardrailNoProducts: 'لا توجد منتجات نشطة بعد — سيرى الزوار كتالوجًا فارغًا حتى تضيف منتجًا.',
+    guardrailNoPayments: 'لم يتم تفعيل أي طريقة دفع بعد — فعّل الدفع عند الاستلام ليتمكن العملاء من إتمام الطلب.',
   },
 } as const;
 
@@ -160,6 +166,31 @@ export function ThemesPage() {
     queryFn: () => adminApi.listDomains(store.id),
     enabled: canManage,
   });
+
+  const activeProductsProbe = useQuery({
+    queryKey: ['store', store.id, 'products', { page: 1, limit: 1, status: 'active', probe: true }],
+    queryFn: () => adminApi.listProducts(store.id, { page: 1, limit: 1, status: 'active' }),
+    enabled: canManage,
+    staleTime: 20_000,
+  });
+
+  const paymentMethodsProbe = useQuery({
+    queryKey: ['store', store.id, 'payment-methods', 'probe'],
+    queryFn: () => adminApi.listPaymentMethods(store.id),
+    enabled: canManage,
+    staleTime: 20_000,
+  });
+
+  const publishWarnings = useMemo(() => {
+    const warnings: string[] = [];
+    if (activeProductsProbe.isSuccess && (activeProductsProbe.data?.pagination?.total ?? 0) === 0) {
+      warnings.push(pubCopy.guardrailNoProducts);
+    }
+    if (paymentMethodsProbe.isSuccess && !paymentMethodsProbe.data?.payment_methods?.some((pm) => pm.enabled)) {
+      warnings.push(pubCopy.guardrailNoPayments);
+    }
+    return warnings;
+  }, [activeProductsProbe.isSuccess, activeProductsProbe.data, paymentMethodsProbe.isSuccess, paymentMethodsProbe.data, pubCopy]);
 
   const overview = themesQuery.data;
   const activeThemeKey: ThemeKey = overview?.active_theme_key ?? 'moto';
@@ -773,7 +804,11 @@ export function ThemesPage() {
         open={publishConfirmOpen}
         onOpenChange={setPublishConfirmOpen}
         title={`Publish ${activeMeta?.name ?? 'theme'} to live storefront?`}
-        description={`This atomically promotes draft Rev #${activeConfig?.revision ?? 1} to the public storefront for verified domains.`}
+        description={
+          publishWarnings.length > 0
+            ? `This atomically promotes draft Rev #${activeConfig?.revision ?? 1} to the public storefront. Note: ${publishWarnings.join(' ')}`
+            : `This atomically promotes draft Rev #${activeConfig?.revision ?? 1} to the public storefront for verified domains.`
+        }
         confirmLabel="Publish live"
         confirmTone="default"
         busy={publishMutation.isPending}

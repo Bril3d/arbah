@@ -29,6 +29,7 @@ const {
 const leadProduct = newestProducts[0] ?? null;
 const showSku = ctx.theme.pages.catalog.settings.show_sku_on_cards;
 const showStockBadge = ctx.theme.pages.catalog.settings.show_stock_badge;
+const isEditorialStarter = Boolean(ctx.theme.heroImageUrl?.startsWith('/images/starter/'));
 ---
 
 {sections.map((section) => {
@@ -45,11 +46,13 @@ const showStockBadge = ctx.theme.pages.catalog.settings.show_stock_badge;
         : newestProducts;
     return (
       <PulseFeaturedProductsSection
+        ctx={ctx}
         settings={section.settings}
         products={items}
         storeHasAnyProducts={storeHasAnyProducts}
         showSku={showSku}
         showStockBadge={showStockBadge}
+        isEditorialStarter={isEditorialStarter}
       />
     );
   }

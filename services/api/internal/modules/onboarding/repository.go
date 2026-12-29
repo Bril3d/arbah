@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bril3d/arbah/services/api/internal/modules/themes"
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -235,6 +236,10 @@ func (r *PostgresRepository) ProvisionMerchant(ctx context.Context, p ProvisionP
 		}
 	}
 
+	if err := seedRecommendedTheme(ctx, tx, p.TenantID, store.ID, user.ID, p.BusinessType, p.StoreName); err != nil {
+		return RegisterMerchantResult{}, err
+	}
+
 	var sub SubscriptionSummary
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO public.tenant_subscriptions (
@@ -360,6 +365,10 @@ func (r *PostgresRepository) ProvisionAdditionalStore(ctx context.Context, userI
 		}
 	}
 
+	if err := seedRecommendedTheme(ctx, tx, p.TenantID, store.ID, userID, p.BusinessType, p.StoreName); err != nil {
+		return CreateAdditionalStoreResult{}, err
+	}
+
 	var sub SubscriptionSummary
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO public.tenant_subscriptions (
@@ -384,6 +393,37 @@ func (r *PostgresRepository) ProvisionAdditionalStore(ctx context.Context, userI
 		Subscription: sub,
 		RedirectPath: "/stores/" + store.ID,
 	}, nil
+}
+
+func seedRecommendedTheme(ctx context.Context, tx pgx.Tx, tenantID, storeID, userID, businessType, storeName string) error {
+	rec := themes.RecommendForBusinessType(businessType, storeName)
+	rawCfg, err := themes.MarshalRecommendedJSON(rec)
+	if err != nil {
+		return fmt.Errorf("marshal recommended theme config: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.store_theme_selections (
+			store_id, tenant_id, active_theme_key, revision, updated_by
+		)
+		VALUES ($1::uuid, $2::uuid, $3, 1, $4::uuid)
+		ON CONFLICT (store_id) DO NOTHING
+	`, storeID, tenantID, string(rec.ThemeKey), userID); err != nil {
+		return fmt.Errorf("insert recommended theme selection: %w", err)
+	}
+
+	// Keep published_config strictly NULL so new stores stay honestly unpublished
+	// until the merchant explicitly reviews and clicks Publish.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.store_theme_configs (
+			tenant_id, store_id, theme_key, theme_version, draft_config, published_config, revision, updated_by
+		)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb, NULL, 1, $6::uuid)
+		ON CONFLICT (store_id, theme_key) DO NOTHING
+	`, tenantID, storeID, string(rec.ThemeKey), rec.ThemeVersion, string(rawCfg), userID); err != nil {
+		return fmt.Errorf("insert recommended theme config: %w", err)
+	}
+	return nil
 }
 
 func isUniqueViolation(err error, constraintName string) bool {

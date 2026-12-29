@@ -715,7 +715,7 @@ describe('Admin dashboard workflows & isolation', () => {
 
     const { router, qc } = renderRoute('/stores/store-a');
     await screen.findByText('ORD-SECRET-A');
-    expect(qc.getQueryData(['tenant', 'tenant-a', 'stores'])).toBeDefined();
+    expect(qc.getQueryData(['auth', 'stores', 'user-a'])).toBeDefined();
 
     // Simulate User A session expiration returning 401 on an authenticated store request.
     sessionState = 'expired';

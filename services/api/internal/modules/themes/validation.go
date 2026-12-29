@@ -45,12 +45,13 @@ const (
 )
 
 var (
-	semverRegex            = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
-	hexColorRegex          = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-	sectionIDRegex         = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
-	internalHrefRegex      = regexp.MustCompile(`^/[a-zA-Z0-9/_?=&%-]*$`)
-	slugRegex              = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	publicMediaPathPattern = regexp.MustCompile(`^/api/v1/public/media/[0-9a-fA-F-]{36}(?:\?variant=(?:thumbnail|small|medium|large|xlarge))?$`)
+	semverRegex             = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	hexColorRegex           = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	sectionIDRegex          = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
+	internalHrefRegex       = regexp.MustCompile(`^/[a-zA-Z0-9/_?=&%-]*$`)
+	slugRegex               = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	publicMediaPathPattern  = regexp.MustCompile(`^/api/v1/public/media/[0-9a-fA-F-]{36}(?:\?variant=(?:thumbnail|small|medium|large|xlarge))?$`)
+	starterAssetPathPattern = regexp.MustCompile(`^/images/starter/[a-z0-9][a-z0-9-]{0,48}\.webp$`)
 )
 
 func isKnownDBThemeKey(key ThemeKey) bool {
@@ -99,7 +100,7 @@ func ValidateAssetURL(raw string) (string, error) {
 			return "", fmt.Errorf("%w: url contains disallowed whitespace or control characters", ErrInvalidInput)
 		}
 	}
-	if publicMediaPathPattern.MatchString(trimmed) {
+	if publicMediaPathPattern.MatchString(trimmed) || starterAssetPathPattern.MatchString(trimmed) {
 		return trimmed, nil
 	}
 	u, err := url.Parse(trimmed)
