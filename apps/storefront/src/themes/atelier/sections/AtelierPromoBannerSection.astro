@@ -1,0 +1,50 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import type { PromoBannerSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: PromoBannerSettings;
+}
+
+const { ctx, settings } = Astro.props;
+---
+
+<div class="relative rounded-[20px] overflow-hidden bg-[#FCEAF0] text-[#2D1C22] min-h-[168px] flex items-center" data-atelier-reveal>
+  <ResponsiveImage
+    src="/images/atelier/atelier-banner.webp"
+    alt={settings.title}
+    width={1400}
+    height={788}
+    preferredWidth={1200}
+    class="absolute inset-0 w-full h-full object-cover object-center"
+  />
+  <div
+    class="absolute inset-y-0 start-0 w-full sm:w-[62%] bg-gradient-to-r rtl:bg-gradient-to-l from-[#FCEAF0]/95 via-[#FCEAF0]/85 to-[#FCEAF0]/45 sm:to-transparent"
+    aria-hidden="true"
+  ></div>
+
+  <div class="relative z-10 p-6 sm:p-8 max-w-md space-y-2">
+    {settings.label && (
+      <span class="inline-block text-[10px] font-bold uppercase tracking-[0.16em] text-accent">
+        {settings.label}
+      </span>
+    )}
+    <h2 class="font-display text-2xl sm:text-3xl font-semibold leading-tight text-[#2D1C22]">
+      {settings.title}
+    </h2>
+    <p class="text-xs sm:text-sm text-[#5B444C] leading-snug max-w-[34ch]">
+      {settings.description}
+    </p>
+    <div class="pt-1.5">
+      <a
+        href={ctx.localeHref(settings.cta_href || '/products')}
+        class="inline-flex items-center gap-1.5 rounded-full bg-accent text-accent-ink px-5 py-2 text-xs font-semibold hover:opacity-90 transition-opacity"
+      >
+        <span>{settings.cta_label}</span>
+        <span class="rtl-flip">→</span>
+      </a>
+    </div>
+  </div>
+</div>

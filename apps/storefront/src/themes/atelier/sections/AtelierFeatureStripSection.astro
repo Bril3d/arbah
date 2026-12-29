@@ -1,0 +1,41 @@
+---
+import type { FeatureStripSettings } from '@/lib/section-registry';
+
+interface Props {
+  settings: FeatureStripSettings;
+}
+
+const { settings } = Astro.props;
+---
+
+<section class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pb-8 pt-2" data-atelier-reveal>
+  <div class="rounded-[20px] border border-hairline bg-white p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    {settings.items.map((item) => (
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-full bg-[#FCECF1] text-accent flex items-center justify-center shrink-0" aria-hidden="true">
+          {item.icon === 'truck' ? (
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M1 4h14v12H1zM15 9h5l3 3v4h-8z" /><circle cx="5.5" cy="18.5" r="2" /><circle cx="18.5" cy="18.5" r="2" />
+            </svg>
+          ) : item.icon === 'shield' ? (
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+            </svg>
+          ) : item.icon === 'gauge' ? (
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" />
+            </svg>
+          ) : (
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          )}
+        </div>
+        <div class="min-w-0">
+          <h3 class="text-sm font-semibold text-ink">{item.title}</h3>
+          <p class="text-xs text-ink-muted leading-snug">{item.description}</p>
+        </div>
+      </div>
+    ))}
+  </div>
+</section>

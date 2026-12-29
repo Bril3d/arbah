@@ -49,10 +49,6 @@ func TestRecommendationRegistry_PreferredPlannedFallsBackSafely(t *testing.T) {
 		wantFallback ThemeKey
 		wantPreset   PresetKey
 	}{
-		{"beauty_cosmetics", ThemeKeyAtelier, ThemeKeyPulse, PresetBeauty},
-		{"health_wellness", ThemeKeyAtelier, ThemeKeyPulse, PresetBeauty},
-		{"accessories", ThemeKeyAtelier, ThemeKeyPulse, PresetFashion},
-		{"gifts_handmade", ThemeKeyAtelier, ThemeKeyPulse, PresetHomeLiving},
 		{"home_living", ThemeKeyMaison, ThemeKeyPulse, PresetHomeLiving},
 	}
 
@@ -139,8 +135,8 @@ func TestRecommendationRegistry_FutureThemeActivationRequiresNoOnboardingChange(
 			Version:       "2.0.0",
 			Status:        ThemeStatusImplemented,
 			Selectable:    true,
-			FontPresets:   []string{"moto_industrial", "editorial", "modern"},
-			RadiusPresets: []string{"sharp", "soft"},
+			FontPresets:   []string{"atelier_serif", "moto_industrial", "editorial", "modern"},
+			RadiusPresets: []string{"rounded", "sharp", "soft"},
 			AllowedSections: map[PageKey][]string{
 				PageKeyHome:    append([]string(nil), defaultHomeAllowedSections...),
 				PageKeyCatalog: append([]string(nil), defaultCatalogAllowedSections...),
@@ -214,10 +210,10 @@ func TestRecommendationRegistry_RejectsInvalidReferencesAndUnselectableFallback(
 	badFallback := NewRecommendationRegistry(
 		ThemeRecommendationRule{
 			BusinessType:    "other",
-			PreferredTheme:  ThemeKeyAtelier,
-			PreferredPreset: PresetBeauty,
-			FallbackTheme:   ThemeKeyAtelier, // planned + not selectable!
-			FallbackPreset:  PresetBeauty,
+			PreferredTheme:  ThemeKeyMaison,
+			PreferredPreset: PresetHomeLiving,
+			FallbackTheme:   ThemeKeyMaison, // planned + not selectable!
+			FallbackPreset:  PresetHomeLiving,
 		},
 	)
 	if err := badFallback.ValidateAgainst(themeReg); !errors.Is(err, ErrInvalidInput) {

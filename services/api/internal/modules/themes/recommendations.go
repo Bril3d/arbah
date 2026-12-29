@@ -82,7 +82,7 @@ func DefaultRecommendationRegistry() *RecommendationRegistry {
 		},
 		ThemeRecommendationRule{
 			BusinessType:    "accessories",
-			PreferredTheme:  ThemeKeyAtelier,
+			PreferredTheme:  ThemeKeyPulse,
 			PreferredPreset: PresetFashion,
 			FallbackTheme:   ThemeKeyPulse,
 			FallbackPreset:  PresetFashion,
@@ -103,7 +103,7 @@ func DefaultRecommendationRegistry() *RecommendationRegistry {
 		},
 		ThemeRecommendationRule{
 			BusinessType:    "gifts_handmade",
-			PreferredTheme:  ThemeKeyAtelier,
+			PreferredTheme:  ThemeKeyPulse,
 			PreferredPreset: PresetHomeLiving,
 			FallbackTheme:   ThemeKeyPulse,
 			FallbackPreset:  PresetHomeLiving,
@@ -226,6 +226,8 @@ func (rr *RecommendationRegistry) Resolve(themeReg *ThemeRegistry, businessType,
 		doc = DefaultThemeConfig(ThemeKeyMoto, brandName, nil)
 	} else if chosenTheme == ThemeKeyVolt && chosenPreset == PresetElectronics {
 		doc = DefaultThemeConfig(ThemeKeyVolt, brandName, nil)
+	} else if chosenTheme == ThemeKeyAtelier && chosenPreset == PresetBeauty {
+		doc = DefaultThemeConfig(ThemeKeyAtelier, brandName, nil)
 	} else {
 		spec := starterSpecFor(chosenPreset)
 		spec.ThemeKey = chosenTheme

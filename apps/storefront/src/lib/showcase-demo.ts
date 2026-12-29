@@ -936,6 +936,178 @@ function buildVoltDemo(locale: SupportedLocale): {
   };
 }
 
+function buildAtelierDemo(locale: SupportedLocale): {
+  ctx: StorefrontContext;
+  products: PublicProduct[];
+  categoryProductsBySlug: Record<string, PublicProduct[]>;
+} {
+  const isAr = locale === 'ar';
+  const isFr = locale === 'fr';
+  const brandName = isAr ? 'أتيليه بيوتي' : 'Atelier';
+  const categories: PublicCategory[] = [
+    { id: 'demo-a-1', name: isAr ? 'العناية بالبشرة' : isFr ? 'Soins visage' : 'Skincare', slug: 'skincare', description: '', image_url: '/images/atelier/atelier-serum.webp', sort_order: 1 },
+    { id: 'demo-a-2', name: isAr ? 'المكياج' : isFr ? 'Maquillage' : 'Makeup', slug: 'makeup', description: '', image_url: '/images/atelier/atelier-lipstick.webp', sort_order: 2 },
+    { id: 'demo-a-3', name: isAr ? 'الترطيب' : isFr ? 'Hydratation' : 'Moisturizers', slug: 'moisturizers', description: '', image_url: '/images/atelier/atelier-cream.webp', sort_order: 3 },
+    { id: 'demo-a-4', name: isAr ? 'الهدايا' : isFr ? 'Coffrets' : 'Gift Sets', slug: 'gift-sets', description: '', image_url: '/images/atelier/atelier-giftbag.webp', sort_order: 4 },
+    { id: 'demo-a-5', name: isAr ? 'العطور' : isFr ? 'Parfums' : 'Fragrance', slug: 'fragrance', description: '', image_url: '/images/atelier/atelier-banner.webp', sort_order: 5 },
+    { id: 'demo-a-6', name: isAr ? 'العناية بالشعر' : isFr ? 'Cheveux' : 'Haircare', slug: 'haircare', description: '', image_url: null, sort_order: 6 },
+  ];
+
+  const baseMeta = { store_id: 'demo-atelier', description: '', short_description: '', seo_title: '', seo_description: '' };
+  const products: PublicProduct[] = [
+    {
+      ...baseMeta, id: 'demo-ap-1',
+      name: isAr ? 'سيروم الإشراقة اليومي' : isFr ? 'Sérum Éclat Radieux' : 'Glow Radiance Serum', slug: 'glow-radiance-serum',
+      product_type: 'simple', brand: 'Atelier', sku: 'ATL-SR-01', price: '89.00', compare_at_price: '115.00', currency_code: 'TND', in_stock: true, available_quantity: 18,
+      image_url: '/images/atelier/atelier-serum.webp', image_alt: 'Glow Radiance Serum', variants: [], categories: categories.slice(0, 1),
+    },
+    {
+      ...baseMeta, id: 'demo-ap-2',
+      name: isAr ? 'أحمر شفاه مخملي روز' : isFr ? 'Rouge à Lèvres Velours' : 'Matte Rose Lipstick', slug: 'matte-rose-lipstick',
+      product_type: 'simple', brand: 'Atelier', sku: 'ATL-LP-04', price: '54.00', compare_at_price: '69.00', currency_code: 'TND', in_stock: true, available_quantity: 25,
+      image_url: '/images/atelier/atelier-lipstick.webp', image_alt: 'Matte Rose Lipstick', variants: [], categories: categories.slice(1, 2),
+    },
+    {
+      ...baseMeta, id: 'demo-ap-3',
+      name: isAr ? 'كريم الترطيب الليلي' : isFr ? 'Crème Hydratation Douce' : 'Hydra Rose Moisturizer', slug: 'hydra-rose-moisturizer',
+      product_type: 'simple', brand: 'Atelier', sku: 'ATL-CR-02', price: '76.00', currency_code: 'TND', in_stock: true, available_quantity: 14,
+      image_url: '/images/atelier/atelier-cream.webp', image_alt: 'Hydra Rose Moisturizer', variants: [], categories: categories.slice(2, 3),
+    },
+    {
+      ...baseMeta, id: 'demo-ap-4',
+      name: isAr ? 'مجموعة العناية الفاخرة' : isFr ? 'Coffret Rituel Beauté' : 'Signature Care Gift Set', slug: 'signature-care-gift-set',
+      product_type: 'simple', brand: 'Atelier', sku: 'ATL-GF-09', price: '165.00', currency_code: 'TND', in_stock: true, available_quantity: 9,
+      image_url: '/images/atelier/atelier-giftbag.webp', image_alt: 'Signature Care Gift Set', variants: [], categories: categories.slice(3, 4),
+    },
+    {
+      ...baseMeta, id: 'demo-ap-5',
+      name: isAr ? 'روتين الإشراقة المتكامل' : isFr ? 'Trio Éclat Quotidien' : 'Daily Glow Routine Trio', slug: 'daily-glow-trio',
+      product_type: 'simple', brand: 'Atelier', sku: 'ATL-TR-03', price: '198.00', currency_code: 'TND', in_stock: true, available_quantity: 10,
+      image_url: '/images/atelier/atelier-banner.webp', image_alt: 'Daily Glow Routine Trio', variants: [], categories: categories.slice(0, 1),
+    },
+    {
+      ...baseMeta, id: 'demo-ap-6',
+      name: isAr ? 'مرطّب الورد النقي' : isFr ? 'Soin Rose Purifiant' : 'Velvet Rose Cream', slug: 'velvet-rose-cream',
+      product_type: 'simple', brand: 'Atelier', sku: 'ATL-CR-06', price: '68.00', currency_code: 'TND', in_stock: true, available_quantity: 12,
+      image_url: '/images/atelier/atelier-cream.webp', image_alt: 'Velvet Rose Cream', variants: [], categories: categories.slice(2, 3),
+    },
+    {
+      ...baseMeta, id: 'demo-ap-7',
+      name: isAr ? 'سيروم النياسيناميد' : isFr ? 'Sérum Niacinamide' : 'Niacinamide Glow Drops', slug: 'niacinamide-glow-drops',
+      product_type: 'simple', brand: 'Atelier', sku: 'ATL-SR-08', price: '82.00', currency_code: 'TND', in_stock: true, available_quantity: 16,
+      image_url: '/images/atelier/atelier-serum.webp', image_alt: 'Niacinamide Glow Drops', variants: [], categories: categories.slice(0, 1),
+    },
+    {
+      ...baseMeta, id: 'demo-ap-8',
+      name: isAr ? 'تينت الشفاه الناعم' : isFr ? 'Encre à Lèvres Rose' : 'Soft Matte Lip Tint', slug: 'soft-matte-lip-tint',
+      product_type: 'simple', brand: 'Atelier', sku: 'ATL-LP-11', price: '49.00', currency_code: 'TND', in_stock: true, available_quantity: 22,
+      image_url: '/images/atelier/atelier-lipstick.webp', image_alt: 'Soft Matte Lip Tint', variants: [], categories: categories.slice(1, 2),
+    },
+  ];
+
+  const doc: ThemeConfigDocument = {
+    global_settings: {
+      branding: {
+        brand_name: brandName,
+        tagline: isAr ? 'عناية بالبشرة ومكياج وروتين جمال يومي.' : isFr ? 'Soins visage, maquillage et rituels beauté.' : 'Skincare, makeup, and serene daily self-care.',
+        logo_url: null,
+        announcement: null,
+      },
+      tokens: {
+        palette_preset: 'atelier_blush',
+        bg_canvas: '#FDF8F9',
+        bg_surface: '#FFFFFF',
+        bg_muted: '#FCECF1',
+        header_bg: '#FFFFFF',
+        text_ink: '#2D1C22',
+        text_muted: '#6E5860',
+        border_hairline: '#F2DEE4',
+        accent_primary: '#D94B72',
+        accent_secondary: '#58323E',
+        font_preset: 'atelier_serif',
+        radius_preset: 'rounded',
+      },
+      header: { show_search: true, search_placeholder: isAr ? 'ابحثي عن العناية بالبشرة، المكياج...' : isFr ? 'Rechercher soins, maquillage...' : 'Search skincare, makeup, haircare...', show_order_lookup: true },
+      footer: { support_note: isAr ? 'منتجات أصلية ودفع عند الاستلام' : isFr ? 'Produits authentiques · Paiement à la livraison' : 'Authentic products · Cash on Delivery', show_store_meta: true },
+      seo: { title: `${brandName} — Beauty & Skincare`, description: 'Skincare & Cosmetics' },
+    },
+    pages: {
+      home: {
+        sections: [
+          {
+            id: 'hero-main', type: 'hero_showcase', enabled: true,
+            settings: {
+              heading: isAr ? 'جمال طبيعي وإشراقة يومية' : isFr ? 'La beauté au naturel' : 'Real Beauty, Brighter You',
+              subheading: isAr ? 'عناية بالبشرة. مكياج. روتين هادئ في مكان واحد.' : isFr ? 'Soins. Maquillage. Bien-être. Tout au même endroit.' : 'Skincare. Makeup. Self-care. All in one serene place.',
+              primary_cta_label: isAr ? 'تسوّقي الآن' : isFr ? 'Découvrir' : 'Shop the Glow',
+              primary_cta_href: '#catalog',
+              secondary_cta_label: '', secondary_cta_href: '',
+              image_url: '/images/starter/beauty-hero.webp',
+              image_alt: 'Radiant natural beauty portrait',
+              show_search_bar: false,
+              highlights: isAr ? ['أصلي 100%', 'معلومات واضحة', 'توصيل سريع'] : isFr ? ['100% Authentique', 'Fiches claires', 'Livraison rapide'] : ['100% Original', 'Clear Details', 'Fast Delivery'],
+            },
+          },
+          {
+            id: 'categories-overview', type: 'category_grid', enabled: true,
+            settings: { heading: isAr ? 'تسوّقي حسب الروتين' : isFr ? 'Parcourir par routine' : 'Shop by Routine', subheading: '', max_items: 7, layout: 'grid' },
+          },
+          {
+            id: 'spotlight-banner', type: 'promo_banner', enabled: true,
+            settings: { label: isAr ? 'عناية مختارة' : isFr ? 'Sélection soin' : 'Curated Care', title: isAr ? 'الجمال يبدأ بكِ' : isFr ? 'La beauté commence par vous' : 'Beauty Begins With You', description: isAr ? 'إشراقة هادئة وروتين يومي متوازن.' : isFr ? 'Une peau lumineuse et des rituels tout en douceur.' : 'Radiant skin. Happier calm rituals.', cta_label: isAr ? 'تسوّقي المجموعة' : isFr ? 'Voir la sélection' : 'Shop Now', cta_href: '#catalog', tone: 'accent' },
+          },
+          {
+            id: 'featured-newest', type: 'featured_products', enabled: true,
+            settings: { heading: isAr ? 'الأكثر طلبًا' : isFr ? 'Les essentiels' : 'Best Sellers', subheading: '', filter: 'newest', category_slug: null, limit: 8, columns: 4 },
+          },
+          {
+            id: 'brand-story', type: 'brand_story', enabled: true,
+            settings: { heading: isAr ? 'سلة صغيرة، ثقة كبيرة' : isFr ? 'Petit panier, grande confiance' : 'Small Cart, Big Confidence', body: isAr ? 'دلّلي نفسكِ باختيارات هادئة وأصلية.' : isFr ? 'Prenez soin de vous avec une sélection choisie.' : 'Treat yourself — you deserve it.', image_url: null, image_alt: '', callouts: [] },
+          },
+          {
+            id: 'store-standards', type: 'feature_strip', enabled: true,
+            settings: {
+              heading: '',
+              items: [
+                { title: isAr ? 'توصيل سريع' : isFr ? 'Livraison rapide' : 'Fast Delivery', description: isAr ? 'توصيل متتبّع لكل المناطق.' : isFr ? 'Expédition suivie.' : 'Tracked shipping nationwide.', icon: 'truck' },
+                { title: isAr ? 'أصلي 100%' : isFr ? '100% authentique' : '100% Authentic', description: isAr ? 'تفاصيل واضحة ومخزون موثّق.' : isFr ? 'Fiches et stock vérifiés.' : 'Verified details & stock.', icon: 'shield' },
+                { title: isAr ? 'استبدال سهل' : isFr ? 'Retours simples' : 'Easy Returns', description: isAr ? 'دعم مريح في كل خطوة.' : isFr ? 'Accompagnement clair.' : 'Simple order support.', icon: 'gauge' },
+                { title: isAr ? 'دفع آمن' : isFr ? 'Paiement sécurisé' : 'Secure Checkout', description: isAr ? 'تكلفة شفافة عند الاستلام.' : isFr ? 'Total transparent.' : 'Transparent COD totals.', icon: 'check' },
+              ],
+            },
+          },
+        ],
+      },
+      catalog: { sections: [], settings: { grid_columns: 4, show_sku_on_cards: false, show_stock_badge: true, show_category_pills: true } },
+      product: { sections: [], settings: { show_specs_table: true, show_weight: true, show_compatibility_notice: false } },
+    },
+  };
+
+  const payload: PublicThemeResolution = {
+    store_id: 'demo-atelier', store_name: brandName, store_slug: 'atelier-demo',
+    currency_code: 'TND', time_zone: 'Africa/Tunis', domain: 'demo.arbah.tn',
+    theme_key: 'atelier', theme_version: '1.0.0', revision: 1, is_draft: false, config: doc,
+    locale: { default_locale: locale, enabled_locales: ['en', 'fr', 'ar'], show_language_switcher: true },
+  };
+  const localeConfig = resolveStoreLocaleConfig(payload.locale);
+  const theme = resolveConfiguredTheme(payload, locale, localeConfig.default_locale);
+
+  return {
+    ctx: {
+      ok: true, host: 'demo.arbah.tn',
+      store: { store_id: 'demo-atelier', tenant_id: 'demo', store_name: brandName, store_slug: 'atelier-demo', currency_code: 'TND', time_zone: 'Africa/Tunis', domain: 'demo.arbah.tn', public_settings: {} },
+      theme, themeKey: 'atelier' as ThemeKey, isPreview: false, previewRevision: null,
+      categories, cartItemCount: 0, locale, dir: getLocaleDirection(locale), localeConfig,
+      basePathname: '/showcase/atelier',
+      hreflangLinks: buildHreflangLinks({ domain: 'demo.arbah.tn', basePathname: '/showcase/atelier', config: localeConfig }),
+      localeHref: (path) => buildLocalizedPathname(path.startsWith('#') ? `/showcase/atelier${path}` : path, locale, localeConfig.default_locale),
+      t: createTranslator(locale),
+    },
+    products,
+    categoryProductsBySlug: {},
+  };
+}
+
 export function buildShowcaseDemo(themeKey: ShowcaseThemeKey, locale: SupportedLocale) {
   const def = resolveThemeDefinition(themeKey).definition;
   if (themeKey === 'moto') {
@@ -946,6 +1118,9 @@ export function buildShowcaseDemo(themeKey: ShowcaseThemeKey, locale: SupportedL
   }
   if (themeKey === 'volt') {
     return { mode: 'live' as const, definition: def, ...buildVoltDemo(locale) };
+  }
+  if (themeKey === 'atelier') {
+    return { mode: 'live' as const, definition: def, ...buildAtelierDemo(locale) };
   }
   return { mode: 'scheduled' as const, definition: def, preview: getScheduledThemePreview(themeKey, locale) };
 }

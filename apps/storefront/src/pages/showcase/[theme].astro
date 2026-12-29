@@ -6,6 +6,7 @@ import { buildShowcaseDemo, isShowcaseThemeKey } from '@/lib/showcase-demo';
 import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
 import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
 import VoltSectionRenderer from '@/themes/volt/VoltSectionRenderer.astro';
+import AtelierSectionRenderer from '@/themes/atelier/AtelierSectionRenderer.astro';
 
 const rawTheme = Astro.params.theme;
 if (!isShowcaseThemeKey(rawTheme)) {
@@ -60,6 +61,14 @@ const demo = isShowcaseThemeKey(rawTheme) ? buildShowcaseDemo(rawTheme, locale) 
       />
     ) : demo.ctx.themeKey === 'volt' ? (
       <VoltSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : demo.ctx.themeKey === 'atelier' ? (
+      <AtelierSectionRenderer
         ctx={demo.ctx}
         sections={demo.ctx.theme.pages.home.sections}
         newestProducts={demo.products}

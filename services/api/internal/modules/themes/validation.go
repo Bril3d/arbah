@@ -262,7 +262,7 @@ func ValidateThemeConfig(reg *ThemeRegistry, themeKey ThemeKey, doc ThemeConfigD
 func validateTokens(meta ThemeMetadata, in ThemeTokens) (ThemeTokens, error) {
 	palettePreset := strings.ToLower(strings.TrimSpace(in.PalettePreset))
 	switch palettePreset {
-	case "paddock_light", "asphalt_contrast", "pulse_acid", "volt_electric",
+	case "paddock_light", "asphalt_contrast", "pulse_acid", "volt_electric", "atelier_blush",
 		"fashion_editorial", "beauty_soft", "home_warm", "tech_clean", "arbah_neutral",
 		"custom":
 	default:

@@ -453,7 +453,7 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 	if regStatus[themes.ThemeKeyMoto] != themes.ThemeStatusImplemented ||
 		regStatus[themes.ThemeKeyPulse] != themes.ThemeStatusImplemented ||
 		regStatus[themes.ThemeKeyVolt] != themes.ThemeStatusImplemented ||
-		regStatus[themes.ThemeKeyAtelier] != themes.ThemeStatusPlanned ||
+		regStatus[themes.ThemeKeyAtelier] != themes.ThemeStatusImplemented ||
 		regStatus[themes.ThemeKeyMaison] != themes.ThemeStatusPlanned {
 		t.Fatalf("unexpected registry statuses: %+v", regStatus)
 	}
@@ -505,9 +505,9 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 		t.Fatalf("javascript logo_url = %d, want 400", rec.Code)
 	}
 	if rec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/switch", map[string]any{
-		"theme_key": "atelier",
+		"theme_key": "maison",
 	}, true, nil); rec.Code != http.StatusBadRequest {
-		t.Fatalf("switch to planned atelier = %d, want 400", rec.Code)
+		t.Fatalf("switch to planned maison = %d, want 400", rec.Code)
 	}
 
 	// 5. Optimistic concurrency on initial SaveDraft (2 concurrent expected_revision=0 -> 1 succeeds, 1 gets 409).
@@ -782,7 +782,7 @@ func TestNonDestructiveThemeSwitchingIntegration(t *testing.T) {
 		themes.ThemeMetadata{
 			Key: themes.ThemeKeyAtelier, Name: "Atelier Test", Version: "1.0.0",
 			Status: themes.ThemeStatusImplemented, Selectable: true,
-			FontPresets: []string{"editorial", "modern"}, RadiusPresets: []string{"sharp", "soft"},
+			FontPresets: []string{"atelier_serif", "editorial", "modern"}, RadiusPresets: []string{"rounded", "sharp", "soft"},
 			AllowedSections: allowed,
 		},
 	)

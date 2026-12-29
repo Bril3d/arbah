@@ -14,7 +14,7 @@ import type {
 } from './types';
 
 export interface PalettePresetDefinition {
-  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'volt_electric';
+  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'volt_electric' | 'atelier_blush';
   label: string;
   description: string;
   tokens: Omit<ThemeTokens, 'palette_preset' | 'font_preset' | 'radius_preset'>;
@@ -67,6 +67,22 @@ export const PALETTE_PRESETS: PalettePresetDefinition[] = [
       border_hairline: '#E4E4E7',
       accent_primary: '#D4F500',
       accent_secondary: '#000000',
+    },
+  },
+  {
+    key: 'atelier_blush',
+    label: 'Atelier Blush',
+    description: 'Airy blush-ivory canvas, soft rose-plum serif headings, and berry-rose actions built for cosmetics.',
+    tokens: {
+      bg_canvas: '#FDF8F9',
+      bg_surface: '#FFFFFF',
+      bg_muted: '#FCECF1',
+      header_bg: '#FFFFFF',
+      text_ink: '#2D1C22',
+      text_muted: '#6E5860',
+      border_hairline: '#F2DEE4',
+      accent_primary: '#D94B72',
+      accent_secondary: '#58323E',
     },
   },
   {

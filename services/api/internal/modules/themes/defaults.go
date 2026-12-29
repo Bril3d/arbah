@@ -106,13 +106,13 @@ func DefaultRegistry() *ThemeRegistry {
 		},
 		ThemeMetadata{
 			Key:           ThemeKeyAtelier,
-			Name:          "Atelier",
+			Name:          "Atelier Beauty",
 			Version:       "1.0.0",
-			Description:   "Editorial craft and bespoke collection layout (scheduled for a future release).",
-			Status:        ThemeStatusPlanned,
-			Selectable:    false,
-			FontPresets:   []string{"editorial", "modern"},
-			RadiusPresets: []string{"sharp", "soft"},
+			Description:   "Blush-editorial cosmetics & skincare storefront with live bag sidebar, circular category avatars, and soft serif typography.",
+			Status:        ThemeStatusImplemented,
+			Selectable:    true,
+			FontPresets:   []string{"atelier_serif", "editorial", "modern"},
+			RadiusPresets: []string{"rounded", "soft"},
 			AllowedSections: map[PageKey][]string{
 				PageKeyHome:    append([]string(nil), defaultHomeAllowedSections...),
 				PageKeyCatalog: append([]string(nil), defaultCatalogAllowedSections...),
@@ -195,6 +195,12 @@ func DefaultThemeConfig(themeKey ThemeKey, storeName string, legacyPublicSetting
 
 	if themeKey == ThemeKeyVolt {
 		doc := defaultVoltThemeConfig(brandName)
+		applyLegacyPublicSettings(&doc, legacyPublicSettings)
+		return doc
+	}
+
+	if themeKey == ThemeKeyAtelier {
+		doc := defaultAtelierThemeConfig(brandName)
 		applyLegacyPublicSettings(&doc, legacyPublicSettings)
 		return doc
 	}
@@ -921,6 +927,267 @@ func defaultVoltThemeConfig(brandName string) ThemeConfigDocument {
 						Callouts: []ThemeCalloutPatch{
 							{Label: "الكتالوج", Value: "تقنية منتقاة"},
 							{Label: "المخزون", Value: "مباشر ودقيق"},
+							{Label: "الدفع", Value: "عند الاستلام"},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func defaultAtelierThemeConfig(brandName string) ThemeConfigDocument {
+	heroImg := "/images/starter/beauty-hero.webp"
+	return ThemeConfigDocument{
+		GlobalSettings: GlobalSettings{
+			Branding: ThemeBranding{
+				BrandName:    brandName,
+				Tagline:      "Skincare, makeup, and daily self-care curated with intention.",
+				LogoURL:      nil,
+				Announcement: nil,
+			},
+			Tokens: ThemeTokens{
+				PalettePreset:  "atelier_blush",
+				BgCanvas:       "#FDF8F9",
+				BgSurface:      "#FFFFFF",
+				BgMuted:        "#FCECF1",
+				HeaderBg:       "#FFFFFF",
+				TextInk:        "#2D1C22",
+				TextMuted:      "#6E5860",
+				BorderHairline: "#F2DEE4",
+				AccentPrimary:  "#D94B72",
+				AccentSecond:   "#58323E",
+				FontPreset:     "atelier_serif",
+				RadiusPreset:   "rounded",
+			},
+			Header: ThemeHeaderSettings{
+				ShowSearch:        true,
+				SearchPlaceholder: "Search skincare, makeup, haircare...",
+				ShowOrderLookup:   true,
+			},
+			Footer: ThemeFooterSettings{
+				SupportNote:   "Authentic products · Transparent COD totals at checkout",
+				ShowStoreMeta: true,
+			},
+			SEO: ThemeSEOSettings{
+				Title:       truncateRunes(brandName+" — Beauty & Skincare", maxSEOTitleLen),
+				Description: "Discover skincare, makeup, fragrance, and everyday self-care essentials.",
+			},
+		},
+		Pages: PagesConfig{
+			Home: HomePageConfig{
+				Sections: []PageSection{
+					{
+						ID:      "hero-main",
+						Type:    SectionTypeHeroShowcase,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":             "Real Beauty, Brighter You",
+							"subheading":          "Skincare. Makeup. Self-care. All in one serene place.",
+							"primary_cta_label":   "Shop the Glow",
+							"primary_cta_href":    "/products",
+							"secondary_cta_label": "Track Order",
+							"secondary_cta_href":  "/orders/lookup",
+							"image_url":           heroImg,
+							"image_alt":           "Radiant natural skincare beauty editorial portrait",
+							"show_search_bar":     false,
+							"highlights":          []any{"100% Original", "Clear Details", "Fast Delivery"},
+						},
+					},
+					{
+						ID:      "categories-overview",
+						Type:    SectionTypeCategoryGrid,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":    "Shop by Routine",
+							"subheading": "Explore skincare, makeup, haircare, and fragrance.",
+							"max_items":  7,
+							"layout":     "grid",
+						},
+					},
+					{
+						ID:      "spotlight-banner",
+						Type:    SectionTypePromoBanner,
+						Enabled: true,
+						Settings: map[string]any{
+							"label":       "Curated Care",
+							"title":       "Beauty Begins With You",
+							"description": "Radiant skin. Calm rituals. Thoughtfully chosen formulas.",
+							"cta_label":   "Shop Now",
+							"cta_href":    "/products?sort=newest",
+							"tone":        "accent",
+						},
+					},
+					{
+						ID:      "featured-newest",
+						Type:    SectionTypeFeaturedProducts,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":       "Best Sellers",
+							"subheading":    "Everyday beauty favorites ready to order.",
+							"filter":        "newest",
+							"category_slug": nil,
+							"limit":         8,
+							"columns":       4,
+						},
+					},
+					{
+						ID:      "store-standards",
+						Type:    SectionTypeFeatureStrip,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading": "Why shop with us",
+							"items": []any{
+								map[string]any{
+									"title":       "Fast Delivery",
+									"description": "Tracked delivery across every region.",
+									"icon":        "truck",
+								},
+								map[string]any{
+									"title":       "100% Authentic",
+									"description": "Clear product details and verified stock.",
+									"icon":        "shield",
+								},
+								map[string]any{
+									"title":       "Easy Returns",
+									"description": "Simple order support from cart to door.",
+									"icon":        "gauge",
+								},
+								map[string]any{
+									"title":       "Secure Checkout",
+									"description": "Transparent cash-on-delivery totals.",
+									"icon":        "check",
+								},
+							},
+						},
+					},
+					{
+						ID:      "brand-story",
+						Type:    SectionTypeBrandStory,
+						Enabled: true,
+						Settings: map[string]any{
+							"heading":   "Small Cart, Big Confidence",
+							"body":      "Treat yourself to honest ingredients, calm routines, and transparent pricing before every order.",
+							"image_url": nil,
+							"image_alt": "",
+							"callouts": []any{
+								map[string]any{"label": "Ritual", "value": "Daily glow"},
+								map[string]any{"label": "Checkout", "value": "Transparent COD"},
+							},
+						},
+					},
+				},
+			},
+			Catalog: CatalogPageConfig{
+				Sections: []PageSection{},
+				Settings: CatalogPageSettings{
+					GridColumns:       4,
+					ShowSKUOnCards:    false,
+					ShowStockBadge:    true,
+					ShowCategoryPills: true,
+				},
+			},
+			Product: ProductPageConfig{
+				Sections: []PageSection{},
+				Settings: ProductPageSettings{
+					ShowSpecsTable:          true,
+					ShowWeight:              true,
+					ShowCompatibilityNotice: false,
+				},
+			},
+		},
+		Translations: map[string]ThemeLocaleTranslation{
+			"fr": {
+				GlobalSettings: &ThemeGlobalCopyTranslation{
+					Tagline:           "Soins visage, maquillage et rituels beauté choisis avec soin.",
+					SearchPlaceholder: "Rechercher soins, maquillage, cheveux...",
+					SupportNote:       "Produits authentiques · Livraison et paiement transparents",
+				},
+				Sections: map[string]ThemeSectionCopyPatch{
+					"hero-main": {
+						Heading:           "La beauté au naturel",
+						Subheading:        "Soins. Maquillage. Bien-être. Tout au même endroit.",
+						PrimaryCTALabel:   "Découvrir",
+						SecondaryCTALabel: "Suivre ma commande",
+						ImageAlt:          "Portrait éditorial beauté naturelle",
+						Highlights:        []string{"Authentique", "Fiches claires", "Livraison rapide"},
+					},
+					"categories-overview": {
+						Heading:    "Parcourir par routine",
+						Subheading: "Explorez soins, maquillage, cheveux et parfums.",
+					},
+					"spotlight-banner": {
+						Label:       "Sélection soin",
+						Title:       "La beauté commence par vous",
+						Description: "Une peau lumineuse et des rituels tout en douceur.",
+						CTALabel:    "Voir la sélection",
+					},
+					"featured-newest": {
+						Heading:    "Les essentiels",
+						Subheading: "Nos soins et favoris beauté prêts à commander.",
+					},
+					"store-standards": {
+						Heading: "Nos engagements",
+						Items: []ThemeFeatureItemPatch{
+							{Title: "Livraison rapide", Description: "Expédition suivie dans toute la région."},
+							{Title: "100% authentique", Description: "Fiches détaillées et stock vérifié."},
+							{Title: "Retours simples", Description: "Accompagnement clair sur chaque commande."},
+							{Title: "Paiement sécurisé", Description: "Total transparent à la livraison."},
+						},
+					},
+					"brand-story": {
+						Heading: "Petit panier, grande confiance",
+						Body:    "Des essentiels choisis avec exigence, des fiches claires et un paiement transparent.",
+						Callouts: []ThemeCalloutPatch{
+							{Label: "Rituel", Value: "Éclat quotidien"},
+							{Label: "Paiement", Value: "À la livraison"},
+						},
+					},
+				},
+			},
+			"ar": {
+				GlobalSettings: &ThemeGlobalCopyTranslation{
+					Tagline:           "عناية بالبشرة ومكياج وروتين جمال يومي مختار بعناية.",
+					SearchPlaceholder: "ابحثي عن العناية بالبشرة، المكياج، الشعر...",
+					SupportNote:       "منتجات أصلية · تكلفة التوصيل واضحة عند إتمام الطلب",
+				},
+				Sections: map[string]ThemeSectionCopyPatch{
+					"hero-main": {
+						Heading:           "جمال طبيعي وإشراقة يومية",
+						Subheading:        "عناية بالبشرة. مكياج. عطور. كل ما تحتاجينه في مكان واحد.",
+						PrimaryCTALabel:   "تسوّقي الآن",
+						SecondaryCTALabel: "تتبّع الطلب",
+						ImageAlt:          "صورة تحريرية لجمال طبيعي وإشراقة ناعمة",
+						Highlights:        []string{"أصلي 100%", "معلومات واضحة", "توصيل سريع"},
+					},
+					"categories-overview": {
+						Heading:    "تسوّقي حسب الروتين",
+						Subheading: "استكشفي العناية بالبشرة والمكياج والشعر والعطور.",
+					},
+					"spotlight-banner": {
+						Label:       "عناية مختارة",
+						Title:       "الجمال يبدأ بكِ",
+						Description: "إشراقة هادئة وروتين يومي متوازن.",
+						CTALabel:    "اكتشفي المجموعة",
+					},
+					"featured-newest": {
+						Heading:    "الأكثر طلبًا",
+						Subheading: "مستحضرات العناية والجمال الجاهزة للطلب.",
+					},
+					"store-standards": {
+						Heading: "لماذا تتسوّقين معنا",
+						Items: []ThemeFeatureItemPatch{
+							{Title: "توصيل سريع", Description: "توصيل متتبّع إلى جميع المناطق."},
+							{Title: "أصلي 100%", Description: "تفاصيل واضحة ومخزون موثّق."},
+							{Title: "استبدال سهل", Description: "دعم واضح في كل خطوة."},
+							{Title: "دفع آمن", Description: "تكلفة شفافة عند الاستلام."},
+						},
+					},
+					"brand-story": {
+						Heading: "سلة صغيرة، ثقة كبيرة",
+						Body:    "دلّلي نفسك باختيارات واضحة وأسعار شفافة وتجربة طلب مريحة.",
+						Callouts: []ThemeCalloutPatch{
+							{Label: "الروتين", Value: "إشراقة يومية"},
 							{Label: "الدفع", Value: "عند الاستلام"},
 						},
 					},

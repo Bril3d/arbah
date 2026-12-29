@@ -10,6 +10,7 @@ import { loadStorefrontContext } from '@/lib/store-context';
 import type { PageMeta, PublicProduct } from '@/lib/types';
 import PulseCatalogView from '@/themes/pulse/PulseCatalogView.astro';
 import VoltCatalogView from '@/themes/volt/VoltCatalogView.astro';
+import AtelierCatalogView from '@/themes/atelier/AtelierCatalogView.astro';
 
 const ctx = await loadStorefrontContext(Astro);
 const slug = Astro.params['slug'] ?? '';
@@ -99,6 +100,24 @@ const canonical = ctx.ok
       />
     ) : ctx.theme.themeKey === 'volt' ? (
       <VoltCatalogView
+        ctx={ctx}
+        heading={heading}
+        description={matchedCategory?.description}
+        products={products}
+        pagination={pagination}
+        categories={ctx.categories}
+        basePath={ctx.localeHref(`/categories/${encodeURIComponent(slug)}`)}
+        activeCategorySlug={slug}
+        q={q}
+        sort={sort}
+        minPrice={minPrice}
+        maxPrice={maxPrice}
+        errorMsg={errorMsg}
+        catalogSettings={ctx.theme.pages.catalog.settings}
+        catalogSections={ctx.theme.pages.catalog.sections}
+      />
+    ) : ctx.theme.themeKey === 'atelier' ? (
+      <AtelierCatalogView
         ctx={ctx}
         heading={heading}
         description={matchedCategory?.description}

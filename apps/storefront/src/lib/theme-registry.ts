@@ -94,13 +94,14 @@ const VOLT_DEFINITION: ThemeDefinition = {
 
 const ATELIER_DEFINITION: ThemeDefinition = {
   key: 'atelier',
-  name: 'Atelier',
+  name: 'Atelier Beauty',
   version: '1.0.0',
-  description: 'Editorial craft and bespoke collection layout (scheduled for a future release).',
-  status: 'registered_stub',
-  selectable: false,
-  fontPresets: ['editorial', 'modern'],
-  radiusPresets: ['sharp', 'soft'],
+  description:
+    'Blush-editorial cosmetics & skincare storefront with live bag sidebar, circular category avatars, and soft serif typography.',
+  status: 'implemented',
+  selectable: true,
+  fontPresets: ['atelier_serif', 'editorial', 'modern'],
+  radiusPresets: ['rounded', 'soft'],
   allowedSections: {
     home: HOME_SECTIONS,
     catalog: CATALOG_SECTIONS,

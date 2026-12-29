@@ -101,6 +101,28 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
             />
           </div>
         </>
+      ) : ctx.theme.themeKey === 'atelier' ? (
+        <>
+          <div class="rounded-[22px] bg-[#FCEAF0] border border-hairline px-6 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="space-y-1">
+              <span class="text-[11px] font-bold uppercase tracking-[0.14em] text-accent">{ctx.theme.brandName}</span>
+              <h1 class="font-display text-2xl sm:text-3xl font-semibold text-[#2D1C22]">{ctx.t('checkout.title')}</h1>
+            </div>
+            <a href={ctx.localeHref('/cart')} class="rounded-full bg-white border border-hairline px-4 py-2 text-xs font-semibold text-ink hover:border-accent/60 transition-colors">
+              {ctx.t('product.viewCart')}
+            </a>
+          </div>
+          <div class="rounded-[24px] border border-hairline bg-white p-5 sm:p-8 shadow-[0_8px_28px_rgba(88,50,62,0.05)]">
+            <CheckoutIsland
+              client:load
+              initialCart={initialCart}
+              paymentMethods={paymentMethods}
+              storeCurrency={ctx.store.currency_code}
+              locale={ctx.locale}
+              defaultLocale={ctx.localeConfig.default_locale}
+            />
+          </div>
+        </>
       ) : (
         <>
           <div class="border-b border-hairline pb-5 flex items-baseline justify-between">
