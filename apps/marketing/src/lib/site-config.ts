@@ -4,7 +4,7 @@ export type Locale = (typeof SUPPORTED_LOCALES)[number];
 export const THEME_KEYS = ['moto', 'pulse', 'atelier', 'maison'] as const;
 export type ShowcaseThemeKey = (typeof THEME_KEYS)[number];
 
-export const PLAN_IDS = ['starter', 'growth', 'business'] as const;
+export const PLAN_IDS = ['starter', 'growth', 'pro', 'business'] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
 export const BILLING_INTERVALS = ['monthly', 'annual'] as const;

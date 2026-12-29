@@ -2,6 +2,9 @@
 import type { MarketingCopy } from '@/i18n';
 import MarketingLayout from '@/layouts/MarketingLayout.astro';
 import {
+  CANONICAL_PLANS,
+} from '@/lib/plans';
+import {
   buildAdminLoginUrl,
   getAdminOrigin,
   getApiBaseUrl,
@@ -20,13 +23,17 @@ const adminOrigin = getAdminOrigin();
 const loginHref = buildAdminLoginUrl();
 const pricingHref = localePath('/pricing/', copy.lang);
 
-const planDefaults = copy.pricing.plans.map((p) => ({
-  id: p.id,
-  name: p.name,
-  currency: p.currency,
-  monthlyPrice: p.monthlyPrice,
-  annualPrice: p.annualPrice,
-}));
+// Canonical integer millimes from plans.ts merged with localized names (single source of truth).
+const planDefaults = CANONICAL_PLANS.map((price) => {
+  const localized = copy.pricing.plans.find((p) => p.id === price.id);
+  return {
+    id: price.id,
+    name: localized?.name ?? price.name,
+    currency: price.currencyCode,
+    monthlyMillimes: price.monthlyPriceMillimes,
+    annualMillimes: price.annualPriceMillimes,
+  };
+});
 
 // Crisp uniform Lucide-style SVG paths (stroke-width="1.8") for all 11 Tunisian commerce categories.
 const iconPaths: Record<BusinessCategoryId, string> = {
@@ -116,13 +123,16 @@ const iconPaths: Record<BusinessCategoryId, string> = {
               </a>
             </div>
 
-            <div class="flex items-baseline gap-1.5 pt-3 border-t border-hairline">
-              <span class="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums" data-summary-price>
-                <bdi dir="ltr">49</bdi>
-              </span>
-              <span class="text-xs font-semibold text-ink-muted">
-                <bdi dir="ltr">TND</bdi> {copy.pricing.perMonth}
-              </span>
+            <div class="pt-3 border-t border-hairline space-y-1">
+              <div class="flex items-baseline gap-1.5">
+                <span class="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums" data-summary-price>
+                  <bdi dir="ltr">29</bdi>
+                </span>
+                <span class="text-xs font-semibold text-ink-muted">
+                  <bdi dir="ltr">TND</bdi> <span data-summary-unit>{copy.pricing.perMonth}</span>
+                </span>
+              </div>
+              <p class="text-[11px] text-ink-muted" data-summary-savings hidden></p>
             </div>
 
             <p class="text-xs text-ink-muted leading-relaxed">
@@ -474,6 +484,9 @@ const iconPaths: Record<BusinessCategoryId, string> = {
       labels: {
         monthlyBilling: r.monthlyBilling,
         annualBilling: r.annualBilling,
+        perMonth: copy.pricing.perMonth,
+        perYear: copy.pricing.perYear,
+        billedAnnualTemplate: copy.pricing.billedAnnualTemplate,
         stepOf: r.stepOf,
         showPassword: r.showPassword,
         hidePassword: r.hidePassword,
@@ -490,6 +503,7 @@ const iconPaths: Record<BusinessCategoryId, string> = {
       const apiBase = root.getAttribute('data-api-base') || 'http://localhost:8088/api/v1';
       const adminOrigin = root.getAttribute('data-admin-origin') || 'http://localhost:5173';
       const pricingHref = root.getAttribute('data-pricing-href') || '/pricing/';
+      const pageLocale = root.getAttribute('data-lang') || 'en';
       const DRAFT_KEY = 'arbah_onboarding_step1_v1';
 
       const params = new URLSearchParams(window.location.search);
@@ -503,14 +517,40 @@ const iconPaths: Record<BusinessCategoryId, string> = {
       const nameEl = root.querySelector('[data-summary-plan-name]');
       const billEl = root.querySelector('[data-summary-billing-label]');
       const priceBdi = root.querySelector('[data-summary-price] bdi');
+      const unitEl = root.querySelector('[data-summary-unit]');
+      const savingsEl = root.querySelector('[data-summary-savings]');
       const changePlanLink = root.querySelector('[data-change-plan-link]');
+
+      function fmtInt(millimes) {
+        const dinars = Math.round(millimes / 1000);
+        if (pageLocale === 'fr') return dinars.toLocaleString('fr-TN').replace(/\u202f|\u00a0/g, ' ');
+        return dinars.toLocaleString('en-US');
+      }
 
       function renderPlanSummary() {
         const plan = planMap.get(selectedPlanId) || planDefaults[0];
         if (!plan) return;
         if (nameEl) nameEl.textContent = `Arbah ${plan.name}`;
         if (billEl) billEl.textContent = selectedBilling === 'annual' ? labels.annualBilling : labels.monthlyBilling;
-        if (priceBdi) priceBdi.textContent = selectedBilling === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+        if (selectedBilling === 'annual') {
+          const savings = Math.max(0, plan.monthlyMillimes * 12 - plan.annualMillimes);
+          const equiv = (plan.annualMillimes / 12 / 1000).toFixed(2);
+          if (priceBdi) priceBdi.textContent = fmtInt(plan.annualMillimes);
+          if (unitEl) unitEl.textContent = labels.perYear;
+          if (savingsEl) {
+            savingsEl.innerHTML = labels.billedAnnualTemplate
+              .replace('{savings}', `<bdi dir="ltr">${fmtInt(savings)} TND</bdi>`)
+              .replace('{equiv}', `<bdi dir="ltr">${equiv} TND</bdi>`);
+            savingsEl.hidden = false;
+          }
+        } else {
+          if (priceBdi) priceBdi.textContent = fmtInt(plan.monthlyMillimes);
+          if (unitEl) unitEl.textContent = labels.perMonth;
+          if (savingsEl) {
+            savingsEl.textContent = '';
+            savingsEl.hidden = true;
+          }
+        }
         if (changePlanLink) {
           changePlanLink.setAttribute('href', `${pricingHref}?billing=${selectedBilling}`);
         }
@@ -528,8 +568,8 @@ const iconPaths: Record<BusinessCategoryId, string> = {
               id: p.id,
               name: String(p.name || p.id),
               currency: String(p.currency_code || 'TND'),
-              monthlyPrice: String(Math.round(Number(p.monthly_price_millimes || 0) / 1000)),
-              annualPrice: String(Math.round(Number(p.annual_price_millimes || 0) / 1000)),
+              monthlyMillimes: Number(p.monthly_price_millimes || 0),
+              annualMillimes: Number(p.annual_price_millimes || 0),
             });
           }
           if (!planMap.has(selectedPlanId)) selectedPlanId = 'starter';

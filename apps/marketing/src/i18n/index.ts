@@ -126,21 +126,42 @@ export interface MarketingCopy {
     annualLabel: string;
     saveBadge: string;
     perMonth: string;
+    perYear: string;
     billedMonthly: string;
-    billedAnnual: string;
+    billedAnnualTemplate: string;
     footnote: string;
     plans: Array<{
       id: PlanId;
       name: string;
       description: string;
       badge?: string;
-      featured?: boolean;
-      monthlyPrice: string;
-      annualPrice: string;
-      currency: string;
+      includesPrefix?: string;
       ctaLabel: string;
       features: string[];
     }>;
+    comparison: {
+      title: string;
+      subtitle: string;
+      featureCol: string;
+      includedAria: string;
+      notIncludedAria: string;
+      mobileScrollHint: string;
+      groups: Array<{
+        heading: string;
+        rows: Array<{
+          label: string;
+          starter: boolean | string;
+          growth: boolean | string;
+          pro: boolean | string;
+          business: boolean | string;
+        }>;
+      }>;
+    };
+    faq: {
+      eyebrow: string;
+      title: string;
+      items: Array<{ q: string; a: string }>;
+    };
   };
   register: {
     sideHeadline: string;
@@ -470,71 +491,155 @@ const EN: MarketingCopy = {
   },
   pricing: {
     eyebrow: 'Pricing',
-    title: 'Simple, transparent pricing in TND.',
+    title: 'Choose the plan that fits your business.',
     subtitle:
-      'Keep 100% of your sales and negotiate your own delivery rates. Zero commission on Cash on Delivery orders.',
+      'Start small. Grow when you’re ready. Keep control of your sales, your catalog, and your customer relationships.',
     billingAriaLabel: 'Billing cycle',
     monthlyLabel: 'Monthly',
     annualLabel: 'Annual',
-    saveBadge: '-20%',
+    saveBadge: 'Save 2 months',
     perMonth: '/ month',
-    billedMonthly: 'Billed monthly · Cancel anytime',
-    billedAnnual: 'Billed annually · 20% savings applied',
+    perYear: '/ year',
+    billedMonthly: 'Billed monthly · No sales commission',
+    billedAnnualTemplate: 'Save {savings} · ≈ {equiv}/mo',
     footnote:
-      'Prices shown in Tunisian Dinars (TND). Sample plans for launch — confirm final commercial rates before billing activation. No commission taken on shipping or COD.',
+      'Prices shown in Tunisian Dinars (TND). No Arbah sales commission or per-order fee. Third-party carrier fees and future online payment gateway fees still apply where applicable. Account activation follows setup.',
     plans: [
       {
         id: 'starter',
         name: 'Starter',
-        description: 'Everything you need to launch your first branded storefront in Tunisia.',
-        monthlyPrice: '49',
-        annualPrice: '39',
-        currency: 'TND',
-        ctaLabel: 'Get started',
+        description: 'Start selling online with your first Tunisian storefront.',
+        ctaLabel: 'Start selling',
         features: [
-          '1 branded storefront with custom theme studio',
-          'Products, variants, SKU & media optimization',
-          'Cash on Delivery checkout & order management',
-          'Shipping zones, rates & discount codes',
-          'Arabic (RTL), French & English storefronts',
+          '1 branded storefront',
+          'Products, variants & SKUs',
+          'Inventory & low-stock alerts',
+          'Cash on Delivery & order management',
+          'Responsive media optimization',
+          'Arabic (RTL), French & English',
         ],
       },
       {
         id: 'growth',
         name: 'Growth',
-        description: 'Built for growing Tunisian brands shipping daily across all governorates.',
-        badge: 'Popular',
-        featured: true,
-        monthlyPrice: '99',
-        annualPrice: '79',
-        currency: 'TND',
-        ctaLabel: 'Choose Growth',
+        badge: 'Most popular',
+        description: 'Grow your business with custom domains, discounts, and analytics.',
+        includesPrefix: 'Everything in Starter, plus:',
+        ctaLabel: 'Grow my business',
         features: [
-          'Everything in Starter',
-          'First Delivery Group API v2 carrier integration',
-          'Waybill generation, pickup manifests & tracking',
-          'COD collection & remittance reconciliation ledger',
-          'Store-wide analytics & low-stock alerts',
-          'Custom verified domain & team roles',
+          'Custom domain verification',
+          'Discount codes & shipping zones',
+          'Tax rules & pricing engine',
+          'Store-wide sales & COD analytics',
+          'Theme Studio branding & draft preview',
+          'Role-based team access (Owner, Admin, Staff)',
+        ],
+      },
+      {
+        id: 'pro',
+        name: 'Pro',
+        description: 'Take full control with carrier integration and financial reconciliation.',
+        includesPrefix: 'Everything in Growth, plus:',
+        ctaLabel: 'Get more control',
+        features: [
+          'First Delivery Group API v2 integration',
+          'Waybill generation & pickup manifests',
+          'Shipment tracking sync',
+          'COD collection & remittance ledger',
+          'Cash-flow & refund transaction ledger',
+          'Navex integration (on roadmap)',
         ],
       },
       {
         id: 'business',
         name: 'Business',
-        description: 'For established merchants managing multiple storefronts and larger teams.',
-        monthlyPrice: '199',
-        annualPrice: '159',
-        currency: 'TND',
-        ctaLabel: 'Choose Business',
+        description: 'Scale multiple brands from isolated storefronts under one account.',
+        includesPrefix: 'Everything in Pro, plus:',
+        ctaLabel: 'Scale my business',
         features: [
-          'Everything in Growth',
-          'Multiple isolated storefronts under one account',
-          'Verified custom domain per storefront',
-          'Granular role-based access control',
-          'Dedicated onboarding & migration assistance',
+          'Multiple storefronts under one tenant',
+          'Strict tenant & store data isolation',
+          'Independent domain & branding per store',
+          'Granular store-level member roles',
+          'Dedicated multi-language catalog per brand',
+          'Independent payment & shipping setup per store',
         ],
       },
     ],
+    comparison: {
+      title: 'Compare plans side by side',
+      subtitle: 'Built strictly on real Arbah capabilities — zero hidden transaction commissions.',
+      featureCol: 'Feature',
+      includedAria: 'Included',
+      notIncludedAria: 'Not included',
+      mobileScrollHint: 'Swipe horizontally to compare all plans →',
+      groups: [
+        {
+          heading: 'Store & catalog',
+          rows: [
+            { label: 'Storefronts under one account', starter: '1', growth: '1', pro: '1', business: 'Multiple' },
+            { label: 'Products, variants & SKUs', starter: true, growth: true, pro: true, business: true },
+            { label: 'Automatic WebP image optimization', starter: true, growth: true, pro: true, business: true },
+            { label: 'Inventory & low-stock alerts', starter: true, growth: true, pro: true, business: true },
+            { label: 'Theme Studio & draft preview', starter: true, growth: true, pro: true, business: true },
+            { label: 'Arabic (RTL), French & English', starter: true, growth: true, pro: true, business: true },
+            { label: 'Verified custom domain', starter: false, growth: true, pro: true, business: true },
+          ],
+        },
+        {
+          heading: 'Sales & operations',
+          rows: [
+            { label: 'Cash on Delivery checkout', starter: true, growth: true, pro: true, business: true },
+            { label: 'Order snapshots & status tracking', starter: true, growth: true, pro: true, business: true },
+            { label: 'Shipping zones & delivery rates', starter: true, growth: true, pro: true, business: true },
+            { label: 'Discount codes & tax rules', starter: false, growth: true, pro: true, business: true },
+            { label: 'Sales & pending COD analytics', starter: false, growth: true, pro: true, business: true },
+            { label: 'First Delivery Group API v2', starter: false, growth: false, pro: true, business: true },
+            { label: 'Waybills & pickup manifests', starter: false, growth: false, pro: true, business: true },
+            { label: 'COD remittance reconciliation ledger', starter: false, growth: false, pro: true, business: true },
+          ],
+        },
+        {
+          heading: 'Teams & architecture',
+          rows: [
+            { label: 'Arbah sales commission', starter: '0%', growth: '0%', pro: '0%', business: '0%' },
+            { label: 'Store-level RBAC (Owner/Admin/Staff)', starter: false, growth: true, pro: true, business: true },
+            { label: 'Isolated multi-tenant RLS security', starter: true, growth: true, pro: true, business: true },
+            { label: 'Multi-store branding & settings', starter: false, growth: false, pro: false, business: true },
+          ],
+        },
+      ],
+    },
+    faq: {
+      eyebrow: 'Pricing FAQ',
+      title: 'Common questions about plans.',
+      items: [
+        {
+          q: 'Do I pay any commission on my sales?',
+          a: 'No. Arbah does not charge sales commissions or per-order fees. Third-party carrier delivery charges and any external payment provider fees still apply under your own contracts.',
+        },
+        {
+          q: 'How does annual billing work?',
+          a: 'Annual plans equal 10 monthly payments instead of 12, saving 2 full months every year (58 TND on Starter, 118 TND on Growth, 198 TND on Pro, and 358 TND on Business).',
+        },
+        {
+          q: 'Am I charged when I register?',
+          a: 'No payment is collected during registration today. Your selected plan is saved in pending activation status so you can set up your store first.',
+        },
+        {
+          q: 'Can I change my selected plan later?',
+          a: 'Yes. You can switch your selected plan before activation or adjust as your catalog and fulfillment needs grow.',
+        },
+        {
+          q: 'Can I use my own custom domain?',
+          a: 'Yes. Custom domain verification is supported so your storefront runs under your own brand domain.',
+        },
+        {
+          q: 'Are delivery carrier fees included?',
+          a: 'No. Each merchant connects their own carrier relationship (for example, First Delivery Group) and pays their carrier directly using their negotiated rates.',
+        },
+      ],
+    },
   },
   register: {
     sideHeadline: 'Built for Tunisian brands ready to sell online.',
@@ -548,7 +653,7 @@ const EN: MarketingCopy = {
     planCardLabel: 'YOUR PLAN',
     changePlan: 'Change plan',
     monthlyBilling: 'Monthly billing',
-    annualBilling: 'Annual billing (-20%)',
+    annualBilling: 'Annual billing (save 2 months)',
     activationNote: 'No payment charged today — plan activation happens after setup.',
     stepOf: 'Step {step} of 2',
     step1Label: 'Your store',
@@ -907,71 +1012,155 @@ const FR: MarketingCopy = {
   },
   pricing: {
     eyebrow: 'Tarifs',
-    title: 'Des tarifs clairs et transparents en TND.',
+    title: 'Choisissez le forfait adapté à votre activité.',
     subtitle:
-      'Conservez 100 % de vos ventes et vos propres tarifs transporteur. Aucune commission sur le paiement à la livraison.',
+      'Démarrez simplement. Évoluez à votre rythme. Gardez le contrôle de vos ventes, de votre catalogue et de vos clients.',
     billingAriaLabel: 'Cycle de facturation',
     monthlyLabel: 'Mensuel',
     annualLabel: 'Annuel',
-    saveBadge: '-20%',
+    saveBadge: '2 mois offerts',
     perMonth: '/ mois',
-    billedMonthly: 'Facturation mensuelle · Sans engagement',
-    billedAnnual: 'Facturation annuelle · Remise de 20 % appliquée',
+    perYear: '/ an',
+    billedMonthly: 'Facturé chaque mois · 0 % de commission',
+    billedAnnualTemplate: 'Économisez {savings} · ≈ {equiv}/mois',
     footnote:
-      'Tarifs affichés en dinars tunisiens (TND). Grille indicative de lancement — à confirmer avant activation commerciale. Aucune commission sur vos livraisons ni COD.',
+      'Tarifs affichés en dinars tunisiens (TND). Aucune commission Arbah sur vos ventes ni frais par commande. Les frais transporteurs et prestataires de paiement tiers restent à votre charge.',
     plans: [
       {
         id: 'starter',
         name: 'Starter',
-        description: 'L’essentiel pour lancer votre première marque en ligne en Tunisie.',
-        monthlyPrice: '49',
-        annualPrice: '39',
-        currency: 'TND',
-        ctaLabel: 'Commencer',
+        description: 'Lancez votre première boutique en ligne en Tunisie.',
+        ctaLabel: 'Commencer à vendre',
         features: [
-          '1 boutique complète avec studio de thème',
-          'Produits, variantes, SKU et optimisation médias',
-          'Paiement à la livraison et gestion des commandes',
-          'Zones de livraison, tarifs et codes promo',
-          'Boutique en français, arabe (RTL) et anglais',
+          '1 boutique personnalisable',
+          'Produits, variantes et SKU',
+          'Stocks et alertes de rupture',
+          'Paiement à la livraison et commandes',
+          'Optimisation automatique des images',
+          'Français, Arabe (RTL) et Anglais',
         ],
       },
       {
         id: 'growth',
         name: 'Growth',
-        description: 'Idéal pour les marques tunisiennes qui expédient chaque jour.',
-        badge: 'Populaire',
-        featured: true,
-        monthlyPrice: '99',
-        annualPrice: '79',
-        currency: 'TND',
-        ctaLabel: 'Choisir Growth',
+        badge: 'Plus populaire',
+        description: 'Développez votre marque avec domaine propre, promos et analytique.',
+        includesPrefix: 'Tout dans Starter, plus :',
+        ctaLabel: 'Développer ma boutique',
         features: [
-          'Tout ce qui est inclus dans Starter',
+          'Domaine personnalisé vérifié',
+          'Codes promo et zones de livraison',
+          'Règles fiscales et moteur tarifaire',
+          'Analytique ventes et COD en attente',
+          'Studio de thème et aperçu brouillon',
+          'Gestion d’équipe par rôles',
+        ],
+      },
+      {
+        id: 'pro',
+        name: 'Pro',
+        description: 'Gardez la maîtrise avec vos transporteurs et le rapprochement COD.',
+        includesPrefix: 'Tout dans Growth, plus :',
+        ctaLabel: 'Prendre le contrôle',
+        features: [
           'Intégration First Delivery Group API v2',
-          'Bordereaux, ramassages groupés et suivi colis',
-          'Rapprochement COD et journal des reversements',
-          'Analytique complète et alertes de stock bas',
-          'Domaine personnalisé vérifié et rôles équipe',
+          'Bordereaux PDF et ramassages groupés',
+          'Synchronisation du suivi colis',
+          'Journal de rapprochement COD',
+          'Grand livre des paiements et remboursements',
+          'Navex Delivery (feuille de route)',
         ],
       },
       {
         id: 'business',
         name: 'Business',
-        description: 'Pour les enseignes multi-boutiques et les équipes à fort volume.',
-        monthlyPrice: '199',
-        annualPrice: '159',
-        currency: 'TND',
-        ctaLabel: 'Choisir Business',
+        description: 'Pilotez plusieurs marques depuis des boutiques isolées.',
+        includesPrefix: 'Tout dans Pro, plus :',
+        ctaLabel: 'Passer à l’échelle',
         features: [
-          'Tout ce qui est inclus dans Growth',
-          'Plusieurs boutiques isolées sous un même compte',
-          'Domaine personnalisé vérifié par boutique',
-          'Permissions avancées par membre',
-          'Accompagnement au lancement et migration',
+          'Plusieurs boutiques sous un même compte',
+          'Isolation stricte des données par boutique',
+          'Domaine et branding distincts par marque',
+          'Permissions fines par membre et boutique',
+          'Catalogue multilingue indépendant',
+          'Transporteurs et paiements propres à chaque boutique',
         ],
       },
     ],
+    comparison: {
+      title: 'Comparer les forfaits en détail',
+      subtitle: 'Basé strictement sur les fonctionnalités réelles d’Arbah, sans frais cachés.',
+      featureCol: 'Fonctionnalité',
+      includedAria: 'Inclus',
+      notIncludedAria: 'Non inclus',
+      mobileScrollHint: 'Faites défiler horizontalement pour comparer →',
+      groups: [
+        {
+          heading: 'Boutique et catalogue',
+          rows: [
+            { label: 'Boutiques par compte', starter: '1', growth: '1', pro: '1', business: 'Multiples' },
+            { label: 'Produits, variantes et SKU', starter: true, growth: true, pro: true, business: true },
+            { label: 'Optimisation WebP automatique', starter: true, growth: true, pro: true, business: true },
+            { label: 'Gestion des stocks et alertes', starter: true, growth: true, pro: true, business: true },
+            { label: 'Studio de thème et aperçu brouillon', starter: true, growth: true, pro: true, business: true },
+            { label: 'Français, Arabe (RTL) et Anglais', starter: true, growth: true, pro: true, business: true },
+            { label: 'Domaine personnalisé vérifié', starter: false, growth: true, pro: true, business: true },
+          ],
+        },
+        {
+          heading: 'Ventes et opérations',
+          rows: [
+            { label: 'Paiement à la livraison (COD)', starter: true, growth: true, pro: true, business: true },
+            { label: 'Historique commandes et statuts', starter: true, growth: true, pro: true, business: true },
+            { label: 'Zones et tarifs de livraison', starter: true, growth: true, pro: true, business: true },
+            { label: 'Codes promo et taxes', starter: false, growth: true, pro: true, business: true },
+            { label: 'Analytique ventes et COD en attente', starter: false, growth: true, pro: true, business: true },
+            { label: 'First Delivery Group API v2', starter: false, growth: false, pro: true, business: true },
+            { label: 'Bordereaux et ramassages groupés', starter: false, growth: false, pro: true, business: true },
+            { label: 'Rapprochement des reversements COD', starter: false, growth: false, pro: true, business: true },
+          ],
+        },
+        {
+          heading: 'Équipe et architecture',
+          rows: [
+            { label: 'Commission Arbah sur les ventes', starter: '0 %', growth: '0 %', pro: '0 %', business: '0 %' },
+            { label: 'Rôles équipe (Owner/Admin/Staff)', starter: false, growth: true, pro: true, business: true },
+            { label: 'Sécurité multi-tenant RLS isolée', starter: true, growth: true, pro: true, business: true },
+            { label: 'Multi-boutiques et branding indépendant', starter: false, growth: false, pro: false, business: true },
+          ],
+        },
+      ],
+    },
+    faq: {
+      eyebrow: 'FAQ Tarifs',
+      title: 'Questions fréquentes sur les forfaits.',
+      items: [
+        {
+          q: 'Prenez-vous une commission sur mes ventes ?',
+          a: 'Non. Arbah ne prélève aucune commission sur vos ventes ni de frais par commande. Les frais de livraison et éventuels frais de paiement tiers restent régis par vos propres contrats.',
+        },
+        {
+          q: 'Comment fonctionne la facturation annuelle ?',
+          a: 'Le paiement annuel correspond à 10 mensualités au lieu de 12 : 2 mois offerts chaque année (58 TND sur Starter, 118 TND sur Growth, 198 TND sur Pro et 358 TND sur Business).',
+        },
+        {
+          q: 'Suis-je débité lors de l’inscription ?',
+          a: 'Aucun paiement n’est demandé à l’inscription. Votre forfait est enregistré en attente d’activation pendant que vous préparez votre boutique.',
+        },
+        {
+          q: 'Puis-je changer de forfait plus tard ?',
+          a: 'Oui. Vous pouvez ajuster votre choix avant activation ou évoluer au fur et à mesure de votre croissance.',
+        },
+        {
+          q: 'Puis-je connecter mon propre nom de domaine ?',
+          a: 'Oui. La vérification DNS de domaine personnalisé est prise en charge pour afficher votre marque sur votre propre adresse.',
+        },
+        {
+          q: 'Les frais de livraison sont-ils inclus ?',
+          a: 'Non. Chaque marchand connecte son propre compte transporteur (ex. First Delivery Group) et règle ses expéditions selon ses tarifs négociés.',
+        },
+      ],
+    },
   },
   register: {
     sideHeadline: 'Conçu pour les marques tunisiennes prêtes à vendre.',
@@ -985,7 +1174,7 @@ const FR: MarketingCopy = {
     planCardLabel: 'VOTRE FORFAIT',
     changePlan: 'Changer de forfait',
     monthlyBilling: 'Facturation mensuelle',
-    annualBilling: 'Facturation annuelle (-20 %)',
+    annualBilling: 'Facturation annuelle (2 mois offerts)',
     activationNote: 'Aucun débit aujourd’hui — l’activation du forfait se fait après configuration.',
     stepOf: 'Étape {step} sur 2',
     step1Label: 'Votre boutique',
@@ -1344,71 +1533,155 @@ const AR: MarketingCopy = {
   },
   pricing: {
     eyebrow: 'الأسعار',
-    title: 'باقات واضحة وشفافة بالدينار التونسي.',
+    title: 'اختر الباقة الأنسب لنشاطك التجاري.',
     subtitle:
-      'احتفظ بكامل أرباحك وأسعارك المتفاوض عليها مع شركات التوصيل. بدون أي عمولة على الدفع عند الاستلام.',
+      'ابدأ بخطوة بسيطة، وتوسّع عندما تكون جاهزًا. احتفظ بالتحكم الكامل في مبيعاتك وكتالوجك وعلاقتك بعملائك.',
     billingAriaLabel: 'فترة الدفع',
     monthlyLabel: 'شهري',
     annualLabel: 'سنوي',
-    saveBadge: 'وفّر 20%',
+    saveBadge: 'وفّر شهرين',
     perMonth: '/ شهريًا',
-    billedMonthly: 'دفع شهري · يمكنك الإلغاء في أي وقت',
-    billedAnnual: 'دفع سنوي · شامل خصم 20%',
+    perYear: '/ سنويًا',
+    billedMonthly: 'دفع شهري · بدون عمولة مبيعات',
+    billedAnnualTemplate: 'وفّر {savings} · ≈ {equiv}/شهر',
     footnote:
-      'الأسعار معروضة بالدينار التونسي (TND). باقات مبدئية للإطلاق — يُرجى تأكيد التسعيرة النهائية قبل التفعيل التجاري. لا توجد أي عمولة على الشحن أو COD.',
+      'الأسعار معروضة بالدينار التونسي (TND). لا تفرض أرباح أي عمولة على المبيعات أو رسوم لكل طلب. تبقى رسوم شركات التوصيل وخدمات الدفع الخارجية خاضعة لعقودك الخاصة.',
     plans: [
       {
         id: 'starter',
         name: 'Starter',
-        description: 'كل ما تحتاجه لإطلاق متجرك الأول بهوية احترافية في تونس.',
-        monthlyPrice: '49',
-        annualPrice: '39',
-        currency: 'TND',
-        ctaLabel: 'ابدأ الآن',
+        description: 'ابدأ البيع عبر الإنترنت بمتجرك التونسي الأول.',
+        ctaLabel: 'ابدأ البيع',
         features: [
-          'متجر واحد مع محرر القوالب وتخصيص الهوية',
-          'المنتجات والمتغيرات وSKU وتحسين الصور تلقائيًا',
-          'الدفع عند الاستلام وإدارة الطلبات الكاملة',
-          'مناطق وأسعار الشحن ورموز الخصم',
-          'واجهة بالعربية (RTL) والفرنسية والإنجليزية',
+          'متجر واحد بهويتك',
+          'المنتجات والمتغيرات ورموز SKU',
+          'إدارة المخزون وتنبيهات النفاد',
+          'الدفع عند الاستلام وإدارة الطلبات',
+          'تحسين تلقائي للصور',
+          'العربية (RTL) والفرنسية والإنجليزية',
         ],
       },
       {
         id: 'growth',
         name: 'Growth',
-        description: 'مصممة للعلامات التجارية التونسية التي تشحن يوميًا لكل الولايات.',
         badge: 'الأكثر اختيارًا',
-        featured: true,
-        monthlyPrice: '99',
-        annualPrice: '79',
-        currency: 'TND',
-        ctaLabel: 'اختر Growth',
+        description: 'نمِّ متجرك بنطاق خاص وتخفيضات وتحليلات واضحة.',
+        includesPrefix: 'كل مميزات Starter، بالإضافة إلى:',
+        ctaLabel: 'نمِّ متجري',
         features: [
-          'كل مميزات باقة Starter',
-          'ربط مباشر مع First Delivery Group API v2',
-          'إصدار البوالص وطلبات الاستلام وتتبع الشحنات',
-          'مطابقة مبالغ COD وسجل التحويلات المالية',
-          'تحليلات شاملة وتنبيهات نفاد المخزون',
-          'نطاق مخصص موثّق وصلاحيات فريق العمل',
+          'ربط وتوثيق نطاق خاص',
+          'رموز الخصم ومناطق الشحن',
+          'قواعد الضرائب وحساب الأسعار',
+          'تحليلات المبيعات وCOD المنتظر',
+          'محرر القوالب ومعاينة المسودة',
+          'إدارة فريق العمل بالأدوار',
+        ],
+      },
+      {
+        id: 'pro',
+        name: 'Pro',
+        description: 'تحكم كامل مع ربط الشحن ومطابقة الدفع عند الاستلام.',
+        includesPrefix: 'كل مميزات Growth، بالإضافة إلى:',
+        ctaLabel: 'تحكم أكبر',
+        features: [
+          'ربط First Delivery Group API v2',
+          'إصدار البوالص وطلبات الاستلام',
+          'مزامنة تتبع الشحنات',
+          'سجل مطابقة تحصيلات COD',
+          'سجل المعاملات والاسترجاعات المالية',
+          'Navex Delivery (ضمن الخطة)',
         ],
       },
       {
         id: 'business',
         name: 'Business',
-        description: 'للعلامات التجارية الكبيرة التي تدير عدة متاجر وفرق عمل متعددة.',
-        monthlyPrice: '199',
-        annualPrice: '159',
-        currency: 'TND',
-        ctaLabel: 'اختر Business',
+        description: 'أدر عدة علامات تجارية من متاجر معزولة تحت حساب واحد.',
+        includesPrefix: 'كل مميزات Pro، بالإضافة إلى:',
+        ctaLabel: 'وسّع أعمالي',
         features: [
-          'كل مميزات باقة Growth',
-          'عدة متاجر مستقلة تحت حساب واحد',
-          'نطاق مخصص موثّق لكل متجر',
-          'تحكم دقيق في صلاحيات الأعضاء',
-          'مرافقة خاصة عند الإطلاق ونقل البيانات',
+          'عدة متاجر تحت حساب واحد',
+          'عزل أمني كامل للبيانات لكل متجر',
+          'نطاق وهوية مستقلة لكل علامة',
+          'صلاحيات دقيقة حسب المتجر والعضو',
+          'كتالوج متعدد اللغات مستقل',
+          'إعدادات شحن ودفع مستقلة لكل متجر',
         ],
       },
     ],
+    comparison: {
+      title: 'مقارنة الباقات بالتفصيل',
+      subtitle: 'مبنية فقط على الميزات الموجودة فعليًا في أرباح بدون عمولات مخفية.',
+      featureCol: 'الميزة',
+      includedAria: 'متوفر',
+      notIncludedAria: 'غير متوفر',
+      mobileScrollHint: 'اسحب أفقيًا لمقارنة جميع الباقات ←',
+      groups: [
+        {
+          heading: 'المتجر والكتالوج',
+          rows: [
+            { label: 'عدد المتاجر تحت حساب واحد', starter: '1', growth: '1', pro: '1', business: 'متعددة' },
+            { label: 'المنتجات والمتغيرات وSKU', starter: true, growth: true, pro: true, business: true },
+            { label: 'تحسين صور WebP تلقائيًا', starter: true, growth: true, pro: true, business: true },
+            { label: 'إدارة المخزون وتنبيهات النفاد', starter: true, growth: true, pro: true, business: true },
+            { label: 'محرر القالب ومعاينة المسودة', starter: true, growth: true, pro: true, business: true },
+            { label: 'العربية (RTL) والفرنسية والإنجليزية', starter: true, growth: true, pro: true, business: true },
+            { label: 'نطاق مخصص موثّق', starter: false, growth: true, pro: true, business: true },
+          ],
+        },
+        {
+          heading: 'المبيعات والعمليات',
+          rows: [
+            { label: 'الدفع عند الاستلام (COD)', starter: true, growth: true, pro: true, business: true },
+            { label: 'سجل الطلبات وحالات التنفيذ', starter: true, growth: true, pro: true, business: true },
+            { label: 'مناطق وأسعار التوصيل', starter: true, growth: true, pro: true, business: true },
+            { label: 'رموز الخصم وقواعد الضرائب', starter: false, growth: true, pro: true, business: true },
+            { label: 'تحليلات المبيعات وCOD المنتظر', starter: false, growth: true, pro: true, business: true },
+            { label: 'First Delivery Group API v2', starter: false, growth: false, pro: true, business: true },
+            { label: 'البوالص وكشوفات الاستلام', starter: false, growth: false, pro: true, business: true },
+            { label: 'مطابقة تحويلات COD', starter: false, growth: false, pro: true, business: true },
+          ],
+        },
+        {
+          heading: 'الفريق والبنية التحتية',
+          rows: [
+            { label: 'عمولة أرباح على المبيعات', starter: '0%', growth: '0%', pro: '0%', business: '0%' },
+            { label: 'صلاحيات الفريق (Owner/Admin/Staff)', starter: false, growth: true, pro: true, business: true },
+            { label: 'عزل متعدد المتاجر RLS', starter: true, growth: true, pro: true, business: true },
+            { label: 'تعدد المتاجر والهويات', starter: false, growth: false, pro: false, business: true },
+          ],
+        },
+      ],
+    },
+    faq: {
+      eyebrow: 'أسئلة حول الأسعار',
+      title: 'أسئلة شائعة عن الباقات.',
+      items: [
+        {
+          q: 'هل توجد أي عمولة على المبيعات؟',
+          a: 'لا. لا تفرض أرباح أي عمولة على المبيعات أو رسوم لكل طلب. تبقى رسوم شركات التوصيل وأي بوابات دفع خارجية ضمن عقودك الخاصة.',
+        },
+        {
+          q: 'كيف يعمل الدفع السنوي؟',
+          a: 'الاشتراك السنوي يعادل 10 أشهر بدلاً من 12 شهرًا — أي توفير شهرين كاملين كل سنة (58 د.ت في Starter و118 د.ت في Growth و198 د.ت في Pro و358 د.ت في Business).',
+        },
+        {
+          q: 'هل يتم خصم أي مبلغ عند التسجيل؟',
+          a: 'لا يتم تحصيل أي مبلغ عند التسجيل حاليًا. تُحفظ باقتك المختارة بحالة قيد التفعيل حتى تجهّز متجرك.',
+        },
+        {
+          q: 'هل يمكنني تغيير الباقة لاحقًا؟',
+          a: 'نعم. يمكنك تعديل اختيارك قبل التفعيل أو الترقية مع نمو متجرك واحتياجات الشحن.',
+        },
+        {
+          q: 'هل يمكنني استخدام نطاقي الخاص؟',
+          a: 'نعم. يدعم النظام ربط وتوثيق النطاقات المخصصة لتعمل واجهة متجرك باسم علامتك.',
+        },
+        {
+          q: 'هل تشمل الباقة رسوم التوصيل؟',
+          a: 'لا. يحتفظ كل تاجر بحسابه المباشر مع شركة التوصيل (مثل First Delivery Group) ويدفع وفق أسعاره المتفاوض عليها.',
+        },
+      ],
+    },
   },
   register: {
     sideHeadline: 'مصممة للعلامات التجارية التونسية الجاهزة للبيع.',
@@ -1422,7 +1695,7 @@ const AR: MarketingCopy = {
     planCardLabel: 'الباقة المختارة',
     changePlan: 'تغيير الباقة',
     monthlyBilling: 'دفع شهري',
-    annualBilling: 'دفع سنوي (-20%)',
+    annualBilling: 'دفع سنوي (وفّر شهرين)',
     activationNote: 'لا يتم خصم أي مبلغ اليوم — يتم تفعيل الباقة بعد إعداد متجرك.',
     stepOf: 'الخطوة {step} من 2',
     step1Label: 'متجرك',

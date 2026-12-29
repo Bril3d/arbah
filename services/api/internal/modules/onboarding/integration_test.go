@@ -76,10 +76,41 @@ func TestOnboardingAtomicProvisioningAndRLS(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Verify plans catalog loaded and read-only for runtime role
+	// Verify rollback safety (down to v27 restores 3-tier placeholders cleanly; up restores 4-tier).
+	if err := goose.DownTo(stdlib.OpenDBFromPool(ownerDB.Pool()), filepath.Join("..", "..", "..", "migrations"), 27); err != nil {
+		t.Fatalf("goose down to 27 failed: %v", err)
+	}
+	var downCount int
+	if err := ownerDB.Pool().QueryRow(ctx, `SELECT count(*) FROM public.plans WHERE active = true`).Scan(&downCount); err != nil {
+		t.Fatal(err)
+	}
+	if downCount != 3 {
+		t.Fatalf("expected 3 active plans after rollback to v27, got %d", downCount)
+	}
+	if err := goose.Up(stdlib.OpenDBFromPool(ownerDB.Pool()), filepath.Join("..", "..", "..", "migrations")); err != nil {
+		t.Fatalf("goose re-up to 28 failed: %v", err)
+	}
+
+	// Verify all 4 final plans loaded in exact sort order with correct millimes
 	plans, err := svc.ListPlans(ctx)
-	if err != nil || len(plans) < 3 {
-		t.Fatalf("expected seeded plans, got len=%d err=%v", len(plans), err)
+	if err != nil || len(plans) != 4 {
+		t.Fatalf("expected 4 active plans, got len=%d err=%v", len(plans), err)
+	}
+	want := []struct {
+		id      string
+		monthly int64
+		annual  int64
+		order   int
+	}{
+		{"starter", 29000, 290000, 1},
+		{"growth", 59000, 590000, 2},
+		{"pro", 99000, 990000, 3},
+		{"business", 179000, 1790000, 4},
+	}
+	for i, w := range want {
+		if plans[i].ID != w.id || plans[i].MonthlyPriceMillimes != w.monthly || plans[i].AnnualPriceMillimes != w.annual || plans[i].SortOrder != w.order {
+			t.Fatalf("plan[%d] = %+v, want %+v", i, plans[i], w)
+		}
 	}
 	if _, err := runtimeDB.Pool().Exec(ctx, `DELETE FROM public.plans WHERE id = 'starter'`); err == nil {
 		t.Fatal("expected arbah_app to be denied DELETE on public.plans")
@@ -121,14 +152,17 @@ func TestOnboardingAtomicProvisioningAndRLS(t *testing.T) {
 		t.Fatalf("expected ErrEmailExists, got %v", err)
 	}
 
-	// Merchant B with same store name triggers slug retry cleanly
+	// Merchant B with same store name triggers slug retry cleanly and uses the new 'pro' plan
 	resB, err := svc.RegisterMerchant(ctx, onboarding.RegisterMerchantInput{
 		FullName: "Youssef K", Email: emailB, Password: "strong-password-123",
 		Phone: "55 987 654", StoreName: "Dar Amira OB", BusinessType: "home_living",
-		PlanID: "starter", BillingInterval: "monthly",
+		PlanID: "pro", BillingInterval: "annual",
 	})
 	if err != nil {
 		t.Fatalf("merchant B failed: %v", err)
+	}
+	if resB.Subscription.PlanID != "pro" || resB.Subscription.Status != onboarding.StatusPendingActivation {
+		t.Fatalf("expected pro pending_activation subscription, got %+v", resB.Subscription)
 	}
 	if resA.Tenant.Slug == resB.Tenant.Slug {
 		t.Fatalf("expected unique slug suffix on collision, both got %q", resA.Tenant.Slug)

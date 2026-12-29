@@ -27,16 +27,17 @@ type fakeRepo struct {
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
 		plans: map[string]Plan{
-			"starter":  {ID: "starter", Name: "Starter", CurrencyCode: "TND", MonthlyPriceMillimes: 49000, AnnualPriceMillimes: 39000, SortOrder: 1},
-			"growth":   {ID: "growth", Name: "Growth", CurrencyCode: "TND", MonthlyPriceMillimes: 99000, AnnualPriceMillimes: 79000, SortOrder: 2},
-			"business": {ID: "business", Name: "Business", CurrencyCode: "TND", MonthlyPriceMillimes: 199000, AnnualPriceMillimes: 159000, SortOrder: 3},
+			"starter":  {ID: "starter", Name: "Starter", CurrencyCode: "TND", MonthlyPriceMillimes: 29000, AnnualPriceMillimes: 290000, SortOrder: 1},
+			"growth":   {ID: "growth", Name: "Growth", CurrencyCode: "TND", MonthlyPriceMillimes: 59000, AnnualPriceMillimes: 590000, SortOrder: 2},
+			"pro":      {ID: "pro", Name: "Pro", CurrencyCode: "TND", MonthlyPriceMillimes: 99000, AnnualPriceMillimes: 990000, SortOrder: 3},
+			"business": {ID: "business", Name: "Business", CurrencyCode: "TND", MonthlyPriceMillimes: 179000, AnnualPriceMillimes: 1790000, SortOrder: 4},
 		},
 		emails: make(map[string]bool),
 	}
 }
 
 func (f *fakeRepo) ListActivePlans(_ context.Context) ([]Plan, error) {
-	return []Plan{f.plans["starter"], f.plans["growth"], f.plans["business"]}, nil
+	return []Plan{f.plans["starter"], f.plans["growth"], f.plans["pro"], f.plans["business"]}, nil
 }
 
 func (f *fakeRepo) GetActivePlan(_ context.Context, planID string) (Plan, error) {
