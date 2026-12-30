@@ -28,23 +28,24 @@ const gallery = product.images && product.images.length > 0
   ? product.images.map((img) => ({ src: img.url, alt: img.alt_text || product.name, variants: img.variants }))
   : primaryImage ? [{ src: primaryImage, alt: primaryAlt, variants: product.image_variants }] : [];
 const relatedHeading = ctx.locale === 'ar' ? 'منتجات قد تعجبكِ' : ctx.locale === 'fr' ? 'Vous aimerez aussi' : 'You May Also Like';
+const relatedEyebrow = ctx.locale === 'ar' ? '/ مختارات لكِ' : ctx.locale === 'fr' ? '/ SÉLECTION' : '/ CURATED FOR YOU';
 ---
 
-<section class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-12">
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-14">
   <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-    <a href={ctx.localeHref('/')} class="hover:text-accent">{ctx.t('common.home')}</a>
+    <a href={ctx.localeHref('/')} class="hover:text-ink">{ctx.t('common.home')}</a>
     <span>/</span>
-    <a href={ctx.localeHref('/products')} class="hover:text-accent">{ctx.t('common.allProducts')}</a>
-    {primaryCat && (<><span>/</span><a href={ctx.localeHref(`/categories/${encodeURIComponent(primaryCat.slug)}`)} class="hover:text-accent">{primaryCat.name}</a></>)}
+    <a href={ctx.localeHref('/products')} class="hover:text-ink">{ctx.t('common.allProducts')}</a>
+    {primaryCat && (<><span>/</span><a href={ctx.localeHref(`/categories/${encodeURIComponent(primaryCat.slug)}`)} class="hover:text-ink">{primaryCat.name}</a></>)}
     <span>/</span>
-    <span class="text-ink font-semibold truncate max-w-[40ch]">{product.name}</span>
+    <span class="text-ink font-medium truncate max-w-[40ch]">{product.name}</span>
   </nav>
 
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
     <div class="lg:col-span-6 space-y-3">
-      <div class="aspect-square rounded-[24px] bg-white border border-hairline overflow-hidden flex items-center justify-center p-4 sm:p-6">
+      <div class="aspect-[4/4.5] rounded-3xl bg-muted/65 border border-hairline/70 overflow-hidden flex items-center justify-center">
         {gallery[0] ? (
-          <ResponsiveImage src={gallery[0].src} alt={gallery[0].alt} variants={gallery[0].variants} width={900} height={900} preferredWidth={900} loading="eager" fetchpriority="high" class="w-full h-full object-contain" />
+          <ResponsiveImage src={gallery[0].src} alt={gallery[0].alt} variants={gallery[0].variants} width={900} height={1012} preferredWidth={900} loading="eager" fetchpriority="high" class="w-full h-full object-cover" />
         ) : (
           <span class="text-sm font-medium text-ink-muted">{product.name}</span>
         )}
@@ -52,49 +53,50 @@ const relatedHeading = ctx.locale === 'ar' ? 'منتجات قد تعجبكِ' : 
       {gallery.length > 1 && (
         <div class="grid grid-cols-4 gap-2.5">
           {gallery.slice(0, 4).map((thumb) => (
-            <div class="aspect-square rounded-xl bg-white border border-hairline overflow-hidden p-2"><img src={thumb.src} alt={thumb.alt} class="w-full h-full object-contain" /></div>
+            <div class="aspect-square rounded-2xl bg-muted/60 border border-hairline overflow-hidden"><img src={thumb.src} alt={thumb.alt} class="w-full h-full object-cover" /></div>
           ))}
         </div>
       )}
     </div>
 
     <div class="lg:col-span-6 space-y-6">
-      <div class="space-y-2">
-        {product.brand && <span class="inline-block rounded-full bg-muted text-highlight px-3 py-0.5 text-[11px] font-semibold">{product.brand}</span>}
-        <h1 class="font-display text-3xl sm:text-4xl font-semibold text-ink leading-tight">{product.name}</h1>
+      <div class="space-y-2.5">
+        {product.brand && <span class="inline-block rounded-full bg-muted text-ink px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider">{product.brand}</span>}
+        <h1 class="font-display text-3xl sm:text-5xl font-medium text-ink leading-[1.08]">{product.name}</h1>
         {product.short_description && <p class="text-sm sm:text-base text-ink-muted leading-relaxed">{product.short_description}</p>}
       </div>
 
-      <div class="rounded-[20px] border border-hairline bg-white p-5 sm:p-6 shadow-[0_6px_24px_rgba(88,50,62,0.04)]">
+      <div class="rounded-3xl border border-hairline bg-surface p-6 sm:p-7">
         <ProductPurchaseIsland client:load product={product} locale={ctx.locale} defaultLocale={ctx.localeConfig.default_locale} />
       </div>
 
       {product.description && (
-        <div class="space-y-2">
-          <h2 class="font-display text-lg font-semibold text-ink">{ctx.t('product.description')}</h2>
+        <div class="space-y-2 pt-2">
+          <h2 class="font-display text-xl font-medium text-ink">{ctx.t('product.description')}</h2>
           <p class="text-sm text-ink-muted leading-relaxed whitespace-pre-line">{product.description}</p>
         </div>
       )}
 
       {productSettings.show_specs_table && specRows.length > 0 && (
-        <div class="rounded-2xl border border-hairline bg-white overflow-hidden">
-          <dl class="divide-y divide-hairline">
-            {specRows.map((row) => (
-              <div class="px-5 py-3 flex items-center justify-between gap-4 text-sm">
-                <dt class="text-ink-muted">{row.label}</dt>
-                <dd class={`font-semibold text-ink ${row.mono ? 'font-mono-code text-xs' : ''}`}>{row.mono ? <bdi dir="ltr">{row.value}</bdi> : row.value}</dd>
-              </div>
-            ))}
-          </dl>
+        <div class="border-y border-hairline divide-y divide-hairline">
+          {specRows.map((row) => (
+            <div class="py-3.5 flex items-center justify-between gap-4 text-sm">
+              <dt class="text-ink-muted">{row.label}</dt>
+              <dd class={`font-semibold text-ink ${row.mono ? 'font-mono-code text-xs' : ''}`}>{row.mono ? <bdi dir="ltr">{row.value}</bdi> : row.value}</dd>
+            </div>
+          ))}
         </div>
       )}
     </div>
   </div>
 
   {relatedProducts.length > 0 && (
-    <div class="space-y-4 pt-6 border-t border-hairline">
-      <h2 class="font-display text-2xl font-semibold text-ink">{relatedHeading}</h2>
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="space-y-6 pt-10 border-t border-hairline">
+      <div class="space-y-1">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-muted">{relatedEyebrow}</p>
+        <h2 class="font-display text-2xl sm:text-3xl font-medium text-ink">{relatedHeading}</h2>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
         {relatedProducts.map((item) => <AtelierProductCard product={item} locale={ctx.locale} defaultLocale={ctx.localeConfig.default_locale} />)}
       </div>
     </div>

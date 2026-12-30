@@ -945,61 +945,75 @@ function buildAtelierDemo(locale: SupportedLocale): {
   const isFr = locale === 'fr';
   const brandName = isAr ? 'أتيليه بيوتي' : 'Atelier';
   const categories: PublicCategory[] = [
-    { id: 'demo-a-1', name: isAr ? 'العناية بالبشرة' : isFr ? 'Soins visage' : 'Skincare', slug: 'skincare', description: '', image_url: '/images/atelier/atelier-serum.webp', sort_order: 1 },
-    { id: 'demo-a-2', name: isAr ? 'المكياج' : isFr ? 'Maquillage' : 'Makeup', slug: 'makeup', description: '', image_url: '/images/atelier/atelier-lipstick.webp', sort_order: 2 },
-    { id: 'demo-a-3', name: isAr ? 'الترطيب' : isFr ? 'Hydratation' : 'Moisturizers', slug: 'moisturizers', description: '', image_url: '/images/atelier/atelier-cream.webp', sort_order: 3 },
-    { id: 'demo-a-4', name: isAr ? 'الهدايا' : isFr ? 'Coffrets' : 'Gift Sets', slug: 'gift-sets', description: '', image_url: '/images/atelier/atelier-giftbag.webp', sort_order: 4 },
-    { id: 'demo-a-5', name: isAr ? 'العطور' : isFr ? 'Parfums' : 'Fragrance', slug: 'fragrance', description: '', image_url: '/images/atelier/atelier-banner.webp', sort_order: 5 },
-    { id: 'demo-a-6', name: isAr ? 'العناية بالشعر' : isFr ? 'Cheveux' : 'Haircare', slug: 'haircare', description: '', image_url: null, sort_order: 6 },
+    { id: 'demo-a-1', name: isAr ? 'العناية بالبشرة' : isFr ? 'Soins visage' : 'Skincare', slug: 'skincare', description: isAr ? 'سيرومات ومنظفات يومية' : isFr ? 'Sérums & nettoyants' : 'Serums & daily cleansers', image_url: '/images/atelier/atelier-serum.webp', sort_order: 1 },
+    { id: 'demo-a-2', name: isAr ? 'المكياج' : isFr ? 'Maquillage' : 'Makeup', slug: 'makeup', description: isAr ? 'أحمر شفاه ولمسات ناعمة' : isFr ? 'Teints & lèvres velours' : 'Velvet lips & soft tints', image_url: '/images/atelier/atelier-lipstick.webp', sort_order: 2 },
+    { id: 'demo-a-3', name: isAr ? 'الترطيب' : isFr ? 'Hydratation' : 'Moisturizers', slug: 'moisturizers', description: isAr ? 'كريمات مرطّبة لكل يوم' : isFr ? 'Crèmes douces jour & nuit' : 'Barrier-loving daily creams', image_url: '/images/atelier/atelier-cream.webp', sort_order: 3 },
+    { id: 'demo-a-4', name: isAr ? 'الهدايا' : isFr ? 'Coffrets' : 'Gift Sets', slug: 'gift-sets', description: isAr ? 'مجموعات روتين متكاملة' : isFr ? 'Rituels prêts à offrir' : 'Curated routine bundles', image_url: '/images/atelier/atelier-giftbag.webp', sort_order: 4 },
   ];
 
   const baseMeta = { store_id: 'demo-atelier', description: '', short_description: '', seo_title: '', seo_description: '' };
   const products: PublicProduct[] = [
     {
       ...baseMeta, id: 'demo-ap-1',
-      name: isAr ? 'سيروم الإشراقة اليومي' : isFr ? 'Sérum Éclat Radieux' : 'Glow Radiance Serum', slug: 'glow-radiance-serum',
+      name: isAr ? 'سيروم الإشراقة اليومي' : isFr ? 'Sérum Éclat Radieux' : 'Glow Radiance Serum',
+      short_description: isAr ? 'إشراقة وترطيب خفيف' : isFr ? 'Éclat & hydratation légère' : 'Brightening & daily glow',
+      slug: 'glow-radiance-serum',
       product_type: 'simple', brand: 'Atelier', sku: 'ATL-SR-01', price: '89.00', compare_at_price: '115.00', currency_code: 'TND', in_stock: true, available_quantity: 18,
       image_url: '/images/atelier/atelier-serum.webp', image_alt: 'Glow Radiance Serum', variants: [], categories: categories.slice(0, 1),
     },
     {
       ...baseMeta, id: 'demo-ap-2',
-      name: isAr ? 'أحمر شفاه مخملي روز' : isFr ? 'Rouge à Lèvres Velours' : 'Matte Rose Lipstick', slug: 'matte-rose-lipstick',
+      name: isAr ? 'أحمر شفاه مخملي روز' : isFr ? 'Rouge à Lèvres Velours' : 'Matte Rose Lipstick',
+      short_description: isAr ? 'لون ناعم ومريح للشفاه' : isFr ? 'Fini mat doux & velouté' : 'Soft rose-nude velvet finish',
+      slug: 'matte-rose-lipstick',
       product_type: 'simple', brand: 'Atelier', sku: 'ATL-LP-04', price: '54.00', compare_at_price: '69.00', currency_code: 'TND', in_stock: true, available_quantity: 25,
       image_url: '/images/atelier/atelier-lipstick.webp', image_alt: 'Matte Rose Lipstick', variants: [], categories: categories.slice(1, 2),
     },
     {
       ...baseMeta, id: 'demo-ap-3',
-      name: isAr ? 'كريم الترطيب الليلي' : isFr ? 'Crème Hydratation Douce' : 'Hydra Rose Moisturizer', slug: 'hydra-rose-moisturizer',
+      name: isAr ? 'كريم الترطيب الليلي' : isFr ? 'Crème Hydratation Douce' : 'Hydra Rose Moisturizer',
+      short_description: isAr ? 'ترطيب عميق بملمس خفيف' : isFr ? 'Hydratation longue durée' : 'Deep moisture, silky texture',
+      slug: 'hydra-rose-moisturizer',
       product_type: 'simple', brand: 'Atelier', sku: 'ATL-CR-02', price: '76.00', currency_code: 'TND', in_stock: true, available_quantity: 14,
       image_url: '/images/atelier/atelier-cream.webp', image_alt: 'Hydra Rose Moisturizer', variants: [], categories: categories.slice(2, 3),
     },
     {
       ...baseMeta, id: 'demo-ap-4',
-      name: isAr ? 'مجموعة العناية الفاخرة' : isFr ? 'Coffret Rituel Beauté' : 'Signature Care Gift Set', slug: 'signature-care-gift-set',
+      name: isAr ? 'مجموعة العناية الفاخرة' : isFr ? 'Coffret Rituel Beauté' : 'Signature Care Gift Set',
+      short_description: isAr ? 'روتين متكامل في عبوة أنيقة' : isFr ? 'Routine complète en coffret' : 'Complete ritual, gift ready',
+      slug: 'signature-care-gift-set',
       product_type: 'simple', brand: 'Atelier', sku: 'ATL-GF-09', price: '165.00', currency_code: 'TND', in_stock: true, available_quantity: 9,
       image_url: '/images/atelier/atelier-giftbag.webp', image_alt: 'Signature Care Gift Set', variants: [], categories: categories.slice(3, 4),
     },
     {
       ...baseMeta, id: 'demo-ap-5',
-      name: isAr ? 'روتين الإشراقة المتكامل' : isFr ? 'Trio Éclat Quotidien' : 'Daily Glow Routine Trio', slug: 'daily-glow-trio',
+      name: isAr ? 'روتين الإشراقة المتكامل' : isFr ? 'Trio Éclat Quotidien' : 'Daily Glow Routine Trio',
+      short_description: isAr ? 'ثلاث خطوات لبشرة متوازنة' : isFr ? '3 étapes pour une peau nette' : 'Three steps for calm skin',
+      slug: 'daily-glow-trio',
       product_type: 'simple', brand: 'Atelier', sku: 'ATL-TR-03', price: '198.00', currency_code: 'TND', in_stock: true, available_quantity: 10,
       image_url: '/images/atelier/atelier-banner.webp', image_alt: 'Daily Glow Routine Trio', variants: [], categories: categories.slice(0, 1),
     },
     {
       ...baseMeta, id: 'demo-ap-6',
-      name: isAr ? 'مرطّب الورد النقي' : isFr ? 'Soin Rose Purifiant' : 'Velvet Rose Cream', slug: 'velvet-rose-cream',
+      name: isAr ? 'مرطّب الورد النقي' : isFr ? 'Soin Rose Purifiant' : 'Velvet Rose Cream',
+      short_description: isAr ? 'تهدئة وترطيب لطيف' : isFr ? 'Apaise & nourrit en douceur' : 'Soothing everyday hydration',
+      slug: 'velvet-rose-cream',
       product_type: 'simple', brand: 'Atelier', sku: 'ATL-CR-06', price: '68.00', currency_code: 'TND', in_stock: true, available_quantity: 12,
       image_url: '/images/atelier/atelier-cream.webp', image_alt: 'Velvet Rose Cream', variants: [], categories: categories.slice(2, 3),
     },
     {
       ...baseMeta, id: 'demo-ap-7',
-      name: isAr ? 'سيروم النياسيناميد' : isFr ? 'Sérum Niacinamide' : 'Niacinamide Glow Drops', slug: 'niacinamide-glow-drops',
+      name: isAr ? 'سيروم النياسيناميد' : isFr ? 'Sérum Niacinamide' : 'Niacinamide Glow Drops',
+      short_description: isAr ? 'موازنة وتنعيم البشرة' : isFr ? 'Équilibre & lisse le grain' : 'Balances & refines texture',
+      slug: 'niacinamide-glow-drops',
       product_type: 'simple', brand: 'Atelier', sku: 'ATL-SR-08', price: '82.00', currency_code: 'TND', in_stock: true, available_quantity: 16,
       image_url: '/images/atelier/atelier-serum.webp', image_alt: 'Niacinamide Glow Drops', variants: [], categories: categories.slice(0, 1),
     },
     {
       ...baseMeta, id: 'demo-ap-8',
-      name: isAr ? 'تينت الشفاه الناعم' : isFr ? 'Encre à Lèvres Rose' : 'Soft Matte Lip Tint', slug: 'soft-matte-lip-tint',
+      name: isAr ? 'تينت الشفاه الناعم' : isFr ? 'Encre à Lèvres Rose' : 'Soft Matte Lip Tint',
+      short_description: isAr ? 'ثبات لطيف ولون طبيعي' : isFr ? 'Tenue légère & teinte rose' : 'Weightless natural rose tint',
+      slug: 'soft-matte-lip-tint',
       product_type: 'simple', brand: 'Atelier', sku: 'ATL-LP-11', price: '49.00', currency_code: 'TND', in_stock: true, available_quantity: 22,
       image_url: '/images/atelier/atelier-lipstick.webp', image_alt: 'Soft Matte Lip Tint', variants: [], categories: categories.slice(1, 2),
     },
@@ -1009,7 +1023,7 @@ function buildAtelierDemo(locale: SupportedLocale): {
     global_settings: {
       branding: {
         brand_name: brandName,
-        tagline: isAr ? 'عناية بالبشرة ومكياج وروتين جمال يومي.' : isFr ? 'Soins visage, maquillage et rituels beauté.' : 'Skincare, makeup, and serene daily self-care.',
+        tagline: isAr ? 'مستحضرات عناية بالبشرة وجمال بتصميم هادئ وتفاصيل واضحة.' : isFr ? 'Soins visage, maquillage et rituels quotidiens épurés.' : 'Thoughtful skincare and beauty essentials crafted for calm, radiant routines.',
         logo_url: null,
         announcement: null,
       },
@@ -1028,7 +1042,7 @@ function buildAtelierDemo(locale: SupportedLocale): {
         radius_preset: 'rounded',
       },
       header: { show_search: true, search_placeholder: isAr ? 'ابحثي عن العناية بالبشرة، المكياج...' : isFr ? 'Rechercher soins, maquillage...' : 'Search skincare, makeup, haircare...', show_order_lookup: true },
-      footer: { support_note: isAr ? 'منتجات أصلية ودفع عند الاستلام' : isFr ? 'Produits authentiques · Paiement à la livraison' : 'Authentic products · Cash on Delivery', show_store_meta: true },
+      footer: { support_note: isAr ? 'منتجات أصلية · توصيل متتبّع والدفع عند الاستلام' : isFr ? 'Produits authentiques · Livraison suivie & COD' : 'Authentic goods · Tracked delivery & Cash on Delivery', show_store_meta: true },
       seo: { title: `${brandName} — Beauty & Skincare`, description: 'Skincare & Cosmetics' },
     },
     pages: {
@@ -1037,42 +1051,69 @@ function buildAtelierDemo(locale: SupportedLocale): {
           {
             id: 'hero-main', type: 'hero_showcase', enabled: true,
             settings: {
-              heading: isAr ? 'جمال طبيعي وإشراقة يومية' : isFr ? 'La beauté au naturel' : 'Real Beauty, Brighter You',
-              subheading: isAr ? 'عناية بالبشرة. مكياج. روتين هادئ في مكان واحد.' : isFr ? 'Soins. Maquillage. Bien-être. Tout au même endroit.' : 'Skincare. Makeup. Self-care. All in one serene place.',
-              primary_cta_label: isAr ? 'تسوّقي الآن' : isFr ? 'Découvrir' : 'Shop the Glow',
+              heading: isAr ? 'بشرة صحية وإشراقة تبدأ هنا.' : isFr ? 'Une peau saine commence ici.' : 'Healthy Skin Starts Here.',
+              subheading: isAr ? 'تركيبات لطيفة وعناية يومية واضحة تبرز جمالكِ الطبيعي بثقة.' : isFr ? 'Des soins épurés et efficaces conçus pour révéler votre éclat naturel.' : 'Clean, considered skincare and beauty essentials designed to reveal your natural glow.',
+              primary_cta_label: isAr ? 'تسوّقي الأكثر طلبًا' : isFr ? 'Voir les essentiels' : 'Shop Bestsellers',
               primary_cta_href: '#catalog',
-              secondary_cta_label: '', secondary_cta_href: '',
+              secondary_cta_label: isAr ? 'استكشفي الروتين' : isFr ? 'Découvrir la routine' : 'Explore Routine',
+              secondary_cta_href: '/products',
               image_url: '/images/starter/beauty-hero.webp',
               image_alt: 'Radiant natural beauty portrait',
               show_search_bar: false,
-              highlights: isAr ? ['أصلي 100%', 'معلومات واضحة', 'توصيل سريع'] : isFr ? ['100% Authentique', 'Fiches claires', 'Livraison rapide'] : ['100% Original', 'Clear Details', 'Fast Delivery'],
+              highlights: isAr ? ['أصلي 100%', 'تفاصيل واضحة', 'الدفع عند الاستلام'] : isFr ? ['100% Authentique', 'Fiches claires', 'Paiement à la livraison'] : ['100% Original', 'Clear Details', 'Cash on Delivery'],
             },
           },
           {
-            id: 'categories-overview', type: 'category_grid', enabled: true,
-            settings: { heading: isAr ? 'تسوّقي حسب الروتين' : isFr ? 'Parcourir par routine' : 'Shop by Routine', subheading: '', max_items: 7, layout: 'grid' },
-          },
-          {
-            id: 'spotlight-banner', type: 'promo_banner', enabled: true,
-            settings: { label: isAr ? 'عناية مختارة' : isFr ? 'Sélection soin' : 'Curated Care', title: isAr ? 'الجمال يبدأ بكِ' : isFr ? 'La beauté commence par vous' : 'Beauty Begins With You', description: isAr ? 'إشراقة هادئة وروتين يومي متوازن.' : isFr ? 'Une peau lumineuse et des rituels tout en douceur.' : 'Radiant skin. Happier calm rituals.', cta_label: isAr ? 'تسوّقي المجموعة' : isFr ? 'Voir la sélection' : 'Shop Now', cta_href: '#catalog', tone: 'accent' },
-          },
-          {
-            id: 'featured-newest', type: 'featured_products', enabled: true,
-            settings: { heading: isAr ? 'الأكثر طلبًا' : isFr ? 'Les essentiels' : 'Best Sellers', subheading: '', filter: 'newest', category_slug: null, limit: 8, columns: 4 },
-          },
-          {
             id: 'brand-story', type: 'brand_story', enabled: true,
-            settings: { heading: isAr ? 'سلة صغيرة، ثقة كبيرة' : isFr ? 'Petit panier, grande confiance' : 'Small Cart, Big Confidence', body: isAr ? 'دلّلي نفسكِ باختيارات هادئة وأصلية.' : isFr ? 'Prenez soin de vous avec une sélection choisie.' : 'Treat yourself — you deserve it.', image_url: null, image_alt: '', callouts: [] },
+            settings: {
+              heading: isAr ? 'عناية لطيفة تحترم بشرتكِ وروتينكِ.' : isFr ? 'Des soins pensés pour votre peau au quotidien.' : 'Skincare crafted for calm, radiant rituals.',
+              body: isAr ? 'نختار مستحضرات بتركيبات واضحة وتفاصيل شفافة ومخزون مباشر حتى تبني روتينًا يوميًا بثقة وبساطة.' : isFr ? 'Nous privilégions la clarté des formules, le stock réel et un accompagnement attentif pour des routines simples et sereines.' : 'We curate clean, effective essentials with clear product details, live availability, and simple everyday routines — without compromise.',
+              image_url: '/images/atelier/atelier-banner.webp',
+              image_alt: 'Minimal skincare bottles arranged in soft blush daylight',
+              callouts: [
+                { label: isAr ? 'التركيبات' : isFr ? 'Sélection' : 'Curation', value: isAr ? 'منتجات أصلية' : isFr ? 'Soins authentiques' : 'Authentic goods' },
+                { label: isAr ? 'المخزون' : isFr ? 'Stock' : 'Inventory', value: isAr ? 'محدّث مباشر' : isFr ? 'Temps réel' : 'Live counts' },
+                { label: isAr ? 'الدفع' : isFr ? 'Paiement' : 'Checkout', value: isAr ? 'عند الاستلام' : isFr ? 'À la livraison' : 'Transparent COD' },
+              ],
+            },
           },
           {
             id: 'store-standards', type: 'feature_strip', enabled: true,
             settings: {
               heading: '',
               items: [
-                { title: isAr ? 'توصيل سريع' : isFr ? 'Livraison rapide' : 'Fast Delivery', description: isAr ? 'توصيل متتبّع لكل المناطق.' : isFr ? 'Expédition suivie.' : 'Tracked shipping nationwide.', icon: 'truck' },
-                { title: isAr ? 'أصلي 100%' : isFr ? '100% authentique' : '100% Authentic', description: isAr ? 'تفاصيل واضحة ومخزون موثّق.' : isFr ? 'Fiches et stock vérifiés.' : 'Verified details & stock.', icon: 'shield' },
-                { title: isAr ? 'استبدال سهل' : isFr ? 'Retours simples' : 'Easy Returns', description: isAr ? 'دعم مريح في كل خطوة.' : isFr ? 'Accompagnement clair.' : 'Simple order support.', icon: 'gauge' },
-                { title: isAr ? 'دفع آمن' : isFr ? 'Paiement sécurisé' : 'Secure Checkout', description: isAr ? 'تكلفة شفافة عند الاستلام.' : isFr ? 'Total transparent.' : 'Transparent COD totals.', icon: 'check' },
+                { title: isAr ? 'أصلي 100%' : isFr ? '100% authentique' : 'Authentic Selection', description: isAr ? 'تفاصيل واضحة ومخزون موثّق.' : isFr ? 'Fiches et stock vérifiés.' : 'Verified listings and live stock.', icon: 'shield' },
+                { title: isAr ? 'توصيل متتبّع' : isFr ? 'Livraison suivie' : 'Tracked Delivery', description: isAr ? 'شحن موثوق لجميع المناطق.' : isFr ? 'Expédition suivie partout.' : 'Reliable nationwide shipping.', icon: 'truck' },
+                { title: isAr ? 'استبدال سهل' : isFr ? 'Retours simples' : 'Easy Returns', description: isAr ? 'دعم واضح في كل خطوة.' : isFr ? 'Accompagnement attentif.' : 'Clear and simple order support.', icon: 'gauge' },
+                { title: isAr ? 'دفع شفاف' : isFr ? 'Paiement transparent' : 'Cash on Delivery', description: isAr ? 'إجمالي محسوب بدقة عند الطلب.' : isFr ? 'Total vérifié serveur.' : 'Server-calculated checkout totals.', icon: 'check' },
+              ],
+            },
+          },
+          {
+            id: 'categories-overview', type: 'category_grid', enabled: true,
+            settings: {
+              heading: isAr ? 'اكتشفي العناية الأنسب لبشرتكِ.' : isFr ? 'Trouvez le soin fait pour vous.' : 'Discover the care that fits your skin.',
+              subheading: isAr ? 'تصفّحي أقسامنا للوصول السريع إلى السيرومات والمرطّبات والمكياج.' : isFr ? 'Parcourez nos catégories pour composer votre routine visage et maquillage.' : 'Browse by ritual to quickly find serums, moisturizers, makeup, and curated sets.',
+              max_items: 4,
+              layout: 'grid',
+            },
+          },
+          {
+            id: 'featured-newest', type: 'featured_products', enabled: true,
+            settings: { heading: isAr ? 'الأكثر طلبًا' : isFr ? 'Nos incontournables' : 'Bestsellers', subheading: '', filter: 'newest', category_slug: null, limit: 8, columns: 4 },
+          },
+          {
+            id: 'spotlight-banner', type: 'promo_banner', enabled: true,
+            settings: { label: isAr ? 'روتين متكامل' : isFr ? 'Votre rituel' : 'Routine Builder', title: isAr ? 'ابنِ روتين العناية المثالي لكِ' : isFr ? 'Composez votre routine idéale' : 'Build your perfect daily routine', description: isAr ? 'مستحضرات متناسقة لترطيب وإشراقة متوازنة كل يوم.' : isFr ? 'Des essentiels complémentaires pour une peau douce et lumineuse.' : 'Simple, paired essentials designed for calm and balanced everyday care.', cta_label: isAr ? 'تسوّقي الآن' : isFr ? 'Découvrir' : 'Shop Now', cta_href: '#catalog', tone: 'accent' },
+          },
+          {
+            id: 'faq-main', type: 'faq_or_notices', enabled: true,
+            settings: {
+              heading: isAr ? 'كل ما تحتاجين معرفته' : isFr ? 'Tout ce qu’il faut savoir' : 'Everything You Need to Know',
+              items: [
+                { question: isAr ? 'كيف أتتبّع طلبي؟' : isFr ? 'Comment suivre ma commande ?' : 'How do I track my order?', answer: isAr ? 'استخدمي صفحة تتبّع الطلب وأدخلي رقم المرجع للحصول على الحالة المباشرة.' : isFr ? 'Utilisez la page Suivre ma commande avec votre référence pour voir le statut en direct.' : 'Open the Track Order page and enter your order reference to view live dispatch updates.' },
+                { question: isAr ? 'هل يتوفر الدفع عند الاستلام؟' : isFr ? 'Le paiement à la livraison est-il disponible ?' : 'Is Cash on Delivery available?', answer: isAr ? 'نعم، مع إجمالي شفاف محسوب بالكامل قبل تأكيد الطلب.' : isFr ? 'Oui, avec un total transparent calculé côté serveur avant validation.' : 'Yes. Totals, shipping, and discounts are transparently calculated before you confirm.' },
+                { question: isAr ? 'هل الأسعار والمخزون محدّثان؟' : isFr ? 'Les prix et stocks sont-ils à jour ?' : 'Are stock levels live?', answer: isAr ? 'نعم، يتم تحديث التوفر مباشرة من مخزون المتجر.' : isFr ? 'Oui, les quantités reflètent directement le stock réel de la boutique.' : 'Yes. Product availability reflects live store inventory at checkout.' },
               ],
             },
           },

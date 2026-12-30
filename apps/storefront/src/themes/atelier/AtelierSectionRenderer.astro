@@ -1,11 +1,8 @@
 ---
-import ResponsiveImage from '@/components/ResponsiveImage.astro';
-import { formatPriceRangeLocalized } from '@/i18n/format';
-import { buildProductImageFallback } from '@/lib/format';
 import type { SanitizedPageSection } from '@/lib/section-registry';
 import type { StorefrontContext } from '@/lib/store-context';
 import type { PublicProduct } from '@/lib/types';
-import AtelierCartSidebar from './AtelierCartSidebar';
+import AtelierBrandStorySection from './sections/AtelierBrandStorySection.astro';
 import AtelierCategoryGridSection from './sections/AtelierCategoryGridSection.astro';
 import AtelierFaqOrNoticesSection from './sections/AtelierFaqOrNoticesSection.astro';
 import AtelierFeaturedProductsSection from './sections/AtelierFeaturedProductsSection.astro';
@@ -28,185 +25,47 @@ const {
   newestProducts = [],
   categoryProductsBySlug = {},
   storeHasAnyProducts = newestProducts.length > 0,
-  isHome = true,
 } = Astro.props;
 
 const leadProduct = newestProducts[0] ?? null;
 const showSku = ctx.theme.pages.catalog.settings.show_sku_on_cards;
 const showStockBadge = ctx.theme.pages.catalog.settings.show_stock_badge;
-
-const mainSections = sections.filter(
-  (s) => s.type !== 'feature_strip' && s.type !== 'faq_or_notices' && s.type !== 'brand_story',
-);
-const bottomSections = sections.filter(
-  (s) => s.type === 'feature_strip' || s.type === 'faq_or_notices',
-);
-const storySection = sections.find((s) => s.type === 'brand_story');
-const sidebarRecs = newestProducts.slice(0, 3);
-const mayAlsoLike =
-  ctx.locale === 'ar' ? 'قد يعجبكِ أيضًا' : ctx.locale === 'fr' ? 'Vous aimerez aussi' : 'You May Also Like';
-const storyHeading =
-  storySection && storySection.type === 'brand_story'
-    ? storySection.settings.heading
-    : ctx.locale === 'ar'
-      ? 'سلة صغيرة، ثقة كبيرة'
-      : ctx.locale === 'fr'
-        ? 'Petit panier, grande confiance'
-        : 'Small Cart, Big Confidence';
-const storyBody =
-  storySection && storySection.type === 'brand_story'
-    ? storySection.settings.body
-    : ctx.locale === 'ar'
-      ? 'دلّلي نفسكِ بروتين هادئ واختيارات أصلية.'
-      : ctx.locale === 'fr'
-        ? 'Prenez soin de vous avec une sélection choisie.'
-        : 'Treat yourself — you deserve serene daily care.';
-const treatLabel = ctx.locale === 'ar' ? 'اكتشفي المزيد' : ctx.locale === 'fr' ? 'Découvrir' : 'Explore More';
 ---
 
-{isHome ? (
-  <>
-    <section class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-6">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <!-- Main Cosmetics Storefront Column (9 cols) -->
-        <div class="lg:col-span-9 space-y-5 min-w-0">
-          {mainSections.map((section) => {
-            if (section.type === 'hero_showcase') {
-              return <AtelierHeroSection ctx={ctx} settings={section.settings} leadProduct={leadProduct} />;
-            }
-            if (section.type === 'category_grid') {
-              return <AtelierCategoryGridSection ctx={ctx} settings={section.settings} categories={ctx.categories} />;
-            }
-            if (section.type === 'promo_banner') {
-              return <AtelierPromoBannerSection ctx={ctx} settings={section.settings} />;
-            }
-            if (section.type === 'featured_products') {
-              const items =
-                section.settings.filter === 'category' && section.settings.category_slug
-                  ? categoryProductsBySlug[section.settings.category_slug] ?? []
-                  : newestProducts;
-              return (
-                <AtelierFeaturedProductsSection
-                  ctx={ctx}
-                  settings={section.settings}
-                  products={items}
-                  storeHasAnyProducts={storeHasAnyProducts}
-                  showSku={showSku}
-                  showStockBadge={showStockBadge}
-                />
-              );
-            }
-            return null;
-          })}
-        </div>
-
-        <!-- Iconic Right Sticky Editorial Sidebar (3 cols on desktop) -->
-        <aside class="hidden lg:flex lg:flex-col lg:col-span-3 gap-5 sticky top-[90px]">
-          <AtelierCartSidebar
-            client:load
-            currency={ctx.store.currency_code}
-            locale={ctx.locale}
-            cartHref={ctx.localeHref('/cart')}
-            checkoutHref={ctx.localeHref('/checkout')}
-            catalogHref={ctx.localeHref('/products')}
-          />
-
-          {sidebarRecs.length > 0 && (
-            <div class="rounded-[20px] border border-hairline bg-white p-5 space-y-3.5">
-              <h2 class="font-display text-base font-semibold text-ink">{mayAlsoLike}</h2>
-              <ul class="space-y-3">
-                {sidebarRecs.map((prod) => {
-                  const thumb = prod.image_url ?? buildProductImageFallback(prod);
-                  return (
-                    <li class="flex items-center gap-3">
-                      <a
-                        href={ctx.localeHref(`/products/${encodeURIComponent(prod.slug)}`)}
-                        class="w-12 h-12 rounded-xl bg-canvas border border-hairline overflow-hidden shrink-0 flex items-center justify-center"
-                      >
-                        {thumb ? (
-                          <img src={thumb} alt={prod.name} class="w-full h-full object-cover" />
-                        ) : (
-                          <span class="text-xs text-accent">✦</span>
-                        )}
-                      </a>
-                      <div class="flex-1 min-w-0">
-                        <a
-                          href={ctx.localeHref(`/products/${encodeURIComponent(prod.slug)}`)}
-                          class="block text-xs font-semibold text-ink truncate hover:text-accent transition-colors"
-                        >
-                          {prod.name}
-                        </a>
-                        <span class="block text-xs font-bold text-ink-muted tabular-nums">
-                          <bdi dir="ltr">{formatPriceRangeLocalized(prod, ctx.locale)}</bdi>
-                        </span>
-                      </div>
-                      <a
-                        href={ctx.localeHref(`/products/${encodeURIComponent(prod.slug)}`)}
-                        aria-label={prod.name}
-                        class="w-8 h-8 rounded-full bg-accent text-accent-ink flex items-center justify-center text-base font-bold leading-none shrink-0 hover:opacity-90 transition-opacity"
-                      >
-                        +
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          <!-- Editorial Gift Bag Note Card -->
-          <div class="relative rounded-[20px] overflow-hidden bg-muted border border-hairline min-h-[310px] flex flex-col justify-between p-5 text-center">
-            <ResponsiveImage
-              src="/images/atelier/atelier-giftbag.webp"
-              alt={storyHeading}
-              width={720}
-              height={960}
-              preferredWidth={700}
-              class="absolute inset-0 w-full h-full object-cover object-bottom"
-            />
-            <div class="absolute inset-x-0 top-0 h-2/3 bg-gradient-to-b from-muted via-muted/85 to-transparent" aria-hidden="true"></div>
-            <div class="relative z-10 space-y-1.5 pt-1">
-              <h3 class="font-display text-xl font-semibold leading-tight text-ink">{storyHeading}</h3>
-              <p class="text-xs text-ink-muted leading-snug">{storyBody}</p>
-            </div>
-            <div class="relative z-10 pt-2">
-              <a
-                href={ctx.localeHref('/products')}
-                class="inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-xs text-highlight border border-hairline px-4 py-1.5 text-[11px] font-bold hover:bg-accent hover:text-white hover:border-accent transition-colors"
-              >
-                {treatLabel}
-              </a>
-            </div>
-          </div>
-        </aside>
-      </div>
-    </section>
-
-    {bottomSections.map((section) => {
-      if (section.type === 'feature_strip') {
-        return <AtelierFeatureStripSection settings={section.settings} />;
-      }
-      if (section.type === 'faq_or_notices') {
-        return <AtelierFaqOrNoticesSection settings={section.settings} />;
-      }
-      return null;
-    })}
-  </>
-) : (
-  sections.map((section) => {
-    if (section.type === 'feature_strip') {
-      return <AtelierFeatureStripSection settings={section.settings} />;
-    }
-    if (section.type === 'faq_or_notices') {
-      return <AtelierFaqOrNoticesSection settings={section.settings} />;
-    }
-    if (section.type === 'promo_banner') {
-      return (
-        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <AtelierPromoBannerSection ctx={ctx} settings={section.settings} />
-        </div>
-      );
-    }
-    return null;
-  })
-)}
+{sections.map((section) => {
+  if (section.type === 'hero_showcase') {
+    return <AtelierHeroSection ctx={ctx} settings={section.settings} leadProduct={leadProduct} />;
+  }
+  if (section.type === 'brand_story') {
+    return <AtelierBrandStorySection ctx={ctx} settings={section.settings} />;
+  }
+  if (section.type === 'feature_strip') {
+    return <AtelierFeatureStripSection settings={section.settings} />;
+  }
+  if (section.type === 'category_grid') {
+    return <AtelierCategoryGridSection ctx={ctx} settings={section.settings} categories={ctx.categories} />;
+  }
+  if (section.type === 'featured_products') {
+    const items =
+      section.settings.filter === 'category' && section.settings.category_slug
+        ? categoryProductsBySlug[section.settings.category_slug] ?? []
+        : newestProducts;
+    return (
+      <AtelierFeaturedProductsSection
+        ctx={ctx}
+        settings={section.settings}
+        products={items}
+        storeHasAnyProducts={storeHasAnyProducts}
+        showSku={showSku}
+        showStockBadge={showStockBadge}
+      />
+    );
+  }
+  if (section.type === 'promo_banner') {
+    return <AtelierPromoBannerSection ctx={ctx} settings={section.settings} />;
+  }
+  if (section.type === 'faq_or_notices') {
+    return <AtelierFaqOrNoticesSection settings={section.settings} />;
+  }
+  return null;
+})}
