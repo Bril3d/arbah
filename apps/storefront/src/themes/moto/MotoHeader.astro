@@ -10,120 +10,173 @@ interface Props {
 }
 
 const { ctx, currentPath, minimalNav = false, searchQuery = '' } = Astro.props;
-const topCategories = ctx.categories.filter((c) => !c.parent_id).slice(0, 5);
+const topCategories = ctx.categories.filter((c) => !c.parent_id).slice(0, 4);
 const headerSettings = ctx.theme.header;
 const { t, localeHref } = ctx;
+const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? 'Boutique' : 'Shop';
+const subTag =
+  ctx.locale === 'ar'
+    ? 'طريق أذكى كل يوم'
+    : ctx.locale === 'fr'
+      ? 'ROULEZ PLUS LOIN'
+      : 'RIDE SMARTER EVERY DAY';
 ---
 
 {ctx.theme.announcement && (
-  <div class="bg-accent text-accent-ink text-xs py-1.5 px-4 text-center font-medium border-b border-hairline">
-    {ctx.theme.announcement}
+  <div class="bg-highlight text-white text-[11px] sm:text-xs py-2 px-4 font-medium">
+    <div class="max-w-7xl mx-auto flex items-center justify-center gap-2.5">
+      <span class="w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden="true"></span>
+      <span class="truncate">{ctx.theme.announcement}</span>
+    </div>
   </div>
 )}
 
 <header
-  class="sticky top-0 z-40 bg-header text-header-ink border-b"
-  style="border-color: color-mix(in srgb, var(--arbah-header-ink) 16%, transparent)"
+  class="sticky top-0 z-40 bg-header/95 text-header-ink backdrop-blur-md border-b border-hairline/80"
 >
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
+    <!-- Left: Brand Emblem + Wordmark -->
     <a
       href={localeHref('/')}
-      class="flex items-center gap-2.5 min-w-0"
+      class="flex items-center gap-2.5 min-w-0 shrink focus-visible:outline-accent"
       aria-label={`${ctx.theme.brandName} — ${t('common.home')}`}
     >
-      {ctx.theme.logoUrl && (
+      {ctx.theme.logoUrl ? (
         <img
           src={ctx.theme.logoUrl}
           alt={ctx.theme.brandName}
-          class="h-8 w-8 object-contain shrink-0 bg-surface p-0.5 control-radius"
+          class="h-8 w-8 object-contain shrink-0 rounded-lg bg-surface p-0.5"
         />
+      ) : (
+        <span
+          class="w-9 h-9 rounded-xl bg-accent text-accent-ink flex items-center justify-center shrink-0 font-display font-extrabold text-lg leading-none shadow-xs"
+          aria-hidden="true"
+        >
+          {ctx.theme.brandName.trim().slice(0, 1).toUpperCase()}
+        </span>
       )}
-      <span class="font-display text-lg sm:text-xl font-bold tracking-tight truncate">
-        {ctx.theme.brandName}
+      <span class="flex flex-col leading-none min-w-0">
+        <span class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-header-ink truncate">
+          {ctx.theme.brandName}
+        </span>
+        <span class="hidden sm:block text-[8px] font-semibold tracking-[0.18em] text-header-ink/55 uppercase mt-0.5 truncate">
+          {subTag}
+        </span>
       </span>
     </a>
 
+    <!-- Center: Clean horizontal nav -->
+    {!minimalNav && (
+      <nav aria-label={t('nav.categories')} class="hidden lg:flex items-center gap-6 shrink-0">
+        <a
+          href={localeHref('/products')}
+          class={`text-[13px] font-semibold whitespace-nowrap transition-colors ${
+            ctx.basePathname === '/products' || currentPath === '/products'
+              ? 'text-accent'
+              : 'text-header-ink/80 hover:text-header-ink'
+          }`}
+        >
+          {shopLabel}
+        </a>
+        {topCategories.map((cat) => {
+          const catPath = `/categories/${encodeURIComponent(cat.slug)}`;
+          return (
+            <a
+              href={localeHref(catPath)}
+              class={`text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                ctx.basePathname === catPath
+                  ? 'text-accent'
+                  : 'text-header-ink/80 hover:text-header-ink'
+              }`}
+            >
+              {cat.name}
+            </a>
+          );
+        })}
+        {headerSettings.show_order_lookup && (
+          <a
+            href={localeHref('/orders/lookup')}
+            class="text-[13px] font-semibold whitespace-nowrap text-header-ink/80 hover:text-header-ink transition-colors"
+          >
+            {t('nav.trackOrder')}
+          </a>
+        )}
+      </nav>
+    )}
+
+    <!-- Pill search bar (md+) -->
     {!minimalNav && headerSettings.show_search && (
       <form
         method="get"
         action={localeHref('/products')}
         role="search"
-        class="hidden md:flex flex-1 max-w-lg items-stretch bg-surface text-ink border border-hairline control-radius overflow-hidden"
+        class="hidden md:flex flex-1 max-w-xs xl:max-w-sm items-center h-10 rounded-full bg-muted/90 border border-hairline focus-within:border-accent focus-within:bg-surface px-3.5 gap-2 transition-colors"
       >
         <label for="header-catalog-search" class="sr-only">{t('common.searchCatalog')}</label>
+        <svg class="w-4 h-4 text-ink-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
         <input
           id="header-catalog-search"
           type="search"
           name="q"
           value={searchQuery}
           placeholder={headerSettings.search_placeholder}
-          class="flex-1 h-9 px-3 text-sm bg-transparent text-ink placeholder:text-ink-muted focus:outline-none"
+          class="flex-1 min-w-0 bg-transparent text-[13px] text-ink placeholder:text-ink-muted focus:outline-none"
         />
-        <button
-          type="submit"
-          aria-label={t('common.searchCatalog')}
-          class="px-3.5 h-9 inline-flex items-center gap-1.5 bg-accent text-accent-ink text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0"
-        >
-          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
-          <span>{t('common.search')}</span>
-        </button>
       </form>
     )}
 
-    <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+    <!-- Right: Locale, Order icon, Cart badge -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
       <LanguageSwitcher ctx={ctx} className="hidden sm:inline-flex" />
 
       {headerSettings.show_order_lookup && (
         <a
           href={localeHref('/orders/lookup')}
-          class="hidden sm:inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium opacity-85 hover:opacity-100 transition-opacity"
+          aria-label={t('nav.trackOrder')}
+          class="hidden sm:inline-flex lg:hidden items-center justify-center w-9 h-9 rounded-full text-header-ink/80 hover:text-accent hover:bg-muted transition-colors"
         >
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
             <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
             <path d="M12 22V12" />
             <path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7" />
           </svg>
-          <span>{t('nav.trackOrder')}</span>
         </a>
       )}
 
       <a
         href={localeHref('/cart')}
-        class="inline-flex items-center gap-2 px-3 py-1.5 text-xs sm:text-sm font-semibold border control-radius transition-opacity hover:opacity-90"
-        style="border-color: color-mix(in srgb, var(--arbah-header-ink) 28%, transparent); background-color: color-mix(in srgb, var(--arbah-header-ink) 8%, transparent);"
+        class="relative inline-flex items-center justify-center w-10 h-10 rounded-full text-header-ink hover:text-accent hover:bg-muted transition-colors"
         aria-label={t('nav.cart')}
       >
-        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-          <path d="M3 6h18" />
-          <path d="M16 10a4 4 0 0 1-8 0" />
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 4h2l2.4 10.5a2 2 0 0 0 2 1.5h7.9a2 2 0 0 0 2-1.6L21 7H6" />
+          <circle cx="10" cy="20" r="1.4" />
+          <circle cx="18" cy="20" r="1.4" />
         </svg>
-        <span>{t('nav.cart')}</span>
         <span
           id="header-cart-badge"
-          class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 text-xs font-bold tabular-nums bg-accent text-accent-ink control-radius"
+          class="absolute -top-0.5 -end-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold tabular-nums bg-accent text-accent-ink"
         >
           {ctx.cartItemCount}
         </span>
       </a>
 
       {!minimalNav && (
-        <details class="md:hidden relative">
+        <details class="lg:hidden relative">
           <summary
-            class="list-none cursor-pointer p-2 border control-radius"
-            style="border-color: color-mix(in srgb, var(--arbah-header-ink) 28%, transparent)"
+            class="list-none cursor-pointer p-2 rounded-full border border-hairline text-header-ink hover:bg-muted transition-colors"
             aria-label={t('common.openMenu')}
           >
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
           </summary>
-          <div class="absolute end-0 mt-2 w-72 bg-surface text-ink border border-hairline p-4 shadow-lg z-50 flex flex-col gap-3 text-sm card-radius">
+          <div class="absolute end-0 mt-2 w-72 bg-surface text-ink border border-hairline p-4 shadow-xl z-50 flex flex-col gap-3 text-sm rounded-2xl">
             {headerSettings.show_search && (
-              <form method="get" action={localeHref('/products')} role="search" class="flex border border-hairline bg-canvas control-radius overflow-hidden">
+              <form method="get" action={localeHref('/products')} role="search" class="flex rounded-full border border-hairline bg-muted overflow-hidden">
                 <label for="mobile-catalog-search" class="sr-only">{t('common.searchCatalog')}</label>
                 <input
                   id="mobile-catalog-search"
@@ -131,11 +184,11 @@ const { t, localeHref } = ctx;
                   name="q"
                   value={searchQuery}
                   placeholder={headerSettings.search_placeholder}
-                  class="flex-1 h-9 px-2.5 text-xs bg-transparent text-ink focus:outline-none"
+                  class="flex-1 h-9 px-3.5 text-xs bg-transparent text-ink focus:outline-none"
                 />
                 <button
                   type="submit"
-                  class="px-3 h-9 bg-accent text-accent-ink text-xs font-semibold cursor-pointer"
+                  class="px-3.5 h-9 bg-accent text-accent-ink text-xs font-semibold cursor-pointer"
                 >
                   {t('common.go')}
                 </button>
@@ -162,40 +215,4 @@ const { t, localeHref } = ctx;
       )}
     </div>
   </div>
-
-  {!minimalNav && (
-    <nav
-      aria-label={t('nav.categories')}
-      class="hidden md:block border-t"
-      style="border-color: color-mix(in srgb, var(--arbah-header-ink) 14%, transparent)"
-    >
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-6 text-xs sm:text-sm overflow-x-auto">
-        <a
-          href={localeHref('/products')}
-          class={`whitespace-nowrap transition-opacity ${
-            ctx.basePathname === '/products' || currentPath === '/products'
-              ? 'font-semibold underline underline-offset-4 opacity-100'
-              : 'opacity-80 hover:opacity-100'
-          }`}
-        >
-          {t('common.allProducts')}
-        </a>
-        {topCategories.map((cat) => {
-          const catPath = `/categories/${encodeURIComponent(cat.slug)}`;
-          return (
-            <a
-              href={localeHref(catPath)}
-              class={`whitespace-nowrap transition-opacity ${
-                ctx.basePathname === catPath
-                  ? 'font-semibold underline underline-offset-4 opacity-100'
-                  : 'opacity-80 hover:opacity-100'
-              }`}
-            >
-              {cat.name}
-            </a>
-          );
-        })}
-      </div>
-    </nav>
-  )}
 </header>

@@ -214,26 +214,26 @@ function buildMotoDemo(locale: SupportedLocale): {
             : 'Cash on delivery across Tunisia · Demo storefront',
       },
       tokens: {
-        palette_preset: 'paddock_slate',
-        bg_canvas: '#F4F5F6',
+        palette_preset: 'paddock_light',
+        bg_canvas: '#FFFFFF',
         bg_surface: '#FFFFFF',
-        bg_muted: '#E8EBEE',
-        header_bg: '#14181F',
-        text_ink: '#14181F',
-        text_muted: '#4A5568',
-        border_hairline: '#D2D7DF',
-        accent_primary: '#C83E1D',
-        accent_secondary: '#1E3A5F',
+        bg_muted: '#F1F5F9',
+        header_bg: '#FFFFFF',
+        text_ink: '#0B1B24',
+        text_muted: '#526570',
+        border_hairline: '#E2E8F0',
+        accent_primary: '#12B886',
+        accent_secondary: '#0B1B24',
         font_preset: 'moto_industrial',
-        radius_preset: 'machined',
+        radius_preset: 'rounded',
       },
       header: {
         show_search: true,
-        search_placeholder: isAr ? 'ابحث بالاسم أو رمز القطعة...' : isFr ? 'Rechercher une pièce ou SKU…' : 'Search parts or SKU…',
-        show_order_lookup: false,
+        search_placeholder: isAr ? 'ابحث عن المنتجات أو الرموز...' : isFr ? 'Rechercher un produit…' : 'Search products…',
+        show_order_lookup: true,
       },
       footer: {
-        support_note: isAr ? 'عرض تجريبي' : isFr ? 'Aperçu de démonstration' : 'Demo storefront',
+        support_note: isAr ? 'توصيل متتبّع والدفع عند الاستلام' : isFr ? 'Livraison suivie & paiement à la livraison' : 'Tracked delivery & Cash on Delivery',
         show_store_meta: true,
       },
       seo: {
@@ -249,24 +249,24 @@ function buildMotoDemo(locale: SupportedLocale): {
             type: 'hero_showcase',
             enabled: true,
             settings: {
-              heading: isAr ? 'قطع دقيقة. جاهزة للطريق.' : isFr ? 'Pièces de précision. Prêtes à rouler.' : 'Precision parts. Built for the road.',
+              heading: isAr ? 'انطلق بذكاء، عِش بحرية.' : isFr ? 'Roulez malin, vivez plus loin.' : 'Ride Smarter, Move Faster.',
               subheading: isAr
-                ? 'تجهيزات السائق وقطع الصيانة للدراجات النارية والسكوتر.'
+                ? 'دراجات وسكوترات ومعدات حماية أصلية لكل يوم، مع دفع شفاف عند الاستلام.'
                 : isFr
-                  ? 'Équipement pilote et pièces de rechange pour motos et scooters.'
-                  : 'Verified spare parts, helmets, and riding equipment with fast nationwide COD.',
-              primary_cta_label: isAr ? 'تصفّح الكتالوج' : isFr ? 'Voir le catalogue' : 'Browse catalog',
+                  ? 'Équipements, casques et pièces vérifiées pour la ville comme pour la route.'
+                  : 'Verified parts, helmets, and urban riding gear crafted for every commute and weekend ride.',
+              primary_cta_label: isAr ? 'تسوّق المجموعة' : isFr ? 'Voir la collection' : 'Shop the Collection',
               primary_cta_href: '#catalog',
-              secondary_cta_label: isAr ? 'الفئات' : isFr ? 'Catégories' : 'Categories',
+              secondary_cta_label: isAr ? 'تصفّح الفئات' : isFr ? 'Catégories' : 'Browse Categories',
               secondary_cta_href: '#categories',
-              image_url: motoImageUrl('moto-hero-custom', 1200, 1400),
-              image_alt: 'Custom street motorcycle',
+              image_url: motoImageUrl('moto-hero-custom', 1400, 900),
+              image_alt: 'Urban street motorcycle rider',
               show_search_bar: false,
               highlights: isAr
                 ? ['مخزون مباشر', 'بحث بالـ SKU', 'دفع عند الاستلام']
                 : isFr
                   ? ['Stock en direct', 'Recherche SKU', 'Paiement à la livraison']
-                  : ['Live stock', 'SKU lookup', 'Cash on delivery'],
+                  : ['Live Inventory', 'Verified SKUs', 'Cash on Delivery'],
             },
           },
           {
@@ -274,8 +274,8 @@ function buildMotoDemo(locale: SupportedLocale): {
             type: 'category_grid',
             enabled: true,
             settings: {
-              heading: isAr ? 'تسوّق حسب الفئة' : isFr ? 'Parcourir par catégorie' : 'Shop by category',
-              subheading: isAr ? 'الأقسام الأساسية للدراجات والسكوتر.' : isFr ? 'Pièces techniques et équipement.' : 'Core workshop departments and rider gear.',
+              heading: isAr ? 'تسوّق حسب الفئة' : isFr ? 'Parcourir par catégorie' : 'Shop by Category',
+              subheading: '',
               max_items: 6,
               layout: 'grid',
             },
@@ -285,12 +285,39 @@ function buildMotoDemo(locale: SupportedLocale): {
             type: 'featured_products',
             enabled: true,
             settings: {
-              heading: isAr ? 'وصل حديثًا' : isFr ? 'Nouveautés en stock' : 'In-stock arrivals',
-              subheading: isAr ? 'قطع متوفرة للشحن الفوري.' : isFr ? 'Disponibles pour expédition rapide.' : 'Ready for immediate dispatch.',
+              heading: isAr ? 'المعدات المميزة' : isFr ? 'Sélection phare' : 'Featured Rides & Gear',
+              subheading: isAr ? 'أداء وجودة متوفرة الآن للشحن الفوري.' : isFr ? 'Performance et disponibilité immédiate.' : 'Performance gear ready for immediate dispatch.',
               filter: 'newest',
               category_slug: null,
               limit: 4,
               columns: 4,
+            },
+          },
+          {
+            id: 'promo-trio',
+            type: 'promo_banner',
+            enabled: true,
+            settings: {
+              label: '',
+              title: isAr ? 'انطلق أبعد كل يوم' : isFr ? 'Allez plus loin chaque jour' : 'Ride Further Together',
+              description: isAr ? 'معدات موثوقة للطريق والمدينة.' : isFr ? 'Équipement fiable pour la route.' : 'Upgraded gear built for daily riders.',
+              cta_label: isAr ? 'تسوّق الآن' : isFr ? 'Découvrir' : 'Shop Now',
+              cta_href: '#catalog',
+              tone: 'dark',
+            },
+          },
+          {
+            id: 'store-standards',
+            type: 'feature_strip',
+            enabled: true,
+            settings: {
+              heading: '',
+              items: [
+                { title: isAr ? 'توصيل سريع' : isFr ? 'Livraison rapide' : 'Fast Delivery', description: isAr ? 'شحن متتبّع لكل الولايات.' : isFr ? 'Expédition suivie partout.' : 'Tracked dispatch nationwide.', icon: 'truck' },
+                { title: isAr ? 'مواصفات دقيقة' : isFr ? 'Fiches vérifiées' : 'Verified Specs', description: isAr ? 'بحث مباشر برمز SKU.' : isFr ? 'Recherche rapide par SKU.' : 'Direct SKU & fitment lookup.', icon: 'shield' },
+                { title: isAr ? 'استبدال سهل' : isFr ? 'Retours simples' : 'Easy Returns', description: isAr ? 'دعم واضح للطلبات.' : isFr ? 'Accompagnement réactif.' : 'Simple order support.', icon: 'gauge' },
+                { title: isAr ? 'دفع آمن' : isFr ? 'Paiement sécurisé' : 'Cash on Delivery', description: isAr ? 'إجمالي شفاف قبل التأكيد.' : isFr ? 'Total transparent serveur.' : 'Server-calculated totals.', icon: 'check' },
+              ],
             },
           },
         ],

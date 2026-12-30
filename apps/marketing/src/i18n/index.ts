@@ -299,8 +299,8 @@ const EN: MarketingCopy = {
         demoStoreName: 'MotoZone',
         demoHandle: 'motozone.arbah.tn',
         description:
-          'Industrial workshop design crafted for spare parts, helmets, and riding gear with SKU search and structured category navigation.',
-        accentHex: '#C83E1D',
+          'Modern urban mobility and riding gear storefront with emerald accents, circular category plates, SKU search, and clean spec cards.',
+        accentHex: '#12B886',
         desktopImage: '/images/themes/moto-desktop.webp',
         mobileImage: '/images/themes/moto-mobile.webp',
         ambientImage: '/images/editorial/theme-moto-bg.webp',
@@ -846,8 +846,8 @@ const FR: MarketingCopy = {
         demoStoreName: 'MotoZone',
         demoHandle: 'motozone.arbah.tn',
         description:
-          'Design industriel d’atelier pensé pour les pièces de rechange, casques et équipements pilote avec recherche SKU et navigation claire.',
-        accentHex: '#C83E1D',
+          'Boutique moderne de mobilité urbaine et équipement pilote aux accents émeraude, catégories circulaires et recherche SKU.',
+        accentHex: '#12B886',
         desktopImage: '/images/themes/moto-desktop.webp',
         mobileImage: '/images/themes/moto-mobile.webp',
         ambientImage: '/images/editorial/theme-moto-bg.webp',
@@ -1393,8 +1393,8 @@ const AR: MarketingCopy = {
         demoStoreName: 'موتو زون',
         demoHandle: 'motozone.arbah.tn',
         description:
-          'تصميم صناعي دقيق لقطع الغيار والخوذات ومعدات القيادة مع بحث سريع بالرمز SKU وتصنيفات واضحة.',
-        accentHex: '#C83E1D',
+          'واجهة عصرية للدراجات والسكوتر ومعدات القيادة بلمسات زمردية وتصنيفات دائرية وبحث سريع برمز SKU.',
+        accentHex: '#12B886',
         desktopImage: '/images/themes/moto-desktop.webp',
         mobileImage: '/images/themes/moto-mobile.webp',
         ambientImage: '/images/editorial/theme-moto-bg.webp',
