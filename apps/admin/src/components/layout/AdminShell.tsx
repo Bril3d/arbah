@@ -26,6 +26,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
+import { EmailVerificationBanner } from '@/components/shared/EmailVerificationBanner';
 import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -307,6 +308,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main id="admin-main" className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto">
+          <EmailVerificationBanner />
           {children}
         </main>
       </div>

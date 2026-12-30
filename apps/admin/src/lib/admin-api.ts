@@ -72,6 +72,36 @@ export const adminApi = {
       skipAuthRedirect: true,
     }),
   logout: () => apiRequest<{ status: string }>('/auth/logout', { method: 'POST', skipAuthRedirect: true }),
+  verifyEmail: (token: string) =>
+    apiRequest<{ verified: boolean; user: User }>('/auth/email/verify', {
+      method: 'POST',
+      body: { token },
+      skipAuthRedirect: true,
+    }),
+  resendVerification: (locale?: string) =>
+    apiRequest<{ status: string; message: string }>('/auth/email/resend', {
+      method: 'POST',
+      body: locale ? { locale } : {},
+      skipAuthRedirect: true,
+    }),
+  forgotPassword: (email: string, locale?: string) =>
+    apiRequest<{ status: string; message: string }>('/auth/password/forgot', {
+      method: 'POST',
+      body: locale ? { email, locale } : { email },
+      skipAuthRedirect: true,
+    }),
+  validatePasswordReset: (token: string) =>
+    apiRequest<{ valid: boolean }>('/auth/password/validate', {
+      method: 'POST',
+      body: { token },
+      skipAuthRedirect: true,
+    }),
+  resetPassword: (token: string, newPassword: string, locale?: string) =>
+    apiRequest<{ status: string; message: string }>('/auth/password/reset', {
+      method: 'POST',
+      body: locale ? { token, new_password: newPassword, locale } : { token, new_password: newPassword },
+      skipAuthRedirect: true,
+    }),
 
   // Tenants & Stores
   listPlans: () =>

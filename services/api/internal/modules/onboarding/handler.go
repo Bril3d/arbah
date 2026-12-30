@@ -3,6 +3,7 @@ package onboarding
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Bril3d/arbah/services/api/internal/middleware"
@@ -106,12 +107,18 @@ type registerMerchantRequest struct {
 	BusinessType    string `json:"business_type"`
 	PlanID          string `json:"plan_id"`
 	BillingInterval string `json:"billing_interval"`
+	Locale          string `json:"locale,omitempty"`
 }
 
 func (h *Handler) handleRegisterMerchant(c *gin.Context) {
 	var req registerMerchantRequest
 	if !middleware.DecodeStrictJSON(c, &req) {
 		return
+	}
+
+	locale := strings.TrimSpace(req.Locale)
+	if locale == "" {
+		locale = c.GetHeader("Accept-Language")
 	}
 
 	res, err := h.svc.RegisterMerchant(c.Request.Context(), RegisterMerchantInput{
@@ -123,6 +130,7 @@ func (h *Handler) handleRegisterMerchant(c *gin.Context) {
 		BusinessType:    req.BusinessType,
 		PlanID:          req.PlanID,
 		BillingInterval: req.BillingInterval,
+		Locale:          locale,
 	})
 	if err != nil {
 		switch {

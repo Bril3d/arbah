@@ -20,13 +20,22 @@ type ServiceConfig struct {
 	Clock              func() time.Time
 }
 
+// VerificationHook sends an initial email verification message after merchant signup commits.
+type VerificationHook func(ctx context.Context, user identity.User, locale string)
+
 // Service coordinates validated public merchant registration and plan catalog lookup.
 type Service struct {
 	repo               Repository
 	hasher             *identity.PasswordHasher
 	sessionTTL         time.Duration
 	platformBaseDomain string
+	onUserRegistered   VerificationHook
 	now                func() time.Time
+}
+
+// SetVerificationHook registers a post-commit hook for sending email verification links.
+func (s *Service) SetVerificationHook(hook VerificationHook) {
+	s.onUserRegistered = hook
 }
 
 // NewService constructs an onboarding Service reusing the identity PasswordHasher.
@@ -158,6 +167,13 @@ func (s *Service) RegisterMerchant(ctx context.Context, input RegisterMerchantIn
 		})
 		if pErr == nil {
 			res.RawToken = rawToken
+			if s.onUserRegistered != nil {
+				s.onUserRegistered(ctx, identity.User{
+					ID:    res.User.ID,
+					Email: res.User.Email,
+					Name:  res.User.Name,
+				}, input.Locale)
+			}
 			return res, nil
 		}
 		if errors.Is(pErr, ErrConflict) {

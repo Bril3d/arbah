@@ -279,3 +279,59 @@ func (rl *RateLimiter) allow(ip string) bool {
 	entry.lastSeen = now
 	return entry.limiter.Allow()
 }
+
+// KeyedRateLimiter enforces token-bucket rate limits keyed by SHA-256 digest of the input
+// so sensitive identifiers (such as email addresses) are never held in plaintext memory keys.
+type KeyedRateLimiter struct {
+	mu      sync.Mutex
+	entries map[string]*ipRateEntry
+	limit   rate.Limit
+	burst   int
+	now     func() time.Time
+}
+
+// NewKeyedRateLimiter creates a KeyedRateLimiter allowing perMinute requests/minute with burst capacity.
+func NewKeyedRateLimiter(perMinute, burst int) *KeyedRateLimiter {
+	if perMinute < 1 {
+		perMinute = 5
+	}
+	if burst < 1 {
+		burst = 3
+	}
+	return &KeyedRateLimiter{
+		entries: make(map[string]*ipRateEntry),
+		limit:   rate.Every(time.Minute / time.Duration(perMinute)),
+		burst:   burst,
+		now:     func() time.Time { return time.Now().UTC() },
+	}
+}
+
+// Allow reports whether a request associated with rawKey is permitted.
+// rawKey is hashed with SHA-256 before lookup or storage.
+func (rl *KeyedRateLimiter) Allow(rawKey string) bool {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(rawKey))))
+	key := base64.RawURLEncoding.EncodeToString(sum[:])
+
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+
+	now := rl.now()
+	if len(rl.entries) > 2048 {
+		cutoff := now.Add(-15 * time.Minute)
+		for k, entry := range rl.entries {
+			if entry.lastSeen.Before(cutoff) {
+				delete(rl.entries, k)
+			}
+		}
+	}
+
+	entry, ok := rl.entries[key]
+	if !ok {
+		entry = &ipRateEntry{
+			limiter: rate.NewLimiter(rl.limit, rl.burst),
+		}
+		rl.entries[key] = entry
+	}
+	entry.lastSeen = now
+	return entry.limiter.Allow()
+}

@@ -80,6 +80,14 @@ const (
 	defaultWorkerShutdownTimeout = 15 * time.Second
 	defaultWorkerMaxAttempts     = 5
 	defaultWorkerMetricsAddr     = ""
+
+	defaultMailProvider    = "disabled"
+	defaultMailFromAddress = "no-reply@arbah.local"
+	defaultMailFromName    = "Arbah"
+	defaultMailBaseURL     = "http://localhost:5173"
+	defaultSMTPPort        = 587
+	defaultSMTPTLSMode     = "starttls"
+	defaultSMTPTimeout     = 10 * time.Second
 )
 
 var defaultCORSAllowedOrigins = []string{
@@ -197,6 +205,20 @@ type WorkerConfig struct {
 	MetricsAddr     string
 }
 
+// MailConfig holds transactional email delivery settings (SMTP relay or disabled in dev/test).
+type MailConfig struct {
+	Provider    string
+	FromAddress string
+	FromName    string
+	BaseURL     string
+	SMTPHost    string
+	SMTPPort    int
+	SMTPUser    string
+	SMTPPass    string
+	SMTPTLSMode string
+	SMTPTimeout time.Duration
+}
+
 // DeliveryConfig holds external encryption key configuration for merchant carrier credentials.
 type DeliveryConfig struct {
 	CredentialsKey   string
@@ -227,6 +249,7 @@ type Config struct {
 	Cache               CacheConfig
 	Worker              WorkerConfig
 	Delivery            DeliveryConfig
+	Mail                MailConfig
 }
 
 // Load reads and validates configuration from process environment variables.
@@ -331,6 +354,15 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			ShutdownTimeout: defaultWorkerShutdownTimeout,
 			MaxAttempts:     defaultWorkerMaxAttempts,
 			MetricsAddr:     defaultWorkerMetricsAddr,
+		},
+		Mail: MailConfig{
+			Provider:    defaultMailProvider,
+			FromAddress: defaultMailFromAddress,
+			FromName:    defaultMailFromName,
+			BaseURL:     defaultMailBaseURL,
+			SMTPPort:    defaultSMTPPort,
+			SMTPTLSMode: defaultSMTPTLSMode,
+			SMTPTimeout: defaultSMTPTimeout,
 		},
 	}
 
@@ -998,6 +1030,99 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 			errs = append(errs, fmt.Errorf("WORKER_METRICS_ADDR: %w", err))
 		} else {
 			cfg.Worker.MetricsAddr = addr
+		}
+	}
+
+	mailProviderSet := false
+	if raw, ok := lookup("MAIL_PROVIDER"); ok && strings.TrimSpace(raw) != "" {
+		prov := strings.ToLower(strings.TrimSpace(raw))
+		switch prov {
+		case "smtp", "disabled":
+			cfg.Mail.Provider = prov
+			mailProviderSet = true
+		default:
+			errs = append(errs, errors.New("MAIL_PROVIDER must be one of smtp, disabled"))
+		}
+	}
+	if raw, ok := lookup("SMTP_HOST"); ok && strings.TrimSpace(raw) != "" {
+		cfg.Mail.SMTPHost = strings.TrimSpace(raw)
+		if !mailProviderSet {
+			cfg.Mail.Provider = "smtp"
+		}
+	}
+	if raw, ok := lookup("SMTP_PORT"); ok && strings.TrimSpace(raw) != "" {
+		n, err := parseInt32Range("SMTP_PORT", raw, 1, 65535)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Mail.SMTPPort = int(n)
+		}
+	}
+	if raw, ok := lookup("SMTP_USERNAME"); ok {
+		cfg.Mail.SMTPUser = strings.TrimSpace(raw)
+	}
+	if raw, ok := lookup("SMTP_PASSWORD"); ok {
+		cfg.Mail.SMTPPass = raw
+	}
+	if raw, ok := lookup("SMTP_TLS_MODE"); ok && strings.TrimSpace(raw) != "" {
+		mode := strings.ToLower(strings.TrimSpace(raw))
+		switch mode {
+		case "none", "starttls", "tls":
+			cfg.Mail.SMTPTLSMode = mode
+		default:
+			errs = append(errs, errors.New("SMTP_TLS_MODE must be one of none, starttls, tls"))
+		}
+	} else if !isDeployed {
+		cfg.Mail.SMTPTLSMode = "none"
+	}
+	if raw, ok := lookup("SMTP_TIMEOUT"); ok && strings.TrimSpace(raw) != "" {
+		if d, err := parsePositiveDuration("SMTP_TIMEOUT", raw); err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Mail.SMTPTimeout = d
+		}
+	}
+	if raw, ok := lookup("MAIL_FROM_ADDRESS"); ok && strings.TrimSpace(raw) != "" {
+		from := strings.TrimSpace(raw)
+		if !strings.Contains(from, "@") || strings.ContainsAny(from, "\r\n") {
+			errs = append(errs, errors.New("MAIL_FROM_ADDRESS must be a valid email address"))
+		} else {
+			cfg.Mail.FromAddress = from
+		}
+	}
+	if raw, ok := lookup("MAIL_FROM_NAME"); ok && strings.TrimSpace(raw) != "" {
+		if strings.ContainsAny(raw, "\r\n") {
+			errs = append(errs, errors.New("MAIL_FROM_NAME must not contain newlines"))
+		} else {
+			cfg.Mail.FromName = strings.TrimSpace(raw)
+		}
+	}
+	if raw, ok := lookup("MAIL_BASE_URL"); ok && strings.TrimSpace(raw) != "" {
+		u, err := parseHTTPURL("MAIL_BASE_URL", raw)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.Mail.BaseURL = u
+		}
+	}
+
+	if cfg.Env == "production" {
+		if cfg.Mail.Provider != "smtp" {
+			errs = append(errs, errors.New("MAIL_PROVIDER must be smtp in deployed environments"))
+		}
+		if cfg.Mail.SMTPTLSMode == "none" {
+			errs = append(errs, errors.New("SMTP_TLS_MODE must be starttls or tls in deployed environments"))
+		}
+		if !strings.HasPrefix(cfg.Mail.BaseURL, "https://") {
+			errs = append(errs, errors.New("MAIL_BASE_URL must use https:// in deployed environments"))
+		}
+	}
+	if cfg.Mail.Provider == "smtp" {
+		if cfg.Mail.SMTPHost == "" {
+			errs = append(errs, errors.New("SMTP_HOST is required when MAIL_PROVIDER is smtp"))
+		}
+		if isDeployed && cfg.Mail.SMTPTLSMode == "none" {
+			errs = append(errs, errors.New("SMTP_TLS_MODE must be starttls or tls in deployed environments"))
 		}
 	}
 

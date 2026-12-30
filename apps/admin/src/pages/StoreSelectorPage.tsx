@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { rememberStore } from '@/lib/store-registry';
 import { useI18n } from '@/i18n';
+import { EmailVerificationBanner } from '@/components/shared/EmailVerificationBanner';
 import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -176,6 +177,7 @@ export function StoreSelectorPage() {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+        <EmailVerificationBanner />
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">{t('common.auth.selectStoreTitle')}</h1>
           <p className="text-sm text-muted-foreground">

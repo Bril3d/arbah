@@ -81,6 +81,7 @@ type RegisterMerchantInput struct {
 	BusinessType    string
 	PlanID          string
 	BillingInterval string
+	Locale          string
 }
 
 // CreateAdditionalStoreInput contains raw inputs for an already-authenticated merchant

@@ -113,6 +113,12 @@ func TestLoadFromLookupOverrides(t *testing.T) {
 		"S3_BUCKET":                        "arbah-prod-media",
 		"S3_ACCESS_KEY_ID":                 "prod-key",
 		"S3_SECRET_ACCESS_KEY":             "prod-secret",
+		"MAIL_PROVIDER":                    "smtp",
+		"MAIL_FROM_ADDRESS":                "no-reply@arbah.tn",
+		"MAIL_BASE_URL":                    "https://admin.arbah.tn",
+		"SMTP_HOST":                        "smtp.example.com",
+		"SMTP_PORT":                        "587",
+		"SMTP_TLS_MODE":                    "starttls",
 	}))
 	if err != nil {
 		t.Fatalf("LoadFromLookup() unexpected error: %v", err)
@@ -449,6 +455,11 @@ func TestLoadCartConfig(t *testing.T) {
 		env["S3_BUCKET"] = "arbah-media"
 		env["S3_ACCESS_KEY_ID"] = "key"
 		env["S3_SECRET_ACCESS_KEY"] = "secret"
+		env["MAIL_PROVIDER"] = "smtp"
+		env["MAIL_FROM_ADDRESS"] = "no-reply@arbah.tn"
+		env["MAIL_BASE_URL"] = "https://admin.arbah.tn"
+		env["SMTP_HOST"] = "smtp.example.com"
+		env["SMTP_TLS_MODE"] = "starttls"
 
 		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "CART_COOKIE_SECURE") {
 			t.Fatalf("expected CART_COOKIE_SECURE error, got %v", err)
@@ -474,4 +485,66 @@ func TestLoadOrderConfig(t *testing.T) {
 	if cfg.Orders.LookupRateLimitPerMinute != 40 || cfg.Orders.LookupRateLimitBurst != 15 {
 		t.Errorf("Orders rate limit = (%d, %d), want (40, 15)", cfg.Orders.LookupRateLimitPerMinute, cfg.Orders.LookupRateLimitBurst)
 	}
+}
+
+func TestLoadMailConfig(t *testing.T) {
+	t.Run("defaults to disabled in development", func(t *testing.T) {
+		cfg, err := config.LoadFromLookup(mapLookup(baseEnv()))
+		if err != nil {
+			t.Fatalf("LoadFromLookup() error: %v", err)
+		}
+		if cfg.Mail.Provider != "disabled" {
+			t.Errorf("Mail.Provider = %q, want disabled", cfg.Mail.Provider)
+		}
+		if cfg.Mail.SMTPTLSMode != "none" {
+			t.Errorf("Mail.SMTPTLSMode = %q, want none in dev", cfg.Mail.SMTPTLSMode)
+		}
+	})
+
+	t.Run("fails fast in production without smtp, tls, and https base url", func(t *testing.T) {
+		env := baseEnv()
+		env["APP_ENV"] = "production"
+		env["SESSION_COOKIE_SECURE"] = "true"
+		env["CSRF_SECRET"] = strings.Repeat("a", 32)
+		env["S3_ENDPOINT"] = "https://acct.r2.cloudflarestorage.com"
+		env["S3_BUCKET"] = "arbah-media"
+		env["S3_ACCESS_KEY_ID"] = "key"
+		env["S3_SECRET_ACCESS_KEY"] = "secret"
+
+		_, err := config.LoadFromLookup(mapLookup(env))
+		if err == nil || !strings.Contains(err.Error(), "MAIL_PROVIDER") || !strings.Contains(err.Error(), "MAIL_BASE_URL") {
+			t.Fatalf("expected production mail validation errors, got %v", err)
+		}
+
+		env["MAIL_PROVIDER"] = "smtp"
+		env["SMTP_HOST"] = "smtp.example.com"
+		env["SMTP_TLS_MODE"] = "none"
+		env["MAIL_BASE_URL"] = "http://admin.arbah.tn"
+		_, err = config.LoadFromLookup(mapLookup(env))
+		if err == nil || !strings.Contains(err.Error(), "SMTP_TLS_MODE") || !strings.Contains(err.Error(), "MAIL_BASE_URL") {
+			t.Fatalf("expected tls and https errors, got %v", err)
+		}
+
+		env["SMTP_TLS_MODE"] = "starttls"
+		env["MAIL_BASE_URL"] = "https://admin.arbah.tn"
+		cfg, err := config.LoadFromLookup(mapLookup(env))
+		if err != nil {
+			t.Fatalf("expected valid production mail config, got %v", err)
+		}
+		if cfg.Mail.Provider != "smtp" || cfg.Mail.SMTPPort != 587 {
+			t.Errorf("unexpected mail config: %+v", cfg.Mail)
+		}
+	})
+
+	t.Run("rejects invalid MAIL_PROVIDER and missing SMTP_HOST", func(t *testing.T) {
+		env := baseEnv()
+		env["MAIL_PROVIDER"] = "magic"
+		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "MAIL_PROVIDER") {
+			t.Fatalf("expected MAIL_PROVIDER error, got %v", err)
+		}
+		env["MAIL_PROVIDER"] = "smtp"
+		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "SMTP_HOST") {
+			t.Fatalf("expected SMTP_HOST error, got %v", err)
+		}
+	})
 }

@@ -18,6 +18,7 @@ import { CategoriesPage } from '@/pages/CategoriesPage';
 import { DeliverySettingsPage } from '@/pages/DeliverySettingsPage';
 import { DiscountsPage } from '@/pages/DiscountsPage';
 import { DomainsPage } from '@/pages/DomainsPage';
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MediaLibraryPage } from '@/pages/MediaLibraryPage';
@@ -27,6 +28,7 @@ import { OverviewPage } from '@/pages/OverviewPage';
 import { PaymentsPage } from '@/pages/PaymentsPage';
 import { ProductDetailPage } from '@/pages/ProductDetailPage';
 import { ProductsPage } from '@/pages/ProductsPage';
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { ShipmentsPage } from '@/pages/ShipmentsPage';
 import { ShippingPage } from '@/pages/ShippingPage';
@@ -34,6 +36,7 @@ import { StoreSelectorPage } from '@/pages/StoreSelectorPage';
 import { TaxesPage } from '@/pages/TaxesPage';
 import { TeamPage } from '@/pages/TeamPage';
 import { ThemesPage } from '@/pages/ThemesPage';
+import { VerifyEmailPage } from '@/pages/VerifyEmailPage';
 
 function RootLayout() {
   return <Outlet />;
@@ -145,6 +148,24 @@ const loginRoute = createRoute({
     redirect: typeof raw.redirect === 'string' ? raw.redirect : undefined,
   }),
   component: LoginGuard,
+});
+
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forgot-password',
+  component: ForgotPasswordPage,
+});
+
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reset-password',
+  component: ResetPasswordPage,
+});
+
+const verifyEmailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/verify-email',
+  component: VerifyEmailPage,
 });
 
 const protectedRoute = createRoute({
@@ -282,6 +303,9 @@ const themesRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
+  verifyEmailRoute,
   protectedRoute.addChildren([
     storesIndexRoute,
     storeLayoutRoute.addChildren([

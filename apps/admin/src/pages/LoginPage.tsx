@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
 import { useI18n } from '@/i18n';
@@ -146,7 +146,15 @@ export function LoginPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="login-password">{t('common.auth.password')}</Label>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="login-password">{t('common.auth.password')}</Label>
+                      <Link
+                        to="/forgot-password"
+                        className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        {t('common.auth.forgotPasswordLink')}
+                      </Link>
+                    </div>
                     <Input
                       id="login-password"
                       type="password"
