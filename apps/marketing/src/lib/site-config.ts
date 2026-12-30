@@ -1,7 +1,7 @@
 export const SUPPORTED_LOCALES = ['en', 'fr', 'ar'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
-export const THEME_KEYS = ['moto', 'pulse', 'atelier', 'maison'] as const;
+export const THEME_KEYS = ['moto', 'pulse', 'volt', 'atelier', 'maison', 'motion'] as const;
 export type ShowcaseThemeKey = (typeof THEME_KEYS)[number];
 
 export const PLAN_IDS = ['starter', 'growth', 'pro', 'business'] as const;
