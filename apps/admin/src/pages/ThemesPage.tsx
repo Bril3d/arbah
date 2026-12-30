@@ -17,6 +17,7 @@ import {
 import { adminApi } from '@/lib/admin-api';
 import { ApiError } from '@/lib/api-client';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import { useStoreSession } from '@/lib/store-context';
 import {
   DEFAULT_ALLOWED_SECTIONS,
@@ -58,70 +59,9 @@ function cloneDoc(doc: ThemeConfigDocument): ThemeConfigDocument {
   return JSON.parse(JSON.stringify(doc)) as ThemeConfigDocument;
 }
 
-const PUB_COPY = {
-  en: {
-    unpublishedTitle: 'Your store is unpublished',
-    unpublishedDesc: 'Configure your storefront and preview it privately before making it public.',
-    liveTitle: 'Your store is live',
-    liveDesc: 'Public visitors can browse and order from this storefront.',
-    unpublishedChanges: 'You have unpublished draft edits.',
-    previewBtn: 'Preview store',
-    publishBtn: 'Publish store',
-    unpublishBtn: 'Unpublish',
-    openStoreBtn: 'Open store',
-    copyLinkBtn: 'Copy link',
-    copiedBtn: 'Copied',
-    unpublishConfirmTitle: 'Unpublish your storefront?',
-    unpublishConfirmDesc: 'Public visitors will stop seeing your storefront until you publish again. Your draft, products, orders, and admin access are preserved.',
-    unpublishConfirmLabel: 'Unpublish store',
-    unpublishSuccess: 'Storefront unpublished. Public access is now disabled while your data and draft remain intact.',
-    guardrailNoProducts: 'No active products yet — visitors will see an empty catalog until you add one.',
-    guardrailNoPayments: 'No payment method enabled yet — enable Cash on Delivery so customers can complete orders.',
-  },
-  fr: {
-    unpublishedTitle: 'Votre boutique est non publiée',
-    unpublishedDesc: 'Configurez votre boutique et prévisualisez-la en privé avant de la rendre publique.',
-    liveTitle: 'Votre boutique est en ligne',
-    liveDesc: 'Les visiteurs peuvent parcourir votre boutique et passer commande.',
-    unpublishedChanges: 'Vous avez des modifications brouillon non publiées.',
-    previewBtn: 'Prévisualiser',
-    publishBtn: 'Publier la boutique',
-    unpublishBtn: 'Dépublier',
-    openStoreBtn: 'Ouvrir la boutique',
-    copyLinkBtn: 'Copier le lien',
-    copiedBtn: 'Copié',
-    unpublishConfirmTitle: 'Dépublier votre boutique ?',
-    unpublishConfirmDesc: 'Les visiteurs ne verront plus votre boutique jusqu’à une nouvelle publication. Votre brouillon, vos produits, vos commandes et votre accès admin sont conservés.',
-    unpublishConfirmLabel: 'Dépublier',
-    unpublishSuccess: 'Boutique dépubliée. L’accès public est désactivé et toutes vos données restent conservées.',
-    guardrailNoProducts: 'Aucun produit actif — les visiteurs verront un catalogue vide tant que vous n’en ajoutez pas.',
-    guardrailNoPayments: 'Aucun mode de paiement activé — activez le paiement à la livraison (COD) pour recevoir des commandes.',
-  },
-  ar: {
-    unpublishedTitle: 'متجرك غير منشور بعد',
-    unpublishedDesc: 'اضبط مظهر متجرك وعاينه بشكل خاص قبل نشره للعملاء.',
-    liveTitle: 'متجرك منشور ومتاح الآن',
-    liveDesc: 'يمكن للزوار تصفح المتجر وإتمام الطلبات مباشرة.',
-    unpublishedChanges: 'لديك تعديلات مسودة غير منشورة.',
-    previewBtn: 'معاينة المتجر',
-    publishBtn: 'نشر المتجر',
-    unpublishBtn: 'إلغاء النشر',
-    openStoreBtn: 'فتح المتجر',
-    copyLinkBtn: 'نسخ الرابط',
-    copiedBtn: 'تم النسخ',
-    unpublishConfirmTitle: 'إلغاء نشر المتجر؟',
-    unpublishConfirmDesc: 'لن يتمكن الزوار من رؤية المتجر حتى تعيد نشره. تبقى المسودة والمنتجات والطلبات ولوحة التحكم محفوظة بالكامل.',
-    unpublishConfirmLabel: 'إلغاء النشر',
-    unpublishSuccess: 'تم إلغاء نشر المتجر مع الاحتفاظ بجميع بياناتك ومسودتك.',
-    guardrailNoProducts: 'لا توجد منتجات نشطة بعد — سيرى الزوار كتالوجًا فارغًا حتى تضيف منتجًا.',
-    guardrailNoPayments: 'لم يتم تفعيل أي طريقة دفع بعد — فعّل الدفع عند الاستلام ليتمكن العملاء من إتمام الطلب.',
-  },
-} as const;
-
 export function ThemesPage() {
   const { store, canManage } = useStoreSession();
-  const { locale, dir } = useI18n();
-  const pubCopy = PUB_COPY[locale] ?? PUB_COPY.en;
+  const { t, dir } = useI18n();
   const qc = useQueryClient();
 
   const [draft, setDraft] = useState<ThemeConfigDocument | null>(null);
@@ -184,13 +124,13 @@ export function ThemesPage() {
   const publishWarnings = useMemo(() => {
     const warnings: string[] = [];
     if (activeProductsProbe.isSuccess && (activeProductsProbe.data?.pagination?.total ?? 0) === 0) {
-      warnings.push(pubCopy.guardrailNoProducts);
+      warnings.push(t('settings.themes.page.guardrailNoProducts'));
     }
     if (paymentMethodsProbe.isSuccess && !paymentMethodsProbe.data?.payment_methods?.some((pm) => pm.enabled)) {
-      warnings.push(pubCopy.guardrailNoPayments);
+      warnings.push(t('settings.themes.page.guardrailNoPayments'));
     }
     return warnings;
-  }, [activeProductsProbe.isSuccess, activeProductsProbe.data, paymentMethodsProbe.isSuccess, paymentMethodsProbe.data, pubCopy]);
+  }, [activeProductsProbe.isSuccess, activeProductsProbe.data, paymentMethodsProbe.isSuccess, paymentMethodsProbe.data, t]);
 
   const overview = themesQuery.data;
   const activeThemeKey: ThemeKey = overview?.active_theme_key ?? 'moto';
@@ -276,17 +216,14 @@ export function ThemesPage() {
     setConflictState(null);
   }
 
-  function handleMutationError(err: unknown, fallbackMessage: string) {
+  function handleMutationError(err: unknown, fallbackKey: string) {
     if (err instanceof ApiError && (err.status === 409 || err.code === 'revision_conflict')) {
-      setConflictState(
-        err.message ||
-          'Another operator updated this theme configuration since you loaded it. Reload the latest version before saving.',
-      );
+      setConflictState(t('common.apiErrors.revision_conflict'));
       return;
     }
     setFeedback({
       tone: 'error',
-      msg: err instanceof Error ? err.message : fallbackMessage,
+      msg: localizeApiError(err, t, fallbackKey),
     });
   }
 
@@ -303,10 +240,10 @@ export function ThemesPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'themes'] });
       setFeedback({
         tone: 'success',
-        msg: `Draft saved (Rev #${res.theme.revision}).`,
+        msg: t('settings.themes.page.draftSaved', { rev: res.theme.revision }),
       });
     },
-    onError: (err) => handleMutationError(err, 'Unable to save theme draft.'),
+    onError: (err) => handleMutationError(err, 'settings.themes.page.saveFailed'),
   });
 
   const publishMutation = useMutation({
@@ -323,12 +260,14 @@ export function ThemesPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'themes'] });
       setFeedback({
         tone: 'success',
-        msg: `Theme published live at Rev #${res.theme.published_revision ?? res.theme.revision}.`,
+        msg: t('settings.themes.page.publishedToast', {
+          rev: res.theme.published_revision ?? res.theme.revision,
+        }),
       });
     },
     onError: (err) => {
       setPublishConfirmOpen(false);
-      handleMutationError(err, 'Unable to publish theme.');
+      handleMutationError(err, 'settings.themes.page.publishFailed');
     },
   });
 
@@ -345,12 +284,12 @@ export function ThemesPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'themes'] });
       setFeedback({
         tone: 'info',
-        msg: pubCopy.unpublishSuccess,
+        msg: t('settings.themes.page.unpublishSuccess'),
       });
     },
     onError: (err) => {
       setUnpublishConfirmOpen(false);
-      handleMutationError(err, 'Unable to unpublish storefront.');
+      handleMutationError(err, 'settings.themes.page.unpublishFailed');
     },
   });
 
@@ -367,12 +306,12 @@ export function ThemesPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'themes'] });
       setFeedback({
         tone: 'success',
-        msg: 'Draft reset to last published configuration.',
+        msg: t('settings.themes.page.resetToast'),
       });
     },
     onError: (err) => {
       setResetConfirmOpen(false);
-      handleMutationError(err, 'Unable to reset theme draft.');
+      handleMutationError(err, 'settings.themes.page.resetFailed');
     },
   });
 
@@ -390,12 +329,12 @@ export function ThemesPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'themes'] });
       setFeedback({
         tone: 'success',
-        msg: `Switched active storefront theme to ${res.active_theme_key}.`,
+        msg: t('settings.themes.page.switchedToast', { key: res.active_theme_key }),
       });
     },
     onError: (err) => {
       setPendingSwitchKey(null);
-      handleMutationError(err, 'Unable to switch theme.');
+      handleMutationError(err, 'settings.themes.page.switchFailed');
     },
   });
 
@@ -415,8 +354,8 @@ export function ThemesPage() {
         window.open(url, '_blank', 'noopener,noreferrer');
         setFeedback({
           tone: 'info',
-          title: 'Draft preview session created',
-          msg: `Preview link opened for ${domain} (valid briefly for single-use entry).`,
+          title: t('settings.themes.page.previewSessionTitle'),
+          msg: t('settings.themes.page.previewSessionDesc', { domain }),
         });
         return;
       }
@@ -425,7 +364,7 @@ export function ThemesPage() {
     onError: (err) =>
       setFeedback({
         tone: 'error',
-        msg: err instanceof Error ? err.message : 'Unable to create preview session.',
+        msg: localizeApiError(err, t, 'settings.themes.page.previewFailed'),
       }),
   });
 
@@ -443,7 +382,7 @@ export function ThemesPage() {
       applyUpdatedThemeConfig(nextCfg);
       setFeedback({
         tone: 'info',
-        msg: `Reloaded latest server draft (Rev #${nextCfg.revision}).`,
+        msg: t('settings.themes.page.reloadedToast', { rev: nextCfg.revision }),
       });
     }
   }
@@ -481,8 +420,8 @@ export function ThemesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Storefront themes"
-        description="Configure your active storefront theme, design tokens, branding, and bounded page sections."
+        title={t('settings.themes.page.title')}
+        description={t('settings.themes.page.description')}
         actions={
           activeConfig ? (
             <>
@@ -498,7 +437,7 @@ export function ThemesPage() {
                 onClick={handlePreviewClick}
               >
                 <Eye className="h-4 w-4" />
-                {previewMutation.isPending ? 'Preparing preview…' : 'Preview draft'}
+                {previewMutation.isPending ? t('settings.themes.page.preparingPreview') : t('settings.themes.previewDraft')}
               </Button>
 
               {canManage && (
@@ -511,7 +450,7 @@ export function ThemesPage() {
                     onClick={() => setResetConfirmOpen(true)}
                   >
                     <RotateCcw className="h-4 w-4" />
-                    Reset draft
+                    {t('settings.themes.resetDraft')}
                   </Button>
 
                   <Button
@@ -525,7 +464,7 @@ export function ThemesPage() {
                     }}
                   >
                     <Save className="h-4 w-4" />
-                    {saveMutation.isPending ? 'Saving…' : 'Save draft'}
+                    {saveMutation.isPending ? t('settings.themes.page.saving') : t('settings.themes.saveDraft')}
                   </Button>
 
                   <Button
@@ -543,7 +482,7 @@ export function ThemesPage() {
                     }}
                   >
                     <UploadCloud className="h-4 w-4" />
-                    {publishMutation.isPending ? 'Publishing…' : 'Publish'}
+                    {publishMutation.isPending ? t('settings.themes.page.publishing') : t('settings.themes.page.publish')}
                   </Button>
                 </>
               )}
@@ -568,15 +507,15 @@ export function ThemesPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Globe className={`h-4 w-4 shrink-0 ${isLive ? 'text-emerald-700' : 'text-amber-700'}`} />
                   <h2 className="text-sm font-semibold text-foreground">
-                    {isLive ? pubCopy.liveTitle : pubCopy.unpublishedTitle}
+                    {isLive ? t('settings.themes.page.liveTitle') : t('settings.themes.page.unpublishedTitle')}
                   </h2>
                   <Badge variant={isLive ? 'success' : 'secondary'}>
-                    {isLive ? 'Live' : 'Draft'}
+                    {isLive ? t('settings.themes.page.liveBadge') : t('settings.themes.page.draftBadge')}
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {isLive ? pubCopy.liveDesc : pubCopy.unpublishedDesc}
-                  {isLive && (isDirty || activeConfig.has_unpublished_changes) ? ` ${pubCopy.unpublishedChanges}` : ''}
+                  {isLive ? t('settings.themes.page.liveDesc') : t('settings.themes.page.unpublishedDesc')}
+                  {isLive && (isDirty || activeConfig.has_unpublished_changes) ? ` ${t('settings.themes.page.unpublishedChanges')}` : ''}
                 </p>
                 {publicUrl && (
                   <p className="text-xs font-mono text-foreground/80 truncate" dir="ltr">
@@ -591,7 +530,7 @@ export function ThemesPage() {
                     <Button asChild size="sm" variant="default">
                       <a href={publicUrl} target="_blank" rel="noopener noreferrer" data-open-store-link>
                         <ExternalLink className="h-3.5 w-3.5" />
-                        {pubCopy.openStoreBtn}
+                        {t('settings.themes.page.openStoreBtn')}
                       </a>
                     </Button>
                     <Button
@@ -606,7 +545,7 @@ export function ThemesPage() {
                       }}
                     >
                       {copiedStoreUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                      {copiedStoreUrl ? pubCopy.copiedBtn : pubCopy.copyLinkBtn}
+                      {copiedStoreUrl ? t('settings.themes.page.copiedBtn') : t('settings.themes.page.copyLinkBtn')}
                     </Button>
                     {canManage && (
                       <Button
@@ -620,7 +559,7 @@ export function ThemesPage() {
                         }}
                       >
                         <EyeOff className="h-3.5 w-3.5" />
-                        {pubCopy.unpublishBtn}
+                        {t('settings.themes.page.unpublishBtn')}
                       </Button>
                     )}
                   </>
@@ -634,7 +573,7 @@ export function ThemesPage() {
                       onClick={handlePreviewClick}
                     >
                       <Eye className="h-3.5 w-3.5" />
-                      {pubCopy.previewBtn}
+                      {t('settings.themes.page.previewBtn')}
                     </Button>
                     {canManage && (
                       <Button
@@ -647,7 +586,7 @@ export function ThemesPage() {
                         }}
                       >
                         <UploadCloud className="h-3.5 w-3.5" />
-                        {pubCopy.publishBtn}
+                        {t('settings.themes.page.publishBtn')}
                       </Button>
                     )}
                   </>
@@ -661,20 +600,20 @@ export function ThemesPage() {
       {!canManage && (
         <InlineBanner
           tone="info"
-          title="Read-only theme access"
-          message="Your staff role can inspect storefront theme settings and open a draft preview, while editing, saving, switching, and publishing require store management permission."
+          title={t('settings.themes.page.readOnlyTitle')}
+          message={t('settings.themes.page.readOnlyDesc')}
         />
       )}
 
       {conflictState && (
         <InlineBanner
           tone="warning"
-          title="Revision conflict detected"
+          title={t('settings.themes.page.conflictTitle')}
           message={conflictState}
           action={
             <Button type="button" size="sm" variant="outline" onClick={() => void handleReloadLatest()}>
               <RefreshCw className="h-3.5 w-3.5" />
-              Reload latest
+              {t('settings.themes.page.reloadLatest')}
             </Button>
           }
         />
@@ -683,13 +622,13 @@ export function ThemesPage() {
       {(hasConfirmedZeroDomains || previewZeroDomainsError) && (
         <InlineBanner
           tone="warning"
-          title="No verified custom domain for live preview"
-          message="Verify a custom domain to preview this draft on the live storefront. You can still inspect the in-app live schematic summary."
+          title={t('settings.themes.page.noDomainTitle')}
+          message={t('settings.themes.page.noDomainDesc')}
           action={
             canManage ? (
               <Button asChild size="sm" variant="outline">
                 <Link to="/stores/$storeId/domains" params={{ storeId: store.id }}>
-                  Manage domains
+                  {t('settings.themes.page.manageDomains')}
                 </Link>
               </Button>
             ) : undefined
@@ -702,13 +641,13 @@ export function ThemesPage() {
       {lastOpenedPreviewUrl && (
         <InlineBanner
           tone="info"
-          title="Live draft preview link"
-          message="If your browser blocked the new tab, use this single-use preview link directly."
+          title={t('settings.themes.page.previewLinkTitle')}
+          message={t('settings.themes.page.previewLinkDesc')}
           action={
             <Button asChild size="sm" variant="outline">
               <a href={lastOpenedPreviewUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLink className="h-3.5 w-3.5" />
-                Open preview
+                {t('settings.themes.page.openPreview')}
               </a>
             </Button>
           }
@@ -720,11 +659,7 @@ export function ThemesPage() {
       ) : themesQuery.isError || !overview || !activeConfig || !activeMeta || !draft ? (
         <InlineBanner
           tone="error"
-          message={
-            themesQuery.error instanceof Error
-              ? themesQuery.error.message
-              : 'Unable to load storefront themes.'
-          }
+          message={localizeApiError(themesQuery.error, t, 'settings.themes.page.loadFailed')}
         />
       ) : (
         <div className="space-y-8">
@@ -740,15 +675,16 @@ export function ThemesPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8 space-y-4">
               <Tabs
+                dir={dir}
                 value={editorTab}
                 onValueChange={(v) => setEditorTab(v as 'branding' | 'sections')}
               >
-                <TabsList aria-label="Theme editor workspace">
+                <TabsList aria-label={t('settings.themes.page.workspaceAria')}>
                   <TabsTrigger value="branding">
                     <Paintbrush className="h-3.5 w-3.5 me-1.5" />
-                    Branding & tokens
+                    {t('settings.themes.page.brandingTab')}
                   </TabsTrigger>
-                  <TabsTrigger value="sections">Pages & sections</TabsTrigger>
+                  <TabsTrigger value="sections">{t('settings.themes.page.sectionsTab')}</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="branding">
@@ -803,13 +739,16 @@ export function ThemesPage() {
       <ConfirmActionDialog
         open={publishConfirmOpen}
         onOpenChange={setPublishConfirmOpen}
-        title={`Publish ${activeMeta?.name ?? 'theme'} to live storefront?`}
+        title={t('settings.themes.page.publishConfirmTitle', { name: activeMeta?.name ?? 'theme' })}
         description={
           publishWarnings.length > 0
-            ? `This atomically promotes draft Rev #${activeConfig?.revision ?? 1} to the public storefront. Note: ${publishWarnings.join(' ')}`
-            : `This atomically promotes draft Rev #${activeConfig?.revision ?? 1} to the public storefront for verified domains.`
+            ? t('settings.themes.page.publishConfirmDescWithWarnings', {
+                rev: activeConfig?.revision ?? 1,
+                warnings: publishWarnings.join(' '),
+              })
+            : t('settings.themes.page.publishConfirmDesc', { rev: activeConfig?.revision ?? 1 })
         }
-        confirmLabel="Publish live"
+        confirmLabel={t('settings.themes.publishLive')}
         confirmTone="default"
         busy={publishMutation.isPending}
         onConfirm={() => publishMutation.mutate()}
@@ -819,9 +758,9 @@ export function ThemesPage() {
       <ConfirmActionDialog
         open={unpublishConfirmOpen}
         onOpenChange={setUnpublishConfirmOpen}
-        title={pubCopy.unpublishConfirmTitle}
-        description={pubCopy.unpublishConfirmDesc}
-        confirmLabel={pubCopy.unpublishConfirmLabel}
+        title={t('settings.themes.page.unpublishConfirmTitle')}
+        description={t('settings.themes.page.unpublishConfirmDesc')}
+        confirmLabel={t('settings.themes.page.unpublishConfirmLabel')}
         confirmTone="destructive"
         busy={unpublishMutation.isPending}
         onConfirm={() => unpublishMutation.mutate()}
@@ -831,9 +770,9 @@ export function ThemesPage() {
       <ConfirmActionDialog
         open={resetConfirmOpen}
         onOpenChange={setResetConfirmOpen}
-        title="Reset draft to published version?"
-        description="Unpublished draft edits will be overwritten with the currently published configuration (or theme defaults if never published)."
-        confirmLabel="Reset draft"
+        title={t('settings.themes.page.resetConfirmTitle')}
+        description={t('settings.themes.page.resetConfirmDesc')}
+        confirmLabel={t('settings.themes.resetDraft')}
         confirmTone="destructive"
         busy={resetMutation.isPending}
         onConfirm={() => resetMutation.mutate()}
@@ -843,9 +782,9 @@ export function ThemesPage() {
       <ConfirmActionDialog
         open={pendingSwitchKey !== null}
         onOpenChange={(open) => !open && setPendingSwitchKey(null)}
-        title="Discard unsaved local edits and switch theme?"
-        description="You have unsaved changes in your current editor session. Switching themes preserves saved server drafts, but discards unsubmitted local changes."
-        confirmLabel="Discard & switch"
+        title={t('settings.themes.page.switchConfirmTitle')}
+        description={t('settings.themes.page.switchConfirmDesc')}
+        confirmLabel={t('settings.themes.page.discardAndSwitch')}
         confirmTone="destructive"
         busy={switchMutation.isPending}
         onConfirm={() => {
@@ -861,9 +800,9 @@ export function ThemesPage() {
             navBlocker.reset();
           }
         }}
-        title="Leave theme editor with unsaved changes?"
-        description="Your recent edits have not been saved to the server draft yet."
-        confirmLabel="Leave without saving"
+        title={t('settings.themes.page.leaveConfirmTitle')}
+        description={t('settings.themes.page.leaveConfirmDesc')}
+        confirmLabel={t('settings.themes.page.leaveWithoutSaving')}
         confirmTone="destructive"
         onConfirm={() => {
           if (navBlocker.status === 'blocked') {
@@ -876,10 +815,8 @@ export function ThemesPage() {
       <Dialog open={dirtyPreviewPromptOpen} onOpenChange={setDirtyPreviewPromptOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Unsaved draft edits</DialogTitle>
-            <DialogDescription>
-              The live storefront preview displays the server-saved draft. Save your current changes before previewing, or preview the last saved draft.
-            </DialogDescription>
+            <DialogTitle>{t('settings.themes.page.dirtyPreviewTitle')}</DialogTitle>
+            <DialogDescription>{t('settings.themes.page.dirtyPreviewDesc')}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col sm:flex-row gap-2">
             <Button
@@ -890,14 +827,14 @@ export function ThemesPage() {
                 if (activeConfig) previewMutation.mutate(activeConfig.theme_key);
               }}
             >
-              Preview last saved
+              {t('settings.themes.page.previewLastSaved')}
             </Button>
             <Button
               type="button"
               disabled={validationIssues.length > 0 || saveMutation.isPending}
               onClick={() => void handleSaveAndPreview()}
             >
-              {saveMutation.isPending ? 'Saving…' : 'Save draft & preview'}
+              {saveMutation.isPending ? t('settings.themes.page.saving') : t('settings.themes.page.saveAndPreview')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -907,10 +844,8 @@ export function ThemesPage() {
       <Dialog open={previewSession !== null} onOpenChange={(open) => !open && setPreviewSession(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Choose storefront domain to preview</DialogTitle>
-            <DialogDescription>
-              Select one of this store&apos;s verified domains to open the authenticated draft preview.
-            </DialogDescription>
+            <DialogTitle>{t('settings.themes.page.choosePreviewDomainTitle')}</DialogTitle>
+            <DialogDescription>{t('settings.themes.page.choosePreviewDomainDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             {previewSession?.preview_domains.map((domain) => {
@@ -926,7 +861,7 @@ export function ThemesPage() {
                   }}
                   className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2.5 text-start text-sm hover:border-primary hover:bg-accent/40 cursor-pointer"
                 >
-                  <span className="font-mono text-xs truncate">{domain}</span>
+                  <bdi dir="ltr" className="font-mono text-xs truncate">{domain}</bdi>
                   <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0" />
                 </button>
               );
@@ -934,7 +869,7 @@ export function ThemesPage() {
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setPreviewSession(null)}>
-              Close
+              {t('common.actions.close')}
             </Button>
           </DialogFooter>
         </DialogContent>

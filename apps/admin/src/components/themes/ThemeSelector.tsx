@@ -1,4 +1,5 @@
 import { Check, Lock } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import type { StoreThemeConfig, ThemeKey, ThemeMetadata } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -15,11 +16,12 @@ const THEME_PREVIEW_IMAGES: Record<ThemeKey, string> = {
 };
 
 function ThemePreviewImage({ themeKey, name }: { themeKey: ThemeKey; name: string }) {
+  const { t } = useI18n();
   const src = THEME_PREVIEW_IMAGES[themeKey];
   return (
     <img
       src={src}
-      alt={`${name} storefront preview`}
+      alt={t('settings.themes.previewAlt', { name })}
       width={960}
       height={528}
       loading="lazy"
@@ -44,15 +46,16 @@ export function ThemeSelector({
   busy: boolean;
   onSwitchTheme: (themeKey: ThemeKey) => void;
 }) {
+  const { t } = useI18n();
   const configByKey = new Map(configs.map((c) => [c.theme_key, c]));
 
   return (
-    <section aria-label="Theme selector" className="space-y-3">
+    <section aria-label={t('settings.themes.selectorAria')} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Storefront themes</h2>
+          <h2 className="text-sm font-semibold text-foreground">{t('settings.themes.selectorTitle')}</h2>
           <p className="text-xs text-muted-foreground">
-            Switching themes preserves per-theme configurations non-destructively.
+            {t('settings.themes.selectorDesc')}
           </p>
         </div>
       </div>
@@ -87,24 +90,24 @@ export function ThemeSelector({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-semibold text-foreground">{meta.name}</span>
-                    {isActive && <Badge variant="default">Active</Badge>}
-                    {isPlanned && <Badge variant="secondary">Planned</Badge>}
-                    {!isPlanned && isPublished && <Badge variant="success">Published</Badge>}
-                    {!isPlanned && hasDraftChanges && <Badge variant="warning">Draft</Badge>}
+                    {isActive && <Badge variant="default">{t('settings.themes.activeBadge')}</Badge>}
+                    {isPlanned && <Badge variant="secondary">{t('settings.themes.plannedBadgeShort')}</Badge>}
+                    {!isPlanned && isPublished && <Badge variant="success">{t('common.states.published')}</Badge>}
+                    {!isPlanned && hasDraftChanges && <Badge variant="warning">{t('common.states.draft')}</Badge>}
                   </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">{meta.description}</p>
+                  <p className="text-xs text-muted-foreground leading-relaxed" dir="auto">{meta.description}</p>
                 </div>
 
                 <div className="pt-1 flex items-center justify-between gap-2">
                   {isPlanned ? (
                     <Button type="button" size="sm" variant="outline" disabled className="w-full">
                       <Lock className="h-3.5 w-3.5" />
-                      Coming soon
+                      {t('settings.themes.plannedBadge')}
                     </Button>
                   ) : isActive ? (
                     <Button type="button" size="sm" variant="secondary" disabled className="w-full">
                       <Check className="h-3.5 w-3.5" />
-                      Active theme
+                      {t('settings.themes.activeThemeBtn')}
                     </Button>
                   ) : (
                     <Button
@@ -115,7 +118,7 @@ export function ThemeSelector({
                       disabled={!canManage || busy}
                       onClick={() => onSwitchTheme(meta.key)}
                     >
-                      Switch theme
+                      {t('settings.themes.switchTheme')}
                     </Button>
                   )}
                 </div>

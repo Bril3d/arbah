@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft, MailCheck } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
-import { ApiError } from '@/lib/api-client';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { InlineBanner } from '@/components/shared/ui-states';
 import { Button } from '@/components/ui/button';
@@ -35,7 +35,7 @@ export function ForgotPasswordPage() {
       await adminApi.forgotPassword(values.email, locale);
       setSubmitted(true);
     } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : t('common.errors.generic'));
+      setErrorMsg(localizeApiError(err, t, 'common.errors.generic'));
     }
   }
 

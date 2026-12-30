@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { rememberStore } from '@/lib/store-registry';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import { EmailVerificationBanner } from '@/components/shared/EmailVerificationBanner';
 import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { Badge } from '@/components/ui/badge';
@@ -20,46 +21,52 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { InlineBanner } from '@/components/shared/ui-states';
 
-const BUSINESS_TYPES = [
-  { id: 'fashion', label: 'Clothing & Fashion' },
-  { id: 'electronics', label: 'Electronics' },
-  { id: 'food_groceries', label: 'Food & Groceries' },
-  { id: 'beauty_cosmetics', label: 'Beauty & Cosmetics' },
-  { id: 'home_living', label: 'Home & Living' },
-  { id: 'sports', label: 'Sports' },
-  { id: 'accessories', label: 'Accessories' },
-  { id: 'automotive', label: 'Automotive & Parts' },
-  { id: 'health_wellness', label: 'Health & Wellness' },
-  { id: 'gifts_handmade', label: 'Gifts & Handmade' },
-  { id: 'other', label: 'Other' },
+const BUSINESS_TYPE_IDS = [
+  'fashion',
+  'electronics',
+  'food_groceries',
+  'beauty_cosmetics',
+  'home_living',
+  'sports',
+  'accessories',
+  'automotive',
+  'health_wellness',
+  'gifts_handmade',
+  'other',
 ] as const;
 
-const createStoreSchema = z.object({
-  store_name: z.string().min(2, 'Store name must be at least 2 characters').max(120),
-  business_type: z.string().min(1, 'Select a business category'),
-  phone: z
-    .string()
-    .min(8, 'Enter a valid Tunisian (+216) phone number')
-    .refine((v) => {
-      const clean = v.replace(/[\s\-().]/g, '');
-      return /^(\+216|00216|216)?[0-9]{8}$/.test(clean);
-    }, 'Enter a valid 8-digit Tunisian phone number (+216)'),
-  plan_id: z.enum(['starter', 'growth', 'pro', 'business']),
-  billing_interval: z.enum(['monthly', 'annual']),
-});
-
-type CreateStoreValues = z.infer<typeof createStoreSchema>;
-
-function formatDinars(millimes: number): string {
-  return Math.round(millimes / 1000).toLocaleString('en-US');
-}
+type CreateStoreValues = {
+  store_name: string;
+  business_type: string;
+  phone: string;
+  plan_id: 'starter' | 'growth' | 'pro' | 'business';
+  billing_interval: 'monthly' | 'annual';
+};
 
 export function StoreSelectorPage() {
   const { user, logout, isSigningOut } = useAuth();
-  const { t, dir } = useI18n();
+  const { t, dir, formatNumber } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const search = useSearch({ strict: false }) as { tab?: 'select' | 'create' };
+
+  const createStoreSchema = z.object({
+    store_name: z.string().min(2, t('common.validation.storeNameMin')).max(120),
+    business_type: z.string().min(1, t('common.validation.selectCategory')),
+    phone: z
+      .string()
+      .min(8, t('common.validation.invalidTunisianPhone'))
+      .refine((v) => {
+        const clean = v.replace(/[\s\-().]/g, '');
+        return /^(\+216|00216|216)?[0-9]{8}$/.test(clean);
+      }, t('common.validation.invalidTunisianPhone')),
+    plan_id: z.enum(['starter', 'growth', 'pro', 'business']),
+    billing_interval: z.enum(['monthly', 'annual']),
+  });
+
+  function formatDinars(millimes: number): string {
+    return formatNumber(Math.round(millimes / 1000));
+  }
 
   const [activeTab, setActiveTab] = useState<'select' | 'create'>(search.tab === 'create' ? 'create' : 'select');
   const [storeIdInput, setStoreIdInput] = useState('');
@@ -121,11 +128,9 @@ export function StoreSelectorPage() {
       await navigate({ to: '/stores/$storeId', params: { storeId: res.store.id } });
     } catch (err) {
       setErrorMsg(
-        err instanceof ApiError
-          ? err.status === 403 || err.status === 404
-            ? 'Access denied: your account does not have active membership for that store ID.'
-            : err.message
-          : 'Unable to verify store membership.',
+        err instanceof ApiError && (err.status === 403 || err.status === 404)
+          ? t('common.auth.storeAccessDenied')
+          : localizeApiError(err, t, 'common.auth.verifyMembershipError'),
       );
     } finally {
       setVerifyingId(null);
@@ -142,7 +147,7 @@ export function StoreSelectorPage() {
       await qc.invalidateQueries({ queryKey: ['auth', 'stores'] });
       await navigate({ to: '/stores/$storeId', params: { storeId: res.store.id } });
     } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : 'Failed to create store.');
+      setErrorMsg(localizeApiError(err, t, 'settings.store.createStoreFailed'));
     }
   }
 
@@ -199,7 +204,7 @@ export function StoreSelectorPage() {
         >
           <TabsList>
             <TabsTrigger value="select">{t('common.auth.openStore')}</TabsTrigger>
-            <TabsTrigger value="create">Create another store</TabsTrigger>
+            <TabsTrigger value="create">{t('common.auth.createAnotherStore')}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="select" className="space-y-6">
@@ -217,17 +222,15 @@ export function StoreSelectorPage() {
             ) : storesQuery.isError ? (
               <Card className="max-w-xl">
                 <CardHeader>
-                  <CardTitle className="text-base">Could not load your stores</CardTitle>
+                  <CardTitle className="text-base">{t('common.auth.loadingStoresErrorTitle')}</CardTitle>
                   <CardDescription>
-                    {storesQuery.error instanceof ApiError
-                      ? storesQuery.error.message
-                      : 'An unexpected error occurred while loading your memberships.'}
+                    {localizeApiError(storesQuery.error, t, 'common.auth.loadingStoresErrorDesc')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Button variant="outline" size="sm" onClick={() => void storesQuery.refetch()}>
                     <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Retry</span>
+                    <span>{t('common.actions.retry')}</span>
                   </Button>
                 </CardContent>
               </Card>
@@ -235,7 +238,7 @@ export function StoreSelectorPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-medium text-muted-foreground">
-                    Your stores ({userStores.length})
+                    {t('common.auth.yourStoresCount', { count: userStores.length })}
                   </p>
                   <Button
                     variant="ghost"
@@ -244,7 +247,7 @@ export function StoreSelectorPage() {
                     onClick={() => void storesQuery.refetch()}
                   >
                     <RefreshCw className={storesQuery.isFetching ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} />
-                    <span>Refresh</span>
+                    <span>{t('common.actions.refresh')}</span>
                   </Button>
                 </div>
 
@@ -257,11 +260,11 @@ export function StoreSelectorPage() {
                           <div className="flex items-center justify-between gap-2">
                             <StoreIcon className="h-4 w-4 text-primary shrink-0" />
                             <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                              <Badge variant="outline" className="capitalize">
-                                {st.role}
+                              <Badge variant="outline">
+                                {t(`common.roles.${st.role}`)}
                               </Badge>
                               <Badge variant="secondary">{st.currency_code}</Badge>
-                              {suspended && <Badge variant="destructive">Suspended</Badge>}
+                              {suspended && <Badge variant="destructive">{t('common.auth.suspendedBadge')}</Badge>}
                             </div>
                           </div>
                           <CardTitle className="pt-2 truncate">{st.name}</CardTitle>
@@ -289,15 +292,15 @@ export function StoreSelectorPage() {
             ) : (
               <Card className="max-w-xl">
                 <CardHeader>
-                  <CardTitle className="text-base">No stores assigned yet</CardTitle>
+                  <CardTitle className="text-base">{t('common.auth.noStoresYetTitle')}</CardTitle>
                   <CardDescription>
-                    Your account does not belong to any stores yet. Create a new store or ask a store owner to invite your email.
+                    {t('common.auth.noStoresYetDesc')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Button size="sm" onClick={() => setActiveTab('create')}>
                     <Plus className="h-3.5 w-3.5" />
-                    <span>Create another store</span>
+                    <span>{t('common.auth.createAnotherStore')}</span>
                   </Button>
                 </CardContent>
               </Card>
@@ -305,9 +308,9 @@ export function StoreSelectorPage() {
 
             <Card className="max-w-xl">
               <CardHeader>
-                <CardTitle className="text-base">Connect by Store ID</CardTitle>
+                <CardTitle className="text-base">{t('common.auth.connectById')}</CardTitle>
                 <CardDescription>
-                  Optional: open a store directly by UUID if you have its identifier.
+                  {t('common.auth.connectByIdDesc')}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -319,14 +322,15 @@ export function StoreSelectorPage() {
                   className="flex flex-col sm:flex-row gap-2"
                 >
                   <Input
+                    dir="ltr"
                     value={storeIdInput}
                     onChange={(e) => setStoreIdInput(e.target.value)}
                     placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                    aria-label="Store ID"
+                    aria-label={t('common.auth.storeIdAria')}
                     className="font-mono text-xs"
                   />
                   <Button type="submit" variant="outline" disabled={!storeIdInput.trim() || verifyingId !== null}>
-                    {verifyingId ? 'Verifying…' : 'Open'}
+                    {verifyingId ? t('common.states.loading') : t('common.actions.open')}
                   </Button>
                 </form>
               </CardContent>
@@ -338,20 +342,20 @@ export function StoreSelectorPage() {
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-primary" />
-                  <CardTitle>Create another store</CardTitle>
+                  <CardTitle>{t('common.auth.createAnotherStore')}</CardTitle>
                 </div>
                 <CardDescription>
-                  Signed in as <span className="font-medium text-foreground" dir="ltr">{user?.email}</span>. Creates a new isolated store and assigns your account as owner — no password re-entry needed. Defaults to TND / Africa/Tunis.
+                  {t('common.auth.createStoreDesc', { email: user?.email ?? '' })}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={form.handleSubmit(handleCreateStore)} className="space-y-6">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="cs-sname">Store name</Label>
+                      <Label htmlFor="cs-sname">{t('common.auth.storeName')}</Label>
                       <Input
                         id="cs-sname"
-                        placeholder="e.g. Atelier Noura"
+                        placeholder={t('common.auth.storeNamePlaceholder')}
                         {...form.register('store_name')}
                       />
                       {form.formState.errors.store_name && (
@@ -360,7 +364,7 @@ export function StoreSelectorPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="cs-phone">Contact phone (+216)</Label>
+                      <Label htmlFor="cs-phone">{t('common.auth.contactPhoneLabel')}</Label>
                       <Input
                         id="cs-phone"
                         dir="ltr"
@@ -376,23 +380,23 @@ export function StoreSelectorPage() {
 
                   {/* Business category tiles */}
                   <div className="space-y-2">
-                    <Label>What will this store sell?</Label>
+                    <Label>{t('common.auth.whatWillYouSell')}</Label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                      {BUSINESS_TYPES.map((cat) => {
-                        const active = selectedCategory === cat.id;
+                      {BUSINESS_TYPE_IDS.map((id) => {
+                        const active = selectedCategory === id;
                         return (
                           <button
-                            key={cat.id}
+                            key={id}
                             type="button"
                             aria-pressed={active}
-                            onClick={() => form.setValue('business_type', cat.id, { shouldValidate: true })}
+                            onClick={() => form.setValue('business_type', id, { shouldValidate: true })}
                             className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-start text-xs font-medium transition-colors cursor-pointer ${
                               active
                                 ? 'border-primary bg-primary/5 text-foreground ring-1 ring-primary'
                                 : 'border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground'
                             }`}
                           >
-                            <span className="truncate">{cat.label}</span>
+                            <span className="truncate">{t(`common.businessTypes.${id}`)}</span>
                             {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
                           </button>
                         );
@@ -407,9 +411,9 @@ export function StoreSelectorPage() {
                   <div className="space-y-3 pt-2 border-t border-border">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <Label>Select plan</Label>
+                        <Label>{t('common.auth.selectPlanLabel')}</Label>
                         <p className="text-xs text-muted-foreground">
-                          New stores start with status <span className="font-mono">pending_activation</span> (no automatic charge).
+                          {t('common.auth.pendingActivationNote')}
                         </p>
                       </div>
                       <div className="inline-flex rounded-md border border-border bg-muted p-0.5 text-xs">
@@ -418,13 +422,13 @@ export function StoreSelectorPage() {
                             key={interval}
                             type="button"
                             onClick={() => form.setValue('billing_interval', interval)}
-                            className={`rounded px-3 py-1 font-medium capitalize transition-colors cursor-pointer ${
+                            className={`rounded px-3 py-1 font-medium transition-colors cursor-pointer ${
                               selectedBilling === interval
                                 ? 'bg-background text-foreground shadow-xs'
                                 : 'text-muted-foreground hover:text-foreground'
                             }`}
                           >
-                            {interval === 'annual' ? 'Annual (save 2 mo)' : 'Monthly'}
+                            {interval === 'annual' ? t('common.auth.annualLabel') : t('common.auth.monthlyLabel')}
                           </button>
                         ))}
                       </div>
@@ -451,7 +455,7 @@ export function StoreSelectorPage() {
                               {formatDinars(millimes)} TND
                             </div>
                             <div className="text-[10px] text-muted-foreground">
-                              {selectedBilling === 'annual' ? '/ year' : '/ month'}
+                              {selectedBilling === 'annual' ? t('common.auth.perYear') : t('common.auth.perMonth')}
                             </div>
                           </button>
                         );
@@ -462,10 +466,10 @@ export function StoreSelectorPage() {
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <Button type="submit" disabled={form.formState.isSubmitting}>
                       <Plus className="h-4 w-4" />
-                      <span>{form.formState.isSubmitting ? 'Creating store…' : 'Create store'}</span>
+                      <span>{form.formState.isSubmitting ? t('common.auth.creatingStore') : t('common.auth.createStoreBtn')}</span>
                     </Button>
                     <Button type="button" variant="outline" onClick={() => setActiveTab('select')}>
-                      Cancel
+                      {t('common.actions.cancel')}
                     </Button>
                   </div>
                 </form>

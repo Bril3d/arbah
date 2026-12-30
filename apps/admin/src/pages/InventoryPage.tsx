@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
-import { formatDateTime } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import type { InventoryItem } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,7 @@ const LOW_STOCK_THRESHOLD = 5;
 
 export function InventoryPage() {
   const { store, canManage, canOperate } = useStoreSession();
-  const { t } = useI18n();
+  const { t, formatDateTime } = useI18n();
   const qc = useQueryClient();
 
   const [search, setSearch] = useState('');
@@ -71,9 +71,9 @@ export function InventoryPage() {
       adminApi.updateInventoryConfig(store.id, selectedProductId, payload),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'inventory', selectedProductId] });
-      setFeedback({ tone: 'success', msg: 'Inventory policy updated.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.inventory.policyUpdated') });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Update failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: localizeApiError(err, t, 'commerce.catalog.inventory.updateFailed') }),
   });
 
   const adjustMutation = useMutation({
@@ -83,9 +83,9 @@ export function InventoryPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'inventory', selectedProductId] });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'inventory-movements', selectedProductId] });
       setAdjustTarget(null);
-      setFeedback({ tone: 'success', msg: 'Stock adjustment recorded.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.inventory.adjustmentRecorded') });
     },
-    onError: (err) => setAdjustError(err instanceof Error ? err.message : 'Adjustment failed.'),
+    onError: (err) => setAdjustError(localizeApiError(err, t, 'commerce.catalog.inventory.adjustmentFailed')),
   });
 
   function openAdjust(item: InventoryItem) {
@@ -101,11 +101,11 @@ export function InventoryPage() {
     setAdjustError('');
     const numDelta = Number.parseInt(delta, 10);
     if (!Number.isFinite(numDelta) || numDelta === 0) {
-      setAdjustError('Enter a non-zero integer delta (positive to add, negative to deduct).');
+      setAdjustError(t('commerce.catalog.inventory.deltaInvalid'));
       return;
     }
     if (!reason.trim()) {
-      setAdjustError('A reason is required for the inventory audit trail.');
+      setAdjustError(t('commerce.catalog.inventory.reasonRequired'));
       return;
     }
     adjustMutation.mutate({
@@ -130,20 +130,20 @@ export function InventoryPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle>Catalog items</CardTitle>
-            <CardDescription>Select a product to inspect stock and movements.</CardDescription>
+            <CardTitle>{t('commerce.catalog.inventory.catalogItems')}</CardTitle>
+            <CardDescription>{t('commerce.catalog.inventory.catalogItemsDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter products"
-              aria-label="Filter products for inventory"
+              placeholder={t('commerce.catalog.inventory.filterPlaceholder')}
+              aria-label={t('commerce.catalog.inventory.filterAria')}
             />
             {productsQuery.isLoading ? (
               <LoadingRows rows={4} />
             ) : products.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-4">No products found.</p>
+              <p className="text-xs text-muted-foreground py-4">{t('commerce.catalog.inventory.noProductsFound')}</p>
             ) : (
               <div className="divide-y divide-border border border-border rounded-md max-h-[420px] overflow-y-auto">
                 {products.map((p) => {
@@ -163,7 +163,7 @@ export function InventoryPage() {
                           active ? 'text-primary-foreground/80' : 'text-muted-foreground'
                         }`}
                       >
-                        {p.product_type}
+                        {t(`commerce.catalog.products.types.${p.product_type}`)}
                       </span>
                     </button>
                   );
@@ -176,17 +176,15 @@ export function InventoryPage() {
         <div className="lg:col-span-8 space-y-6">
           {!selectedProductId ? (
             <EmptyState
-              title="Select a product"
-              description="Choose a product on the left to adjust stock levels or inspect movement history."
+              title={t('commerce.catalog.inventory.selectProductTitle')}
+              description={t('commerce.catalog.inventory.selectProductDesc')}
             />
           ) : (
             <>
               <Card>
                 <CardHeader>
-                  <CardTitle>{selectedProduct?.name ?? 'Stock levels'}</CardTitle>
-                  <CardDescription>
-                    Available quantity equals stock minus active order reservations.
-                  </CardDescription>
+                  <CardTitle>{selectedProduct?.name ?? t('commerce.catalog.inventory.stockLevelsTitle')}</CardTitle>
+                  <CardDescription>{t('commerce.catalog.inventory.stockLevelsDesc')}</CardDescription>
                 </CardHeader>
                 <CardContent className="p-0">
                   {invQuery.isLoading ? (
@@ -197,24 +195,24 @@ export function InventoryPage() {
                     <div className="p-4">
                       <InlineBanner
                         tone="error"
-                        message={invQuery.error instanceof Error ? invQuery.error.message : 'Unable to load stock.'}
+                        message={localizeApiError(invQuery.error, t, 'commerce.catalog.inventory.loadFailed')}
                       />
                     </div>
                   ) : items.length === 0 ? (
                     <div className="p-6 text-sm text-muted-foreground">
-                      No inventory rows found. Add variants first for variable products.
+                      {t('commerce.catalog.inventory.noRows')}
                     </div>
                   ) : (
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>SKU / Scope</TableHead>
-                          <TableHead className="text-end">On hand</TableHead>
-                          <TableHead className="text-end">Reserved</TableHead>
-                          <TableHead className="text-end">Available</TableHead>
-                          <TableHead>Track</TableHead>
-                          <TableHead>Backorder</TableHead>
-                          {canOperate && <TableHead className="text-end">Adjust</TableHead>}
+                          <TableHead>{t('commerce.catalog.inventory.colSkuScope')}</TableHead>
+                          <TableHead className="text-end">{t('commerce.catalog.inventory.onHand')}</TableHead>
+                          <TableHead className="text-end">{t('commerce.catalog.inventory.reserved')}</TableHead>
+                          <TableHead className="text-end">{t('commerce.catalog.inventory.available')}</TableHead>
+                          <TableHead>{t('commerce.catalog.inventory.colTrack')}</TableHead>
+                          <TableHead>{t('commerce.catalog.inventory.colBackorder')}</TableHead>
+                          {canOperate && <TableHead className="text-end">{t('commerce.catalog.inventory.colAdjust')}</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -223,10 +221,14 @@ export function InventoryPage() {
                           return (
                             <TableRow key={item.id}>
                               <TableCell className="font-mono text-xs">
-                                <div>{item.variant_sku || selectedProduct?.sku || 'Simple item'}</div>
+                                <div>
+                                  <bdi dir="ltr">
+                                    {item.variant_sku || selectedProduct?.sku || t('commerce.catalog.inventory.simpleItem')}
+                                  </bdi>
+                                </div>
                                 {low && (
                                   <Badge variant="warning" className="mt-1 font-sans">
-                                    Low stock
+                                    {t('commerce.catalog.inventory.lowStockBadge')}
                                   </Badge>
                                 )}
                               </TableCell>
@@ -239,7 +241,7 @@ export function InventoryPage() {
                               </TableCell>
                               <TableCell>
                                 <Switch
-                                  aria-label={`Track inventory for ${item.variant_sku || 'item'}`}
+                                  aria-label={t('commerce.catalog.inventory.trackAria', { name: item.variant_sku || 'item' })}
                                   disabled={!canManage || toggleConfigMutation.isPending}
                                   checked={item.track_inventory}
                                   onCheckedChange={(checked) =>
@@ -252,7 +254,7 @@ export function InventoryPage() {
                               </TableCell>
                               <TableCell>
                                 <Switch
-                                  aria-label={`Allow negative inventory for ${item.variant_sku || 'item'}`}
+                                  aria-label={t('commerce.catalog.inventory.allowNegativeAria', { name: item.variant_sku || 'item' })}
                                   disabled={!canManage || toggleConfigMutation.isPending}
                                   checked={item.allow_negative}
                                   onCheckedChange={(checked) =>
@@ -267,7 +269,7 @@ export function InventoryPage() {
                                 <TableCell className="text-end">
                                   <Button size="sm" variant="outline" onClick={() => openAdjust(item)}>
                                     <SlidersHorizontal className="h-3.5 w-3.5" />
-                                    Adjust
+                                    {t('commerce.catalog.inventory.adjustBtn')}
                                   </Button>
                                 </TableCell>
                               )}
@@ -282,8 +284,8 @@ export function InventoryPage() {
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Movement history</CardTitle>
-                  <CardDescription>Immutable audit log of restocks, counts, reservations, and releases.</CardDescription>
+                  <CardTitle>{t('commerce.catalog.inventory.movementHistory')}</CardTitle>
+                  <CardDescription>{t('commerce.catalog.inventory.movementsDesc')}</CardDescription>
                 </CardHeader>
                 <CardContent className="p-0">
                   {movementsQuery.isLoading ? (
@@ -291,16 +293,16 @@ export function InventoryPage() {
                       <LoadingRows rows={3} />
                     </div>
                   ) : movements.length === 0 ? (
-                    <div className="p-6 text-sm text-muted-foreground">No inventory movements recorded yet.</div>
+                    <div className="p-6 text-sm text-muted-foreground">{t('commerce.catalog.inventory.noMovements')}</div>
                   ) : (
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>When</TableHead>
-                          <TableHead>Type</TableHead>
-                          <TableHead className="text-end">Delta</TableHead>
-                          <TableHead className="text-end">Before → After</TableHead>
-                          <TableHead>Reason</TableHead>
+                          <TableHead>{t('commerce.catalog.inventory.colWhen')}</TableHead>
+                          <TableHead>{t('commerce.catalog.inventory.colType')}</TableHead>
+                          <TableHead className="text-end">{t('commerce.catalog.inventory.colDelta')}</TableHead>
+                          <TableHead className="text-end">{t('commerce.catalog.inventory.colBeforeAfter')}</TableHead>
+                          <TableHead>{t('commerce.catalog.inventory.reason')}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -317,10 +319,10 @@ export function InventoryPage() {
                                 mv.delta > 0 ? 'text-success' : 'text-destructive'
                               }`}
                             >
-                              {mv.delta > 0 ? `+${mv.delta}` : mv.delta}
+                              <bdi dir="ltr">{mv.delta > 0 ? `+${mv.delta}` : mv.delta}</bdi>
                             </TableCell>
                             <TableCell className="text-end font-mono text-xs tabular-nums text-muted-foreground">
-                              {mv.quantity_before} → {mv.quantity_after}
+                              <bdi dir="ltr">{mv.quantity_before} → {mv.quantity_after}</bdi>
                             </TableCell>
                             <TableCell className="text-xs">{mv.reason || '—'}</TableCell>
                           </TableRow>
@@ -338,39 +340,43 @@ export function InventoryPage() {
       <Dialog open={Boolean(adjustTarget)} onOpenChange={(open) => !open && setAdjustTarget(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Adjust stock</DialogTitle>
+            <DialogTitle>{t('commerce.catalog.inventory.adjustStock')}</DialogTitle>
             <DialogDescription>
-              {adjustTarget?.variant_sku || selectedProduct?.name} — current stock: {adjustTarget?.stock_quantity ?? 0}
+              {t('commerce.catalog.inventory.dialogDesc', {
+                name: adjustTarget?.variant_sku || selectedProduct?.name || '',
+                stock: adjustTarget?.stock_quantity ?? 0,
+              })}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAdjustSubmit} className="space-y-4">
             {adjustError && <InlineBanner tone="error" message={adjustError} />}
             <div className="space-y-1.5">
-              <Label htmlFor="adj-delta">Quantity delta (e.g. 20 or -5)</Label>
+              <Label htmlFor="adj-delta">{t('commerce.catalog.inventory.deltaLabel')}</Label>
               <Input
                 id="adj-delta"
                 type="number"
+                dir="ltr"
                 value={delta}
                 onChange={(e) => setDelta(e.target.value)}
                 required
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="adj-reason">Reason</Label>
+              <Label htmlFor="adj-reason">{t('commerce.catalog.inventory.reason')}</Label>
               <Input
                 id="adj-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Supplier shipment #402 / Damaged count"
+                placeholder={t('commerce.catalog.inventory.reasonPlaceholder')}
                 required
               />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAdjustTarget(null)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={adjustMutation.isPending}>
-                {adjustMutation.isPending ? 'Saving…' : 'Record adjustment'}
+                {adjustMutation.isPending ? t('common.actions.saving') : t('commerce.catalog.inventory.recordAdjustment')}
               </Button>
             </DialogFooter>
           </form>

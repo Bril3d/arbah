@@ -4,8 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useAuth } from '@/lib/auth-context';
-import { ApiError } from '@/lib/api-client';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,25 +14,25 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { InlineBanner } from '@/components/shared/ui-states';
 
-const loginSchema = z.object({
-  email: z.string().email('Enter a valid email address'),
-  password: z.string().min(1, 'Password is required'),
-});
-
-const registerSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters').max(120),
-  email: z.string().email('Enter a valid email address'),
-  password: z.string().min(12, 'Password must be at least 12 characters').max(128),
-});
-
-type LoginValues = z.infer<typeof loginSchema>;
-type RegisterValues = z.infer<typeof registerSchema>;
+type LoginValues = { email: string; password: string };
+type RegisterValues = { name: string; email: string; password: string };
 
 export function LoginPage() {
   const { login, register: registerAccount, sessionExpired, clearSessionExpired } = useAuth();
   const { t, dir } = useI18n();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { redirect?: string };
+
+  const loginSchema = z.object({
+    email: z.string().email(t('common.validation.invalidEmail')),
+    password: z.string().min(1, t('common.validation.passwordRequired')),
+  });
+
+  const registerSchema = z.object({
+    name: z.string().min(2, t('common.validation.nameMin')).max(120),
+    email: z.string().email(t('common.validation.invalidEmail')),
+    password: z.string().min(12, t('common.validation.passwordMin12')).max(128),
+  });
 
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function LoginPage() {
           : '/stores';
       await navigate({ to: target });
     } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : 'Unable to sign in right now.');
+      setErrorMsg(localizeApiError(err, t, 'common.errors.generic'));
     }
   }
 
@@ -74,7 +74,7 @@ export function LoginPage() {
       await login(values.email, values.password);
       await navigate({ to: '/stores' });
     } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : 'Registration failed.');
+      setErrorMsg(localizeApiError(err, t, 'common.errors.generic'));
     }
   }
 
@@ -176,7 +176,7 @@ export function LoginPage() {
               <TabsContent value="register">
                 <form onSubmit={registerForm.handleSubmit(onRegister)} className="space-y-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="reg-name">Full name</Label>
+                    <Label htmlFor="reg-name">{t('common.auth.fullName')}</Label>
                     <Input id="reg-name" type="text" autoComplete="name" {...registerForm.register('name')} />
                     {registerForm.formState.errors.name && (
                       <p className="text-xs text-destructive">{registerForm.formState.errors.name.message}</p>
@@ -184,15 +184,15 @@ export function LoginPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="reg-email">Email</Label>
-                    <Input id="reg-email" type="email" autoComplete="email" {...registerForm.register('email')} />
+                    <Label htmlFor="reg-email">{t('common.auth.email')}</Label>
+                    <Input id="reg-email" type="email" dir="ltr" autoComplete="email" {...registerForm.register('email')} />
                     {registerForm.formState.errors.email && (
                       <p className="text-xs text-destructive">{registerForm.formState.errors.email.message}</p>
                     )}
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="reg-password">Password (12+ chars)</Label>
+                    <Label htmlFor="reg-password">{t('common.auth.passwordMin12')}</Label>
                     <Input
                       id="reg-password"
                       type="password"
@@ -207,7 +207,7 @@ export function LoginPage() {
                   </div>
 
                   <Button type="submit" className="w-full" disabled={registerForm.formState.isSubmitting}>
-                    {registerForm.formState.isSubmitting ? 'Creating account…' : 'Create account'}
+                    {registerForm.formState.isSubmitting ? t('common.auth.creatingAccount') : t('common.auth.createAccount')}
                   </Button>
                 </form>
               </TabsContent>

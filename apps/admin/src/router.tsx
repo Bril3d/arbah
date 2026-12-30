@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-router';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Button } from '@/components/ui/button';
+import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { StoreProvider } from '@/lib/store-context';
 import { CategoriesPage } from '@/pages/CategoriesPage';
@@ -43,9 +44,10 @@ function RootLayout() {
 }
 
 function AuthLoadingScreen() {
+  const { t, dir } = useI18n();
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-6">
-      <div className="text-sm text-muted-foreground">Restoring operator session…</div>
+    <div dir={dir} className="min-h-screen flex items-center justify-center bg-background p-6">
+      <div className="text-sm text-muted-foreground">{t('common.auth.restoringSession')}</div>
     </div>
   );
 }
@@ -115,15 +117,16 @@ function StoreLayout() {
 }
 
 function NotFoundView() {
+  const { t, dir } = useI18n();
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-6">
+    <div dir={dir} className="min-h-screen flex items-center justify-center bg-background p-6">
       <div className="max-w-md w-full rounded-lg border border-border bg-card p-6 space-y-3">
-        <h1 className="text-lg font-semibold">Page not found</h1>
+        <h1 className="text-lg font-semibold">{t('common.auth.pageNotFoundTitle')}</h1>
         <p className="text-sm text-muted-foreground">
-          The requested administration route does not exist.
+          {t('common.auth.pageNotFoundDesc')}
         </p>
         <Button asChild size="sm">
-          <a href="/stores">Return to stores</a>
+          <a href="/stores">{t('common.auth.returnToStores')}</a>
         </Button>
       </div>
     </div>

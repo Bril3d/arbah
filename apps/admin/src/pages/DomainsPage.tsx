@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Copy, RefreshCw, Star, Trash2 } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
-import { formatDateTime } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import type { DomainChallenge, StoreDomain } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,7 @@ import {
 
 export function DomainsPage() {
   const { store, canManage } = useStoreSession();
-  const { t } = useI18n();
+  const { t, formatDateTime } = useI18n();
   const qc = useQueryClient();
 
   const [newDomain, setNewDomain] = useState('');
@@ -42,9 +42,9 @@ export function DomainsPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'domains'] });
       setNewDomain('');
       setActiveChallenge({ domain: res.domain.domain, challenge: res.challenge });
-      setFeedback({ tone: 'success', msg: `Registered ${res.domain.domain}. Publish the DNS TXT record to verify.` });
+      setFeedback({ tone: 'success', msg: t('settings.domains.registeredToast', { domain: res.domain.domain }) });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Registration failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: localizeApiError(err, t, 'settings.domains.registerFailed') }),
   });
 
   const verifyMutation = useMutation({
@@ -52,9 +52,9 @@ export function DomainsPage() {
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'domains'] });
       setActiveChallenge(null);
-      setFeedback({ tone: 'success', msg: `${res.domain.domain} verified and active for storefront routing.` });
+      setFeedback({ tone: 'success', msg: t('settings.domains.verifiedToast', { domain: res.domain.domain }) });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'DNS verification failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: localizeApiError(err, t, 'settings.domains.verifyFailed') }),
   });
 
   const updateMutation = useMutation({
@@ -64,12 +64,12 @@ export function DomainsPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'domains'] });
       if (res.challenge) {
         setActiveChallenge({ domain: res.domain.domain, challenge: res.challenge });
-        setFeedback({ tone: 'success', msg: `New DNS challenge generated for ${res.domain.domain}.` });
+        setFeedback({ tone: 'success', msg: t('settings.domains.challengeRegenerated', { domain: res.domain.domain }) });
       } else {
-        setFeedback({ tone: 'success', msg: `${res.domain.domain} set as primary domain.` });
+        setFeedback({ tone: 'success', msg: t('settings.domains.setPrimaryToast', { domain: res.domain.domain }) });
       }
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Update failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: localizeApiError(err, t, 'settings.domains.updateFailed') }),
   });
 
   const deleteMutation = useMutation({
@@ -77,20 +77,20 @@ export function DomainsPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'domains'] });
       setDeleteTarget(null);
-      setFeedback({ tone: 'success', msg: 'Domain removed.' });
+      setFeedback({ tone: 'success', msg: t('settings.domains.removedToast') });
     },
     onError: (err) => {
       setDeleteTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Delete failed.' });
+      setFeedback({ tone: 'error', msg: localizeApiError(err, t, 'settings.domains.deleteFailed') });
     },
   });
 
   async function copyText(val: string) {
     try {
       await navigator.clipboard.writeText(val);
-      setFeedback({ tone: 'success', msg: 'Copied TXT record value to clipboard.' });
+      setFeedback({ tone: 'success', msg: t('settings.domains.copiedTxt') });
     } catch {
-      setFeedback({ tone: 'error', msg: 'Clipboard access unavailable.' });
+      setFeedback({ tone: 'error', msg: t('settings.domains.clipboardUnavailable') });
     }
   }
 
@@ -98,7 +98,7 @@ export function DomainsPage() {
     return (
       <div className="space-y-4">
         <PageHeader title={t('settings.domains.title')} description={t('settings.domains.subtitle')} />
-        <InlineBanner tone="error" message="You do not have store management permission to view or edit custom domains." />
+        <InlineBanner tone="error" message={t('settings.domains.noAccessBanner')} />
       </div>
     );
   }
@@ -116,10 +116,8 @@ export function DomainsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Add domain</CardTitle>
-          <CardDescription>
-            Domains are globally unique across all tenants and require TXT verification before routing customer traffic.
-          </CardDescription>
+          <CardTitle>{t('settings.domains.addDomain')}</CardTitle>
+          <CardDescription>{t('settings.domains.addDomainDesc')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form
@@ -132,18 +130,19 @@ export function DomainsPage() {
             className="flex flex-col sm:flex-row gap-3 sm:items-end"
           >
             <div className="flex-1 space-y-1.5">
-              <Label htmlFor="domain-hostname">Hostname</Label>
+              <Label htmlFor="domain-hostname">{t('settings.domains.hostnameLabel')}</Label>
               <Input
                 id="domain-hostname"
+                dir="ltr"
                 className="font-mono text-sm"
                 value={newDomain}
                 onChange={(e) => setNewDomain(e.target.value)}
-                placeholder="shop.example.com"
+                placeholder={t('settings.domains.domainPlaceholder')}
                 required
               />
             </div>
             <Button type="submit" disabled={registerMutation.isPending}>
-              {registerMutation.isPending ? 'Registering…' : 'Register domain'}
+              {registerMutation.isPending ? t('settings.domains.registering') : t('settings.domains.registerDomain')}
             </Button>
           </form>
         </CardContent>
@@ -152,15 +151,20 @@ export function DomainsPage() {
       {activeChallenge && (
         <Card className="border-primary/40 bg-primary/5">
           <CardHeader>
-            <CardTitle>DNS verification challenge — {activeChallenge.domain}</CardTitle>
+            <CardTitle>
+              {t('settings.domains.challengeTitle', { domain: activeChallenge.domain })}
+            </CardTitle>
             <CardDescription>
-              Create this TXT record in your DNS provider, then click Verify DNS below. Expires{' '}
-              {formatDateTime(activeChallenge.challenge.expires_at, store.time_zone)}.
+              {t('settings.domains.challengeDesc', {
+                date: formatDateTime(activeChallenge.challenge.expires_at, store.time_zone),
+              })}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs font-mono">
             <div className="flex items-center justify-between gap-3 rounded border border-border bg-card px-3 py-2">
-              <span className="truncate">Host / Name: {activeChallenge.challenge.txt_record_name}</span>
+              <bdi dir="ltr" className="truncate">
+                {t('settings.domains.hostNameLabel', { value: activeChallenge.challenge.txt_record_name })}
+              </bdi>
               <Button
                 size="sm"
                 variant="ghost"
@@ -170,7 +174,9 @@ export function DomainsPage() {
               </Button>
             </div>
             <div className="flex items-center justify-between gap-3 rounded border border-border bg-card px-3 py-2">
-              <span className="truncate">TXT Value: {activeChallenge.challenge.txt_record_value}</span>
+              <bdi dir="ltr" className="truncate">
+                {t('settings.domains.txtValueLabel', { value: activeChallenge.challenge.txt_record_value })}
+              </bdi>
               <Button
                 size="sm"
                 variant="ghost"
@@ -186,28 +192,30 @@ export function DomainsPage() {
       {query.isLoading ? (
         <LoadingRows rows={3} />
       ) : query.isError ? (
-        <InlineBanner tone="error" message={query.error instanceof Error ? query.error.message : 'Unable to load domains.'} />
+        <InlineBanner tone="error" message={localizeApiError(query.error, t, 'settings.domains.loadFailed')} />
       ) : domains.length === 0 ? (
         <EmptyState
-          title="No domains connected"
-          description="Register a hostname above to obtain your DNS TXT verification record."
+          title={t('settings.domains.emptyTitle')}
+          description={t('settings.domains.emptyDesc')}
         />
       ) : (
         <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Hostname</TableHead>
-                <TableHead>Verification</TableHead>
-                <TableHead>Primary</TableHead>
-                <TableHead>Verified at</TableHead>
-                <TableHead className="text-end">Actions</TableHead>
+                <TableHead>{t('settings.domains.colHostname')}</TableHead>
+                <TableHead>{t('settings.domains.colVerification')}</TableHead>
+                <TableHead>{t('settings.domains.colPrimary')}</TableHead>
+                <TableHead>{t('settings.domains.colVerifiedAt')}</TableHead>
+                <TableHead className="text-end">{t('settings.domains.colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {domains.map((dom) => (
                 <TableRow key={dom.id}>
-                  <TableCell className="font-mono text-xs font-medium">{dom.domain}</TableCell>
+                  <TableCell className="font-mono text-xs font-medium">
+                    <bdi dir="ltr">{dom.domain}</bdi>
+                  </TableCell>
                   <TableCell>
                     <Badge
                       variant={
@@ -218,18 +226,22 @@ export function DomainsPage() {
                             : 'warning'
                       }
                     >
-                      {dom.verification_status}
+                      {dom.verification_status === 'verified'
+                        ? t('common.states.verified')
+                        : dom.verification_status === 'failed'
+                          ? t('common.states.failed')
+                          : t('common.states.pending')}
                     </Badge>
                   </TableCell>
                   <TableCell>
                     {dom.is_primary ? (
-                      <Badge variant="default">Primary</Badge>
+                      <Badge variant="default">{t('settings.domains.primaryBadge')}</Badge>
                     ) : (
-                      <span className="text-xs text-muted-foreground">Secondary</span>
+                      <span className="text-xs text-muted-foreground">{t('settings.domains.secondaryBadge')}</span>
                     )}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {dom.verified_at ? formatDateTime(dom.verified_at, store.time_zone) : 'Pending'}
+                    {dom.verified_at ? formatDateTime(dom.verified_at, store.time_zone) : t('settings.domains.pendingLabel')}
                   </TableCell>
                   <TableCell className="text-end">
                     <div className="inline-flex items-center gap-1.5">
@@ -242,12 +254,12 @@ export function DomainsPage() {
                             onClick={() => verifyMutation.mutate(dom.id)}
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            Verify DNS
+                            {t('settings.domains.verifyDns')}
                           </Button>
                           <Button
                             size="sm"
                             variant="ghost"
-                            title="Regenerate DNS challenge"
+                            title={t('settings.domains.regenerateTitle')}
                             disabled={updateMutation.isPending}
                             onClick={() =>
                               updateMutation.mutate({ id: dom.id, payload: { regenerate_verification: true } })
@@ -265,13 +277,13 @@ export function DomainsPage() {
                           onClick={() => updateMutation.mutate({ id: dom.id, payload: { is_primary: true } })}
                         >
                           <Star className="h-3.5 w-3.5" />
-                          Make primary
+                          {t('settings.domains.makePrimary')}
                         </Button>
                       )}
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`Delete domain ${dom.domain}`}
+                        aria-label={t('settings.domains.deleteAria', { domain: dom.domain })}
                         onClick={() => setDeleteTarget(dom)}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -288,9 +300,9 @@ export function DomainsPage() {
       <ConfirmActionDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={`Remove ${deleteTarget?.domain ?? 'domain'}?`}
-        description="Traffic hitting this hostname will immediately stop resolving to your storefront."
-        confirmLabel="Remove domain"
+        title={t('settings.domains.removeTitle', { domain: deleteTarget?.domain ?? 'domain' })}
+        description={t('settings.domains.removeDesc')}
+        confirmLabel={t('settings.domains.removeDomainBtn')}
         busy={deleteMutation.isPending}
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
       />

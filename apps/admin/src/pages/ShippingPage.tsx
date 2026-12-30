@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
-import { formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { ShippingMethod, ShippingZone } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -45,6 +45,7 @@ function splitCsvRaw(input: string): string[] {
 
 export function ShippingPage() {
   const { store, canManage } = useStoreSession();
+  const { t, formatMoney } = useI18n();
   const qc = useQueryClient();
 
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
@@ -107,9 +108,9 @@ export function ShippingPage() {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'pricing-settings'] });
-      setFeedback({ tone: 'success', msg: 'Shipping weight policy updated.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.shipping.policyUpdated') });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Save failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('common.errors.generic') }),
   });
 
   const saveZoneMutation = useMutation({
@@ -119,9 +120,9 @@ export function ShippingPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'shipping-zones'] });
       setZoneOpen(false);
       setEditingZone(null);
-      setFeedback({ tone: 'success', msg: 'Shipping zone saved.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.shipping.zoneSaved') });
     },
-    onError: (err) => setZoneError(err instanceof Error ? err.message : 'Unable to save shipping zone.'),
+    onError: (err) => setZoneError(err instanceof Error ? err.message : t('commerce.marketing.shipping.zoneSaveFailed')),
   });
 
   const deleteZoneMutation = useMutation({
@@ -130,11 +131,11 @@ export function ShippingPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'shipping-zones'] });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'shipping-methods'] });
       setDeleteZoneTarget(null);
-      setFeedback({ tone: 'success', msg: 'Shipping zone deleted.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.shipping.zoneDeleted') });
     },
     onError: (err) => {
       setDeleteZoneTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Delete failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('common.errors.generic') });
     },
   });
 
@@ -145,9 +146,9 @@ export function ShippingPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'shipping-methods'] });
       setMethodOpen(false);
       setEditingMethod(null);
-      setFeedback({ tone: 'success', msg: 'Shipping method saved.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.shipping.methodSaved') });
     },
-    onError: (err) => setMethodError(err instanceof Error ? err.message : 'Unable to save method.'),
+    onError: (err) => setMethodError(err instanceof Error ? err.message : t('commerce.marketing.shipping.methodSaveFailed')),
   });
 
   const deleteMethodMutation = useMutation({
@@ -155,11 +156,11 @@ export function ShippingPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'shipping-methods'] });
       setDeleteMethodTarget(null);
-      setFeedback({ tone: 'success', msg: 'Shipping method deleted.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.shipping.methodDeleted') });
     },
     onError: (err) => {
       setDeleteMethodTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Delete failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('common.errors.generic') });
     },
   });
 
@@ -195,7 +196,7 @@ export function ShippingPage() {
     setZoneError('');
     const countries = splitCsvUpper(zCountries);
     if (!zName.trim() || countries.length === 0) {
-      setZoneError('Zone name and at least one ISO country code (e.g., US, CA) are required.');
+      setZoneError(t('commerce.marketing.shipping.zoneRequired'));
       return;
     }
     saveZoneMutation.mutate({
@@ -247,7 +248,7 @@ export function ShippingPage() {
     e.preventDefault();
     setMethodError('');
     if (!mName.trim() || !mZoneId) {
-      setMethodError('Select a shipping zone and enter a method name.');
+      setMethodError(t('commerce.marketing.shipping.methodRequired'));
       return;
     }
     const baseConditions: Record<string, unknown> = editingMethod?.conditions
@@ -305,18 +306,18 @@ export function ShippingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Shipping"
-        description="Configure destination shipping zones, flat/weight/threshold rates, and missing-weight calculation rules."
+        title={t('commerce.marketing.shipping.title')}
+        description={t('commerce.marketing.shipping.subtitleFull')}
         actions={
           canManage ? (
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={openNewZone}>
                 <Plus className="h-4 w-4" />
-                Add zone
+                {t('commerce.marketing.shipping.addZone')}
               </Button>
               <Button size="sm" disabled={zones.length === 0} onClick={() => openNewMethod()}>
                 <Plus className="h-4 w-4" />
-                Add method
+                {t('commerce.marketing.shipping.addMethodShort')}
               </Button>
             </div>
           ) : undefined
@@ -327,8 +328,8 @@ export function ShippingPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Weight calculation policy</CardTitle>
-          <CardDescription>Controls how weight-based shipping handles items without an explicit gram weight.</CardDescription>
+          <CardTitle>{t('commerce.marketing.shipping.weightPolicyTitle')}</CardTitle>
+          <CardDescription>{t('commerce.marketing.shipping.weightPolicyDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {settingsQuery.isError && (
@@ -336,14 +337,14 @@ export function ShippingPage() {
               tone="error"
               message={
                 settingsQuery.error instanceof Error
-                  ? `Could not load current weight policy: ${settingsQuery.error.message}. Saving is disabled to prevent overwriting existing settings.`
-                  : 'Could not load current weight policy. Saving is disabled to prevent overwriting existing settings.'
+                  ? t('commerce.marketing.shipping.policyErrorMsg', { msg: settingsQuery.error.message })
+                  : t('commerce.marketing.shipping.policyErrorGeneric')
               }
             />
           )}
           <div className="flex flex-col sm:flex-row gap-4 sm:items-end">
           <div className="space-y-1.5 sm:w-56">
-            <Label htmlFor="missing-weight-policy">Missing weight behavior</Label>
+            <Label htmlFor="missing-weight-policy">{t('commerce.marketing.shipping.missingWeightBehavior')}</Label>
             <Select
               disabled={!canManage || settingsQuery.isLoading || settingsQuery.isError}
               value={missingPolicy}
@@ -353,15 +354,15 @@ export function ShippingPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="zero">Treat missing as 0g</SelectItem>
-                <SelectItem value="default">Use fallback weight</SelectItem>
-                <SelectItem value="reject">Reject weight-based quote</SelectItem>
+                <SelectItem value="zero">{t('commerce.marketing.shipping.policyZero')}</SelectItem>
+                <SelectItem value="default">{t('commerce.marketing.shipping.policyDefault')}</SelectItem>
+                <SelectItem value="reject">{t('commerce.marketing.shipping.policyReject')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           {missingPolicy === 'default' && (
             <div className="space-y-1.5 sm:w-44">
-              <Label htmlFor="default-weight-grams">Fallback weight (g)</Label>
+              <Label htmlFor="default-weight-grams">{t('commerce.marketing.shipping.fallbackWeight')}</Label>
               <Input
                 id="default-weight-grams"
                 type="number"
@@ -378,7 +379,7 @@ export function ShippingPage() {
               disabled={settingsMutation.isPending || settingsQuery.isLoading || settingsQuery.isError}
               onClick={() => settingsMutation.mutate()}
             >
-              {settingsMutation.isPending ? 'Saving…' : 'Save policy'}
+              {settingsMutation.isPending ? t('common.actions.saving') : t('commerce.marketing.shipping.savePolicy')}
             </Button>
           )}
           </div>
@@ -386,51 +387,53 @@ export function ShippingPage() {
       </Card>
 
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold">Shipping zones</h2>
+        <h2 className="text-sm font-semibold">{t('commerce.marketing.shipping.zonesHeading')}</h2>
         {zonesQuery.isLoading ? (
           <LoadingRows rows={3} />
         ) : zonesQuery.isError ? (
-          <InlineBanner tone="error" message={zonesQuery.error instanceof Error ? zonesQuery.error.message : 'Unable to load zones.'} />
+          <InlineBanner tone="error" message={zonesQuery.error instanceof Error ? zonesQuery.error.message : t('commerce.marketing.shipping.zonesLoadFailed')} />
         ) : zones.length === 0 ? (
           <EmptyState
-            title="No shipping zones configured"
-            description="Create a zone for countries or regions you deliver to so checkout can resolve shipping options."
+            title={t('commerce.marketing.shipping.noZonesTitle')}
+            description={t('commerce.marketing.shipping.noZonesDesc')}
           />
         ) : (
           <Card>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Zone</TableHead>
-                  <TableHead>Countries</TableHead>
-                  <TableHead>Regions / Postal</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  {canManage && <TableHead className="text-end">Actions</TableHead>}
+                  <TableHead>{t('commerce.marketing.shipping.colZone')}</TableHead>
+                  <TableHead>{t('commerce.marketing.shipping.colCountries')}</TableHead>
+                  <TableHead>{t('commerce.marketing.shipping.colRegionsPostal')}</TableHead>
+                  <TableHead>{t('commerce.marketing.shipping.colPriority')}</TableHead>
+                  <TableHead>{t('commerce.marketing.shipping.colStatus')}</TableHead>
+                  {canManage && <TableHead className="text-end">{t('commerce.marketing.shipping.colActions')}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {zones.map((z) => (
                   <TableRow key={z.id}>
                     <TableCell className="font-medium">{z.name}</TableCell>
-                    <TableCell className="font-mono text-xs">{(z.countries ?? []).join(', ')}</TableCell>
+                    <TableCell className="font-mono text-xs" dir="ltr">{(z.countries ?? []).join(', ')}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {[...(z.regions ?? []), ...(z.postal_patterns ?? [])].join(', ') || 'All regions'}
+                      {[...(z.regions ?? []), ...(z.postal_patterns ?? [])].join(', ') || t('commerce.marketing.shipping.allRegions')}
                     </TableCell>
                     <TableCell className="tabular-nums text-xs">{z.priority}</TableCell>
                     <TableCell>
-                      <Badge variant={z.enabled ? 'success' : 'outline'}>{z.enabled ? 'Enabled' : 'Disabled'}</Badge>
+                      <Badge variant={z.enabled ? 'success' : 'outline'}>
+                        {z.enabled ? t('common.states.enabled') : t('common.states.disabled')}
+                      </Badge>
                     </TableCell>
                     {canManage && (
                       <TableCell className="text-end">
                         <div className="inline-flex items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openEditZone(z)}>
-                            Edit
+                            {t('common.actions.edit')}
                           </Button>
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label={`Delete zone ${z.name}`}
+                            aria-label={`${t('common.actions.delete')} ${z.name}`}
                             onClick={() => setDeleteZoneTarget(z)}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -447,30 +450,30 @@ export function ShippingPage() {
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold">Shipping methods</h2>
+        <h2 className="text-sm font-semibold">{t('commerce.marketing.shipping.methodsHeading')}</h2>
         {methodsQuery.isLoading ? (
           <LoadingRows rows={3} />
         ) : methodsQuery.isError ? (
           <InlineBanner
             tone="error"
-            message={methodsQuery.error instanceof Error ? methodsQuery.error.message : 'Unable to load shipping methods.'}
+            message={methodsQuery.error instanceof Error ? methodsQuery.error.message : t('commerce.marketing.shipping.methodsLoadFailed')}
           />
         ) : methods.length === 0 ? (
           <EmptyState
-            title="No shipping methods configured"
-            description="Attach flat-rate, free, weight-based, or minimum-order-free shipping rates to a zone."
+            title={t('commerce.marketing.shipping.noMethodsTitle')}
+            description={t('commerce.marketing.shipping.noMethodsDesc')}
           />
         ) : (
           <Card>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Zone</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead className="text-end">Base price</TableHead>
-                  <TableHead>Status</TableHead>
-                  {canManage && <TableHead className="text-end">Actions</TableHead>}
+                  <TableHead>{t('commerce.marketing.shipping.colMethod')}</TableHead>
+                  <TableHead>{t('commerce.marketing.shipping.colZone')}</TableHead>
+                  <TableHead>{t('commerce.marketing.shipping.colType')}</TableHead>
+                  <TableHead className="text-end">{t('commerce.marketing.shipping.colBasePrice')}</TableHead>
+                  <TableHead>{t('commerce.marketing.shipping.colStatus')}</TableHead>
+                  {canManage && <TableHead className="text-end">{t('commerce.marketing.shipping.colActions')}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -481,23 +484,25 @@ export function ShippingPage() {
                       {m.description && <div className="text-xs text-muted-foreground">{m.description}</div>}
                     </TableCell>
                     <TableCell className="text-xs">{zoneById.get(m.zone_id)?.name ?? m.zone_id}</TableCell>
-                    <TableCell className="text-xs font-mono">{m.method_type}</TableCell>
+                    <TableCell className="text-xs font-mono" dir="ltr">{m.method_type}</TableCell>
                     <TableCell className="text-end tabular-nums">
                       {formatMoney(m.price, m.currency_code || store.currency_code)}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={m.enabled ? 'success' : 'outline'}>{m.enabled ? 'Enabled' : 'Disabled'}</Badge>
+                      <Badge variant={m.enabled ? 'success' : 'outline'}>
+                        {m.enabled ? t('common.states.enabled') : t('common.states.disabled')}
+                      </Badge>
                     </TableCell>
                     {canManage && (
                       <TableCell className="text-end">
                         <div className="inline-flex items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openEditMethod(m)}>
-                            Edit
+                            {t('common.actions.edit')}
                           </Button>
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label={`Delete method ${m.name}`}
+                            aria-label={`${t('common.actions.delete')} ${m.name}`}
                             onClick={() => setDeleteMethodTarget(m)}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -516,64 +521,71 @@ export function ShippingPage() {
       <Dialog open={zoneOpen} onOpenChange={setZoneOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingZone ? `Edit ${editingZone.name}` : 'New shipping zone'}</DialogTitle>
-            <DialogDescription>Overlapping identical zone scopes are rejected by the backend.</DialogDescription>
+            <DialogTitle>
+              {editingZone
+                ? t('commerce.marketing.shipping.editTitle', { name: editingZone.name })
+                : t('commerce.marketing.shipping.newZoneTitle')}
+            </DialogTitle>
+            <DialogDescription>{t('commerce.marketing.shipping.zoneDialogDesc')}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleZoneSubmit} className="space-y-4">
             {zoneError && <InlineBanner tone="error" message={zoneError} />}
             <div className="space-y-1.5">
-              <Label htmlFor="zone-name">Zone name</Label>
+              <Label htmlFor="zone-name">{t('commerce.marketing.shipping.zoneName')}</Label>
               <Input id="zone-name" value={zName} onChange={(e) => setZName(e.target.value)} required />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="zone-countries">ISO country codes (comma-separated)</Label>
+              <Label htmlFor="zone-countries">{t('commerce.marketing.shipping.isoCountriesLabel')}</Label>
               <Input
                 id="zone-countries"
+                dir="ltr"
                 className="font-mono text-xs uppercase"
                 value={zCountries}
                 onChange={(e) => setZCountries(e.target.value)}
-                placeholder="US, CA"
+                placeholder="TN, FR"
                 required
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="zone-regions">Regions (optional)</Label>
+                <Label htmlFor="zone-regions">{t('commerce.marketing.shipping.regionsOptional')}</Label>
                 <Input
                   id="zone-regions"
+                  dir="ltr"
                   className="font-mono text-xs uppercase"
                   value={zRegions}
                   onChange={(e) => setZRegions(e.target.value)}
-                  placeholder="CA, NY"
+                  placeholder="TUN, SFX"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="zone-postals">Postal patterns</Label>
+                <Label htmlFor="zone-postals">{t('commerce.marketing.shipping.postalPatterns')}</Label>
                 <Input
                   id="zone-postals"
+                  dir="ltr"
                   className="font-mono text-xs"
                   value={zPostals}
                   onChange={(e) => setZPostals(e.target.value)}
-                  placeholder="90*, 10001"
+                  placeholder="100*, 3000"
                 />
               </div>
             </div>
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1.5 w-28">
-                <Label htmlFor="zone-prio">Priority</Label>
+                <Label htmlFor="zone-prio">{t('commerce.marketing.shipping.priority')}</Label>
                 <Input id="zone-prio" type="number" value={zPriority} onChange={(e) => setZPriority(e.target.value)} />
               </div>
               <label className="flex items-center gap-2 text-sm cursor-pointer pt-5">
                 <Switch checked={zEnabled} onCheckedChange={setZEnabled} />
-                Enabled
+                {t('common.states.enabled')}
               </label>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setZoneOpen(false)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={saveZoneMutation.isPending}>
-                {saveZoneMutation.isPending ? 'Saving…' : 'Save zone'}
+                {saveZoneMutation.isPending ? t('common.actions.saving') : t('commerce.marketing.shipping.saveZone')}
               </Button>
             </DialogFooter>
           </form>
@@ -583,17 +595,21 @@ export function ShippingPage() {
       <Dialog open={methodOpen} onOpenChange={setMethodOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editingMethod ? `Edit ${editingMethod.name}` : 'New shipping method'}</DialogTitle>
+            <DialogTitle>
+              {editingMethod
+                ? t('commerce.marketing.shipping.editTitle', { name: editingMethod.name })
+                : t('commerce.marketing.shipping.newMethodTitle')}
+            </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleMethodSubmit} className="space-y-4">
             {methodError && <InlineBanner tone="error" message={methodError} />}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="m-zone">Shipping zone</Label>
+                <Label htmlFor="m-zone">{t('commerce.marketing.shipping.colZone')}</Label>
                 <Select disabled={Boolean(editingMethod)} value={mZoneId} onValueChange={setMZoneId}>
                   <SelectTrigger id="m-zone">
-                    <SelectValue placeholder="Select zone" />
+                    <SelectValue placeholder={t('commerce.marketing.shipping.selectZone')} />
                   </SelectTrigger>
                   <SelectContent>
                     {zones.map((z) => (
@@ -605,7 +621,7 @@ export function ShippingPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="m-type">Method type</Label>
+                <Label htmlFor="m-type">{t('commerce.marketing.shipping.methodType')}</Label>
                 <Select
                   disabled={Boolean(editingMethod)}
                   value={mType}
@@ -615,10 +631,10 @@ export function ShippingPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="flat_rate">Flat rate</SelectItem>
-                    <SelectItem value="free">Free shipping</SelectItem>
-                    <SelectItem value="weight_based">Weight-based</SelectItem>
-                    <SelectItem value="min_order_free">Min order free</SelectItem>
+                    <SelectItem value="flat_rate">{t('commerce.marketing.shipping.flatRate')}</SelectItem>
+                    <SelectItem value="free">{t('commerce.marketing.shipping.freeShipping')}</SelectItem>
+                    <SelectItem value="weight_based">{t('commerce.marketing.shipping.weightBased')}</SelectItem>
+                    <SelectItem value="min_order_free">{t('commerce.marketing.shipping.minOrderFree')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -626,13 +642,14 @@ export function ShippingPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="m-name">Name</Label>
+                <Label htmlFor="m-name">{t('commerce.marketing.shipping.methodName')}</Label>
                 <Input id="m-name" value={mName} onChange={(e) => setMName(e.target.value)} required />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="m-price">Base price ({store.currency_code})</Label>
+                <Label htmlFor="m-price">{t('commerce.marketing.shipping.basePriceWithCurrency', { currency: store.currency_code })}</Label>
                 <Input
                   id="m-price"
+                  dir="ltr"
                   disabled={mType === 'free'}
                   value={mType === 'free' ? '0.00' : mPrice}
                   onChange={(e) => setMPrice(e.target.value)}
@@ -641,15 +658,16 @@ export function ShippingPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="m-desc">Customer description (optional)</Label>
+              <Label htmlFor="m-desc">{t('commerce.marketing.shipping.customerDescOptional')}</Label>
               <Input id="m-desc" value={mDesc} onChange={(e) => setMDesc(e.target.value)} />
             </div>
 
             {mType === 'min_order_free' && (
               <div className="space-y-1.5">
-                <Label htmlFor="m-min-order">Free above order subtotal ({store.currency_code})</Label>
+                <Label htmlFor="m-min-order">{t('commerce.marketing.shipping.freeAboveSubtotal', { currency: store.currency_code })}</Label>
                 <Input
                   id="m-min-order"
+                  dir="ltr"
                   value={mMinOrder}
                   onChange={(e) => setMMinOrder(e.target.value)}
                   placeholder="100.00"
@@ -660,7 +678,7 @@ export function ShippingPage() {
             {mType === 'weight_based' && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="m-base-w">Included base grams</Label>
+                  <Label htmlFor="m-base-w">{t('commerce.marketing.shipping.includedBaseGrams')}</Label>
                   <Input
                     id="m-base-w"
                     type="number"
@@ -671,29 +689,29 @@ export function ShippingPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="m-per-kg">Price per extra kg</Label>
-                  <Input id="m-per-kg" value={mPerKg} onChange={(e) => setMPerKg(e.target.value)} placeholder="4.50" />
+                  <Label htmlFor="m-per-kg">{t('commerce.marketing.shipping.pricePerExtraKg')}</Label>
+                  <Input id="m-per-kg" dir="ltr" value={mPerKg} onChange={(e) => setMPerKg(e.target.value)} placeholder="4.50" />
                 </div>
               </div>
             )}
 
             <div className="flex items-center justify-between">
               <div className="space-y-1.5 w-28">
-                <Label htmlFor="m-sort">Sort order</Label>
+                <Label htmlFor="m-sort">{t('commerce.marketing.shipping.sortOrder')}</Label>
                 <Input id="m-sort" type="number" value={mSortOrder} onChange={(e) => setMSortOrder(e.target.value)} />
               </div>
               <label className="flex items-center gap-2 text-sm cursor-pointer pt-5">
                 <Switch checked={mEnabled} onCheckedChange={setMEnabled} />
-                Enabled
+                {t('common.states.enabled')}
               </label>
             </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setMethodOpen(false)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={saveMethodMutation.isPending}>
-                {saveMethodMutation.isPending ? 'Saving…' : 'Save method'}
+                {saveMethodMutation.isPending ? t('common.actions.saving') : t('commerce.marketing.shipping.saveMethod')}
               </Button>
             </DialogFooter>
           </form>
@@ -703,9 +721,9 @@ export function ShippingPage() {
       <ConfirmActionDialog
         open={Boolean(deleteZoneTarget)}
         onOpenChange={(open) => !open && setDeleteZoneTarget(null)}
-        title={`Delete zone ${deleteZoneTarget?.name ?? ''}?`}
-        description="Deleting this zone removes associated shipping methods from checkout."
-        confirmLabel="Delete zone"
+        title={t('commerce.marketing.shipping.deleteZoneTitle', { name: deleteZoneTarget?.name ?? '' })}
+        description={t('commerce.marketing.shipping.deleteZoneDesc')}
+        confirmLabel={t('commerce.marketing.shipping.deleteZoneBtn')}
         busy={deleteZoneMutation.isPending}
         onConfirm={() => deleteZoneTarget && deleteZoneMutation.mutate(deleteZoneTarget.id)}
       />
@@ -713,9 +731,9 @@ export function ShippingPage() {
       <ConfirmActionDialog
         open={Boolean(deleteMethodTarget)}
         onOpenChange={(open) => !open && setDeleteMethodTarget(null)}
-        title={`Delete method ${deleteMethodTarget?.name ?? ''}?`}
-        description="Customers will no longer see this shipping rate at checkout."
-        confirmLabel="Delete method"
+        title={t('commerce.marketing.shipping.deleteMethodTitle', { name: deleteMethodTarget?.name ?? '' })}
+        description={t('commerce.marketing.shipping.deleteMethodDesc')}
+        confirmLabel={t('commerce.marketing.shipping.deleteMethodBtn')}
         busy={deleteMethodMutation.isPending}
         onConfirm={() => deleteMethodTarget && deleteMethodMutation.mutate(deleteMethodTarget.id)}
       />

@@ -5,6 +5,7 @@ import { adminApi } from '@/lib/admin-api';
 import { ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import { Button } from '@/components/ui/button';
 
 const COOLDOWN_SECONDS = 60;
@@ -51,7 +52,7 @@ export function EmailVerificationBanner() {
         });
         return;
       }
-      setFeedback({ tone: 'error', text: err instanceof ApiError ? err.message : t('common.auth.resendFailed') });
+      setFeedback({ tone: 'error', text: localizeApiError(err, t, 'common.auth.resendFailed') });
     } finally {
       setSending(false);
     }

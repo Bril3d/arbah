@@ -1,4 +1,4 @@
-import { formatMoney } from '@/lib/format';
+import { useI18n } from '@/i18n';
 import type { StatusBucket } from '@/lib/analytics-types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { InlineBanner, LoadingRows } from '@/components/shared/ui-states';
@@ -34,6 +34,7 @@ export function StatusBreakdownCard({
   isLoading: boolean;
   isError: boolean;
 }) {
+  const { t, formatMoney } = useI18n();
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -44,7 +45,7 @@ export function StatusBreakdownCard({
         {isLoading ? (
           <LoadingRows rows={5} />
         ) : isError ? (
-          <InlineBanner tone="error" message="Unable to load status breakdown." />
+          <InlineBanner tone="error" message={t('commerce.overview.chartsExtended.statusLoadError')} />
         ) : (
           <div className="space-y-3">
             {buckets.map((b) => {
@@ -52,8 +53,10 @@ export function StatusBreakdownCard({
               return (
                 <div key={b.status} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium capitalize text-foreground">
-                      {b.status.replace(/_/g, ' ')}
+                    <span className="font-medium text-foreground">
+                      {t(`commerce.orders.statuses.${b.status}`) !== `commerce.orders.statuses.${b.status}`
+                        ? t(`commerce.orders.statuses.${b.status}`)
+                        : b.status.replace(/_/g, ' ')}
                     </span>
                     <span className="tabular-nums text-muted-foreground">
                       {b.count} · {formatMoney(b.value, currency)} ({pct}%)

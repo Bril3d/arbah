@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Loader2, RefreshCw, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
-import { formatBytes, formatDateTime } from '@/lib/format';
+import { formatBytes } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { MediaAsset } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -42,30 +43,6 @@ export function getEffectiveMediaStatus(asset: MediaAsset): 'pending' | 'process
   return asset.upload_status;
 }
 
-function getProcessingMessage(asset: MediaAsset): string {
-  if (asset.processing_job_status === 'pending') {
-    return 'Queued for responsive WebP optimization…';
-  }
-  return 'Generating responsive WebP variants…';
-}
-
-function getFailureMessage(asset: MediaAsset): string {
-  if (asset.processing_error) return asset.processing_error;
-  if (asset.processing_job_status === 'missing') {
-    return 'Background processing job is missing. Retry to requeue.';
-  }
-  if (asset.processing_job_status === 'dead_letter') {
-    return 'Background processing exceeded maximum attempts. Retry to requeue.';
-  }
-  if (asset.processing_job_status === 'cancelled') {
-    return 'Background processing job was cancelled. Retry to requeue.';
-  }
-  if (asset.processing_job_status === 'failed') {
-    return 'Background processing failed. Retry to requeue.';
-  }
-  return 'Upload verification or processing failed.';
-}
-
 function canRetryAsset(asset: MediaAsset): boolean {
   const effective = getEffectiveMediaStatus(asset);
   if (effective !== 'failed') return false;
@@ -74,6 +51,7 @@ function canRetryAsset(asset: MediaAsset): boolean {
 
 export function MediaLibraryPage() {
   const { store, canManage } = useStoreSession();
+  const { t, formatDateTime } = useI18n();
   const qc = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -102,9 +80,9 @@ export function MediaLibraryPage() {
     mutationFn: (id: string) => adminApi.retryMedia(store.id, id),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'media'] });
-      setFeedback({ tone: 'success', msg: 'Media optimization re-queued.' });
+      setFeedback({ tone: 'success', msg: t('settings.media.requeuedToast') });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Retry failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('settings.media.retryFailed') }),
   });
 
   const altMutation = useMutation({
@@ -112,9 +90,9 @@ export function MediaLibraryPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'media'] });
       setEditTarget(null);
-      setFeedback({ tone: 'success', msg: 'Media alt text updated.' });
+      setFeedback({ tone: 'success', msg: t('settings.media.altUpdated') });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Update failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('settings.media.updateFailed') }),
   });
 
   const deleteMutation = useMutation({
@@ -122,11 +100,11 @@ export function MediaLibraryPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'media'] });
       setDeleteTarget(null);
-      setFeedback({ tone: 'success', msg: 'Media asset deleted from store library.' });
+      setFeedback({ tone: 'success', msg: t('settings.media.deletedToast') });
     },
     onError: (err) => {
       setDeleteTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Delete failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('settings.media.deleteFailed') });
     },
   });
 
@@ -138,13 +116,13 @@ export function MediaLibraryPage() {
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
       setFeedback({
         tone: 'error',
-        msg: 'Unsupported image type. Allowed formats: JPEG, PNG, WebP, or GIF.',
+        msg: t('settings.media.unsupportedType'),
       });
       e.target.value = '';
       return;
     }
     if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-      setFeedback({ tone: 'error', msg: 'File size must be between 1 byte and 10 MB.' });
+      setFeedback({ tone: 'error', msg: t('settings.media.invalidSize') });
       e.target.value = '';
       return;
     }
@@ -170,7 +148,7 @@ export function MediaLibraryPage() {
       });
 
       if (!uploadResp.ok) {
-        throw new Error(`Object storage upload failed (${uploadResp.status}).`);
+        throw new Error(t('settings.media.uploadFailedStatus', { status: uploadResp.status }));
       }
 
       const completed = await adminApi.completeUpload(store.id, authRes.media.id);
@@ -179,13 +157,13 @@ export function MediaLibraryPage() {
       if (completed.media.upload_status === 'processing') {
         setFeedback({
           tone: 'success',
-          msg: `${file.name} uploaded and queued for background optimization.`,
+          msg: t('settings.media.uploadedQueued', { name: file.name }),
         });
       } else {
-        setFeedback({ tone: 'success', msg: `${file.name} uploaded and verified.` });
+        setFeedback({ tone: 'success', msg: t('settings.media.uploadedVerified', { name: file.name }) });
       }
     } catch (err) {
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Upload failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('settings.media.uploadFailed') });
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -196,10 +174,32 @@ export function MediaLibraryPage() {
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
-      setFeedback({ tone: 'success', msg: 'Public object URL copied to clipboard.' });
+      setFeedback({ tone: 'success', msg: t('settings.media.urlCopied') });
     } catch {
-      setFeedback({ tone: 'error', msg: 'Clipboard access unavailable in this browser context.' });
+      setFeedback({ tone: 'error', msg: t('settings.media.clipboardUnavailable') });
     }
+  }
+
+  function localizedProcessingMsg(asset: MediaAsset): string {
+    return asset.processing_job_status === 'pending'
+      ? t('settings.media.queuedMsg')
+      : t('settings.media.optimizingMsg');
+  }
+
+  function localizedFailureMsg(asset: MediaAsset): string {
+    if (asset.processing_error) return asset.processing_error;
+    if (asset.processing_job_status === 'missing') return t('settings.media.jobMissing');
+    if (asset.processing_job_status === 'dead_letter') return t('settings.media.jobDeadLetter');
+    if (asset.processing_job_status === 'cancelled') return t('settings.media.jobCancelled');
+    if (asset.processing_job_status === 'failed') return t('settings.media.jobFailed');
+    return t('settings.media.genericFailed');
+  }
+
+  function statusLabel(status: 'pending' | 'processing' | 'ready' | 'failed'): string {
+    if (status === 'ready') return t('settings.media.statusReady');
+    if (status === 'processing') return t('settings.media.statusProcessing');
+    if (status === 'failed') return t('settings.media.statusFailed');
+    return t('settings.media.statusPending');
   }
 
   const assets = query.data?.media ?? [];
@@ -209,8 +209,8 @@ export function MediaLibraryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Media library"
-        description="Direct-to-object-storage uploads authorized by short-lived presigned URLs. No storage secrets are sent to the browser."
+        title={t('settings.media.title')}
+        description={t('settings.media.subtitleFull')}
       />
 
       {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
@@ -218,19 +218,17 @@ export function MediaLibraryPage() {
       {canManage && (
         <Card>
           <CardHeader>
-            <CardTitle>Upload store media</CardTitle>
-            <CardDescription>
-              JPEG, PNG, WebP, or GIF up to 10 MB. Files upload directly to S3/MinIO and are verified before becoming ready.
-            </CardDescription>
+            <CardTitle>{t('settings.media.uploadCardTitle')}</CardTitle>
+            <CardDescription>{t('settings.media.uploadCardDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
             <div className="flex-1 space-y-1.5">
-              <Label htmlFor="media-alt-upload">Default alt text (optional)</Label>
+              <Label htmlFor="media-alt-upload">{t('settings.media.defaultAltLabel')}</Label>
               <Input
                 id="media-alt-upload"
                 value={uploadAlt}
                 onChange={(e) => setUploadAlt(e.target.value)}
-                placeholder="Describe the image for storefront accessibility"
+                placeholder={t('settings.media.defaultAltPlaceholder')}
               />
             </div>
             <div>
@@ -247,7 +245,7 @@ export function MediaLibraryPage() {
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload className="h-4 w-4" />
-                {uploading ? 'Uploading…' : 'Choose image'}
+                {uploading ? t('settings.media.uploading') : t('settings.media.chooseImage')}
               </Button>
             </div>
           </CardContent>
@@ -263,15 +261,15 @@ export function MediaLibraryPage() {
               setPage(1);
             }}
           >
-            <SelectTrigger className="w-44" aria-label="Filter media upload status">
+            <SelectTrigger className="w-44" aria-label={t('settings.media.filterAria')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All states</SelectItem>
-              <SelectItem value="ready">Ready</SelectItem>
-              <SelectItem value="processing">Processing</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="failed">Failed</SelectItem>
+              <SelectItem value="all">{t('settings.media.allStates')}</SelectItem>
+              <SelectItem value="ready">{t('settings.media.statusReady')}</SelectItem>
+              <SelectItem value="processing">{t('settings.media.statusProcessing')}</SelectItem>
+              <SelectItem value="pending">{t('settings.media.statusPending')}</SelectItem>
+              <SelectItem value="failed">{t('settings.media.statusFailed')}</SelectItem>
             </SelectContent>
           </Select>
           <Button
@@ -282,27 +280,29 @@ export function MediaLibraryPage() {
             onClick={() => void query.refetch()}
           >
             <RefreshCw className={`h-3.5 w-3.5 me-1 ${query.isFetching ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('common.actions.refresh')}
           </Button>
         </div>
-        <span className="text-xs text-muted-foreground tabular-nums">{meta.total} assets</span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {t('settings.media.assetsCount', { count: meta.total })}
+        </span>
       </div>
 
       {query.isLoading ? (
         <LoadingRows rows={4} />
       ) : query.isError ? (
-        <InlineBanner tone="error" message={query.error instanceof Error ? query.error.message : 'Unable to load media.'} />
+        <InlineBanner tone="error" message={query.error instanceof Error ? query.error.message : t('settings.media.loadFailed')} />
       ) : assets.length === 0 ? (
         <EmptyState
-          title="No media assets"
-          description="Upload product or category images to build your store library."
+          title={t('settings.media.emptyTitle')}
+          description={t('settings.media.emptyDesc')}
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {assets.map((asset) => {
             const effectiveStatus = getEffectiveMediaStatus(asset);
             const showRetry = canManage && canRetryAsset(asset);
-            const failureMsg = effectiveStatus === 'failed' ? getFailureMessage(asset) : '';
+            const failureMsg = effectiveStatus === 'failed' ? localizedFailureMsg(asset) : '';
             return (
               <Card key={asset.id} className="overflow-hidden flex flex-col">
                 <div className="aspect-[4/3] bg-muted border-b border-border flex items-center justify-center overflow-hidden">
@@ -316,20 +316,22 @@ export function MediaLibraryPage() {
                   ) : effectiveStatus === 'processing' ? (
                     <div className="flex flex-col items-center gap-1.5 text-muted-foreground">
                       <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                      <span className="text-[11px] font-mono uppercase">
-                        {asset.processing_job_status === 'pending' ? 'Queued…' : 'Optimizing…'}
+                      <span className="text-[11px] font-mono">
+                        {asset.processing_job_status === 'pending'
+                          ? t('settings.media.queuedBadge')
+                          : t('settings.media.optimizingBadge')}
                       </span>
                     </div>
                   ) : effectiveStatus === 'failed' ? (
-                    <span className="text-xs text-destructive font-mono uppercase">failed</span>
+                    <span className="text-xs text-destructive font-mono">{t('settings.media.statusFailed')}</span>
                   ) : (
-                    <span className="text-xs text-muted-foreground font-mono uppercase">pending</span>
+                    <span className="text-xs text-muted-foreground font-mono">{t('settings.media.statusPending')}</span>
                   )}
                 </div>
                 <CardContent className="p-3.5 flex-1 flex flex-col justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-medium truncate" title={asset.original_filename}>
+                      <p className="text-xs font-medium truncate" title={asset.original_filename} dir="ltr">
                         {asset.original_filename}
                       </p>
                       <Badge
@@ -341,7 +343,7 @@ export function MediaLibraryPage() {
                               : 'warning'
                         }
                       >
-                        {effectiveStatus}
+                        {statusLabel(effectiveStatus)}
                       </Badge>
                     </div>
                     <p className="text-[11px] text-muted-foreground tabular-nums">
@@ -351,20 +353,25 @@ export function MediaLibraryPage() {
                     {effectiveStatus === 'ready' && (
                       <p className="text-[11px] text-muted-foreground tabular-nums">
                         {asset.variants && asset.variants.length > 0
-                          ? `${asset.variants.length} WebP variant${asset.variants.length === 1 ? '' : 's'} · ${formatBytes(
-                              asset.variants.reduce((sum, v) => sum + v.file_size_bytes, 0),
-                            )} total`
-                          : 'Original only'}
+                          ? asset.variants.length === 1
+                            ? t('settings.media.variantSingle', {
+                                size: formatBytes(asset.variants.reduce((sum, v) => sum + v.file_size_bytes, 0)),
+                              })
+                            : t('settings.media.variantsCount', {
+                                count: asset.variants.length,
+                                size: formatBytes(asset.variants.reduce((sum, v) => sum + v.file_size_bytes, 0)),
+                              })
+                          : t('settings.media.originalOnly')}
                       </p>
                     )}
                     {effectiveStatus === 'pending' && (
                       <p className="text-[11px] text-muted-foreground">
-                        Awaiting upload verification…
+                        {t('settings.media.awaitingVerification')}
                       </p>
                     )}
                     {effectiveStatus === 'processing' && (
                       <p className="text-[11px] text-muted-foreground">
-                        {getProcessingMessage(asset)}
+                        {localizedProcessingMsg(asset)}
                       </p>
                     )}
                     {effectiveStatus === 'failed' && (
@@ -373,7 +380,7 @@ export function MediaLibraryPage() {
                       </p>
                     )}
                     <p className="text-[11px] text-muted-foreground truncate">
-                      Alt: {asset.alt_text || 'None set'}
+                      {t('settings.media.altPrefix', { value: asset.alt_text || t('settings.media.noneSet') })}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       {formatDateTime(asset.created_at, store.time_zone)}
@@ -386,7 +393,7 @@ export function MediaLibraryPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          aria-label={`Copy URL for ${asset.original_filename}`}
+                          aria-label={`${t('settings.media.copyUrl')} ${asset.original_filename}`}
                           onClick={() => copyUrl(asset.url)}
                         >
                           <Copy className="h-3.5 w-3.5" />
@@ -397,11 +404,11 @@ export function MediaLibraryPage() {
                           size="sm"
                           variant="outline"
                           disabled={retryMutation.isPending}
-                          aria-label={`Retry processing ${asset.original_filename}`}
+                          aria-label={t('settings.media.retryProcessingAria', { name: asset.original_filename })}
                           onClick={() => retryMutation.mutate(asset.id)}
                         >
                           <RotateCcw className="h-3.5 w-3.5 me-1" />
-                          Retry
+                          {t('common.actions.retry')}
                         </Button>
                       )}
                       {canManage && (
@@ -413,7 +420,7 @@ export function MediaLibraryPage() {
                             setEditAlt(asset.alt_text ?? '');
                           }}
                         >
-                          Alt text
+                          {t('settings.media.altTextBtn')}
                         </Button>
                       )}
                     </div>
@@ -421,7 +428,7 @@ export function MediaLibraryPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`Delete ${asset.original_filename}`}
+                        aria-label={`${t('common.actions.delete')} ${asset.original_filename}`}
                         onClick={() => setDeleteTarget(asset)}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -438,11 +445,11 @@ export function MediaLibraryPage() {
       {totalPages > 1 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span className="tabular-nums">
-            Page {page} of {totalPages}
+            {t('settings.media.pageOf', { page, totalPages })}
           </span>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Previous
+              {t('common.actions.previous')}
             </Button>
             <Button
               variant="outline"
@@ -450,7 +457,7 @@ export function MediaLibraryPage() {
               disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
             >
-              Next
+              {t('common.actions.next')}
             </Button>
           </div>
         </div>
@@ -459,8 +466,8 @@ export function MediaLibraryPage() {
       <Dialog open={Boolean(editTarget)} onOpenChange={(open) => !open && setEditTarget(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit alt text</DialogTitle>
-            <DialogDescription>{editTarget?.original_filename}</DialogDescription>
+            <DialogTitle>{t('settings.media.editAltTitle')}</DialogTitle>
+            <DialogDescription dir="ltr">{editTarget?.original_filename}</DialogDescription>
           </DialogHeader>
           <form
             onSubmit={(e) => {
@@ -470,15 +477,15 @@ export function MediaLibraryPage() {
             className="space-y-4"
           >
             <div className="space-y-1.5">
-              <Label htmlFor="edit-media-alt">Alternative text</Label>
+              <Label htmlFor="edit-media-alt">{t('settings.media.altTextField')}</Label>
               <Input id="edit-media-alt" value={editAlt} onChange={(e) => setEditAlt(e.target.value)} />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={altMutation.isPending}>
-                {altMutation.isPending ? 'Saving…' : 'Save alt text'}
+                {altMutation.isPending ? t('common.actions.saving') : t('settings.media.saveAltText')}
               </Button>
             </DialogFooter>
           </form>
@@ -488,9 +495,9 @@ export function MediaLibraryPage() {
       <ConfirmActionDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={`Delete ${deleteTarget?.original_filename ?? 'media'}?`}
-        description="This removes the media metadata record and attempts to remove the underlying object from storage."
-        confirmLabel="Delete asset"
+        title={t('settings.media.deleteTitle', { name: deleteTarget?.original_filename ?? '' })}
+        description={t('settings.media.deleteDesc')}
+        confirmLabel={t('settings.media.deleteAssetBtn')}
         busy={deleteMutation.isPending}
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
       />

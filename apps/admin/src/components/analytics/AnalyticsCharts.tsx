@@ -9,7 +9,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { formatMoney } from '@/lib/format';
+import { useI18n } from '@/i18n';
+import { getLocaleBcp47, type SupportedLocale } from '@/i18n/config';
 import type {
   AnalyticsGranularity,
   CashFlowPoint,
@@ -20,11 +21,17 @@ import type {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, InlineBanner, LoadingRows } from '@/components/shared/ui-states';
 
-function formatBucketLabel(iso: string, tz: string, granularity: AnalyticsGranularity): string {
+function formatBucketLabel(
+  iso: string,
+  tz: string,
+  granularity: AnalyticsGranularity,
+  locale: SupportedLocale,
+): string {
+  const bcp47 = getLocaleBcp47(locale);
   try {
     const d = new Date(iso);
     if (granularity === 'hour') {
-      return new Intl.DateTimeFormat('en-US', {
+      return new Intl.DateTimeFormat(bcp47, {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
@@ -33,13 +40,13 @@ function formatBucketLabel(iso: string, tz: string, granularity: AnalyticsGranul
       }).format(d);
     }
     if (granularity === 'month') {
-      return new Intl.DateTimeFormat('en-US', {
+      return new Intl.DateTimeFormat(bcp47, {
         month: 'short',
         year: '2-digit',
         timeZone: tz || 'UTC',
       }).format(d);
     }
-    return new Intl.DateTimeFormat('en-US', {
+    return new Intl.DateTimeFormat(bcp47, {
       month: 'short',
       day: 'numeric',
       timeZone: tz || 'UTC',
@@ -66,8 +73,9 @@ export function RevenueTrendChart({
   isError: boolean;
   onRetry: () => void;
 }) {
+  const { t, locale, formatMoney } = useI18n();
   const chartData = points.map((p) => ({
-    label: formatBucketLabel(p.bucket_start, timeZone, granularity),
+    label: formatBucketLabel(p.bucket_start, timeZone, granularity, locale),
     grossSales: Number(p.gross_sales),
     collectedRevenue: Number(p.collected_revenue),
     pendingCOD: Number(p.pending_cod_amount),
@@ -82,24 +90,24 @@ export function RevenueTrendChart({
   return (
     <Card className="lg:col-span-2">
       <CardHeader className="pb-2">
-        <CardTitle>Revenue trend</CardTitle>
+        <CardTitle>{t('commerce.overview.chartsExtended.revenueTrendTitle')}</CardTitle>
         <CardDescription>
-          Gross sales vs collected cash vs unpaid COD awaiting collection ({currency})
+          {t('commerce.overview.chartsExtended.revenueTrendDesc', { currency })}
         </CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <LoadingRows rows={6} />
         ) : isError ? (
-          <InlineBanner tone="error" message="Unable to load revenue time series." />
+          <InlineBanner tone="error" message={t('commerce.overview.chartsExtended.revenueLoadError')} />
         ) : !hasAnySales ? (
           <div className="space-y-2 py-8 text-center">
             <EmptyState
-              title="No revenue in this period"
-              description="Zero-filled intervals are ready; orders placed in this window will plot here automatically."
+              title={t('commerce.overview.chartsExtended.noRevenueTitle')}
+              description={t('commerce.overview.chartsExtended.noRevenueDesc')}
             />
             <button type="button" onClick={onRetry} className="text-xs underline text-muted-foreground hover:text-foreground">
-              Refresh
+              {t('common.actions.refresh')}
             </button>
           </div>
         ) : (
@@ -124,9 +132,9 @@ export function RevenueTrendChart({
                 <Tooltip
                   formatter={(value, name) => {
                     const labelMap: Record<string, string> = {
-                      grossSales: 'Gross sales',
-                      collectedRevenue: 'Collected revenue',
-                      pendingCOD: 'Pending COD',
+                      grossSales: t('commerce.overview.chartsExtended.grossSales'),
+                      collectedRevenue: t('commerce.overview.chartsExtended.collectedRevenue'),
+                      pendingCOD: t('commerce.overview.chartsExtended.pendingCodShort'),
                     };
                     const key = String(name ?? '');
                     return [formatMoney(String(value ?? '0'), currency), labelMap[key] ?? key];
@@ -168,13 +176,13 @@ export function RevenueTrendChart({
         )}
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-slate-900" /> Gross sales
+            <span className="h-2.5 w-2.5 rounded-full bg-slate-900" /> {t('commerce.overview.chartsExtended.grossSales')}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> Collected revenue
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> {t('commerce.overview.chartsExtended.collectedRevenue')}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-600" /> Pending COD (uncollected)
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-600" /> {t('commerce.overview.chartsExtended.pendingCodLegend')}
           </span>
         </div>
       </CardContent>
@@ -195,27 +203,28 @@ export function OrderTrendChart({
   isLoading: boolean;
   isError: boolean;
 }) {
-  const chartData = trends.map((t) => ({
-    label: formatBucketLabel(t.bucket_start, timeZone, granularity),
-    confirmed: t.confirmed_orders,
-    pending: t.pending_orders,
-    cancelled: t.cancelled_orders,
+  const { t, locale } = useI18n();
+  const chartData = trends.map((p) => ({
+    label: formatBucketLabel(p.bucket_start, timeZone, granularity, locale),
+    confirmed: p.confirmed_orders,
+    pending: p.pending_orders,
+    cancelled: p.cancelled_orders,
   }));
   const hasAny = chartData.some((d) => d.confirmed > 0 || d.pending > 0 || d.cancelled > 0);
 
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle>Order trend</CardTitle>
-        <CardDescription>Confirmed, pending, and cancelled counts per bucket</CardDescription>
+        <CardTitle>{t('commerce.overview.chartsExtended.orderTrendTitle')}</CardTitle>
+        <CardDescription>{t('commerce.overview.chartsExtended.orderTrendDesc')}</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <LoadingRows rows={6} />
         ) : isError ? (
-          <InlineBanner tone="error" message="Unable to load order trend." />
+          <InlineBanner tone="error" message={t('commerce.overview.chartsExtended.orderLoadError')} />
         ) : !hasAny ? (
-          <EmptyState title="No orders in range" description="Order counts appear here once placed." />
+          <EmptyState title={t('commerce.overview.chartsExtended.noOrdersTitle')} description={t('commerce.overview.chartsExtended.noOrdersDesc')} />
         ) : (
           <div className="h-[280px] w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -243,9 +252,9 @@ export function OrderTrendChart({
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="confirmed" stackId="a" name="Confirmed" fill="#0f172a" />
-                <Bar dataKey="pending" stackId="a" name="Pending" fill="#d97706" />
-                <Bar dataKey="cancelled" stackId="a" name="Cancelled" fill="#e11d48" />
+                <Bar dataKey="confirmed" stackId="a" name={t('commerce.overview.chartsExtended.confirmed')} fill="#0f172a" />
+                <Bar dataKey="pending" stackId="a" name={t('commerce.overview.chartsExtended.pending')} fill="#d97706" />
+                <Bar dataKey="cancelled" stackId="a" name={t('commerce.overview.chartsExtended.cancelled')} fill="#e11d48" />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -270,8 +279,9 @@ export function CashFlowTrendChart({
   isLoading: boolean;
   isError: boolean;
 }) {
+  const { t, locale, formatMoney } = useI18n();
   const chartData = points.map((p) => ({
-    label: formatBucketLabel(p.bucket_start, timeZone, granularity),
+    label: formatBucketLabel(p.bucket_start, timeZone, granularity, locale),
     collections: Number(p.collections),
     refunds: Number(p.refunds),
     reversals: Number(p.reversals),
@@ -285,20 +295,20 @@ export function CashFlowTrendChart({
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle>Cash-flow trend (by transaction date)</CardTitle>
+        <CardTitle>{t('commerce.overview.chartsExtended.cashFlowTrendTitle')}</CardTitle>
         <CardDescription>
-          Actual collections, refunds, reversals, fees, and net cash retained by occurred_at ({currency})
+          {t('commerce.overview.chartsExtended.cashFlowTrendDesc', { currency })}
         </CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <LoadingRows rows={6} />
         ) : isError ? (
-          <InlineBanner tone="error" message="Unable to load cash-flow time series." />
+          <InlineBanner tone="error" message={t('commerce.overview.chartsExtended.cashFlowLoadError')} />
         ) : !hasAny ? (
           <EmptyState
-            title="No ledger transactions in this period"
-            description="Only recorded immutable ledger transactions appear here. Pre-ledger payments are not assigned fabricated dates."
+            title={t('commerce.overview.chartsExtended.noLedgerTitle')}
+            description={t('commerce.overview.chartsExtended.noLedgerDesc')}
           />
         ) : (
           <div className="h-[260px] w-full">
@@ -321,11 +331,11 @@ export function CashFlowTrendChart({
                 <Tooltip
                   formatter={(value, name) => {
                     const labelMap: Record<string, string> = {
-                      collections: 'Collected',
-                      refunds: 'Refunded',
-                      reversals: 'Reversed',
-                      fees: 'Fees',
-                      netCash: 'Net cash retained',
+                      collections: t('commerce.overview.chartsExtended.collected'),
+                      refunds: t('commerce.overview.chartsExtended.refunded'),
+                      reversals: t('commerce.overview.chartsExtended.reversed'),
+                      fees: t('commerce.overview.chartsExtended.fees'),
+                      netCash: t('commerce.overview.chartsExtended.netCashRetained'),
                     };
                     const key = String(name ?? '');
                     return [formatMoney(String(value ?? '0'), currency), labelMap[key] ?? key];
@@ -346,13 +356,13 @@ export function CashFlowTrendChart({
         )}
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> Collected
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> {t('commerce.overview.chartsExtended.collected')}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-rose-600" /> Refunded
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-600" /> {t('commerce.overview.chartsExtended.refunded')}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-slate-900" /> Net cash retained
+            <span className="h-2.5 w-2.5 rounded-full bg-slate-900" /> {t('commerce.overview.chartsExtended.netCashRetained')}
           </span>
         </div>
       </CardContent>
@@ -391,6 +401,7 @@ export function StatusBreakdownCard({
   isLoading: boolean;
   isError: boolean;
 }) {
+  const { t, formatMoney } = useI18n();
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -401,7 +412,7 @@ export function StatusBreakdownCard({
         {isLoading ? (
           <LoadingRows rows={5} />
         ) : isError ? (
-          <InlineBanner tone="error" message="Unable to load status breakdown." />
+          <InlineBanner tone="error" message={t('commerce.overview.chartsExtended.statusLoadError')} />
         ) : (
           <div className="space-y-3">
             {buckets.map((b) => {
@@ -409,8 +420,10 @@ export function StatusBreakdownCard({
               return (
                 <div key={b.status} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium capitalize text-foreground">
-                      {b.status.replace(/_/g, ' ')}
+                    <span className="font-medium text-foreground">
+                      {t(`commerce.orders.statuses.${b.status}`) !== `commerce.orders.statuses.${b.status}`
+                        ? t(`commerce.orders.statuses.${b.status}`)
+                        : b.status.replace(/_/g, ' ')}
                     </span>
                     <span className="tabular-nums text-muted-foreground">
                       {b.count} · {formatMoney(b.value, currency)} ({pct}%)

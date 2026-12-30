@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import {
   AlertDialog,
@@ -113,7 +114,7 @@ export function ConfirmActionDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = 'Confirm',
+  confirmLabel,
   confirmTone = 'destructive',
   busy = false,
   onConfirm,
@@ -127,6 +128,8 @@ export function ConfirmActionDialog({
   busy?: boolean;
   onConfirm: () => void;
 }) {
+  const { t } = useI18n();
+  const label = confirmLabel ?? t('common.actions.confirm');
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -135,7 +138,7 @@ export function ConfirmActionDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{t('common.actions.cancel')}</AlertDialogCancel>
           <AlertDialogAction
             disabled={busy}
             className={
@@ -145,7 +148,7 @@ export function ConfirmActionDialog({
             }
             onClick={onConfirm}
           >
-            {busy ? 'Working…' : confirmLabel}
+            {busy ? t('common.states.loading') : label}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

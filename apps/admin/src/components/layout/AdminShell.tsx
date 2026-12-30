@@ -126,7 +126,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-64">
-            <DropdownMenuLabel>Your stores</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('common.auth.yourStores')}</DropdownMenuLabel>
             {tenantStores.map((st) => {
               const suspended = st.status !== 'active' || st.tenant_status !== 'active';
               return (
@@ -140,8 +140,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-medium truncate">{st.name}</div>
                     <div className="text-[10px] text-muted-foreground truncate">
-                      {st.tenant_name} · <span className="capitalize">{st.role}</span>
-                      {suspended ? ' · Suspended' : ''}
+                      {st.tenant_name} · <span>{t(`common.roles.${st.role}`)}</span>
+                      {suspended ? ` · ${t('common.auth.suspendedBadge')}` : ''}
                     </div>
                   </div>
                   {st.id === store.id && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
@@ -156,7 +156,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Create another store</span>
+              <span>{t('common.auth.createAnotherStore')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
@@ -164,7 +164,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 void navigate({ to: '/stores' });
               }}
             >
-              <span className="ps-5 text-xs text-muted-foreground">View all stores</span>
+              <span className="ps-5 text-xs text-muted-foreground">{t('common.auth.viewAllStores')}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

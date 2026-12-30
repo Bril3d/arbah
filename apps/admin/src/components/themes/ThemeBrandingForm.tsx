@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Image as ImageIcon, X } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import {
   PALETTE_PRESETS,
   evaluateContrastAgainstInk,
@@ -18,37 +19,17 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { MediaPickerDialog } from './MediaPickerDialog';
 
-const COLOR_FIELDS: Array<{ key: keyof ThemeTokens; label: string; hint: string }> = [
-  { key: 'bg_canvas', label: 'Canvas background', hint: 'Page backdrop' },
-  { key: 'bg_surface', label: 'Surface background', hint: 'Cards & panels' },
-  { key: 'bg_muted', label: 'Muted surface', hint: 'Spec plates & chips' },
-  { key: 'header_bg', label: 'Header background', hint: 'Top navigation bar' },
-  { key: 'text_ink', label: 'Primary ink', hint: 'Headings & body text' },
-  { key: 'text_muted', label: 'Muted ink', hint: 'Secondary labels' },
-  { key: 'border_hairline', label: 'Border hairline', hint: 'Dividers & outlines' },
-  { key: 'accent_primary', label: 'Primary accent', hint: 'Primary CTAs & highlights' },
-  { key: 'accent_secondary', label: 'Secondary accent', hint: 'Secondary callouts' },
+const COLOR_FIELD_KEYS: Array<keyof ThemeTokens> = [
+  'bg_canvas',
+  'bg_surface',
+  'bg_muted',
+  'header_bg',
+  'text_ink',
+  'text_muted',
+  'border_hairline',
+  'accent_primary',
+  'accent_secondary',
 ];
-
-const FONT_LABELS: Record<string, string> = {
-  moto_industrial: 'Moto Industrial (Space Grotesk + Inter)',
-  moto_technical: 'Moto Technical (Inter + Tabular Sans)',
-  pulse_condensed: 'Pulse Condensed (Barlow Condensed + Inter)',
-  volt_geometric: 'Volt Geometric (Plus Jakarta Sans + Inter)',
-  atelier_serif: 'Atelier Serif (Playfair Display + Plus Jakarta)',
-  maison_sans: 'Maison Sans (DM Sans)',
-  motion_athletic: 'Motion Athletic (Barlow Condensed + Inter)',
-  editorial: 'Editorial (Serif Display + Sans)',
-  modern: 'Modern Sans',
-};
-
-const RADIUS_LABELS: Record<string, string> = {
-  flat: 'Flat (0px)',
-  machined: 'Machined (2px–4px)',
-  sharp: 'Sharp (0px–2px)',
-  soft: 'Soft (8px–10px)',
-  rounded: 'Rounded (12px–16px)',
-};
 
 function findIssue(issues: ValidationIssue[], pathPrefix: string): string | undefined {
   return issues.find((i) => i.path === pathPrefix)?.message;
@@ -69,6 +50,7 @@ export function ThemeBrandingForm({
   issues: ValidationIssue[];
   onChange: (next: GlobalSettings) => void;
 }) {
+  const { t, dir } = useI18n();
   const [mediaOpen, setMediaOpen] = useState(false);
 
   const { branding, tokens, header, footer, seo } = value;
@@ -106,15 +88,15 @@ export function ThemeBrandingForm({
       {/* Global Branding */}
       <Card>
         <CardHeader>
-          <CardTitle>Storefront identity</CardTitle>
+          <CardTitle>{t('settings.themes.identityTitle')}</CardTitle>
           <CardDescription>
-            Store name, tagline, optional top announcement bar, and brand logo URL.
+            {t('settings.themes.identityDesc')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="theme-brand-name">Brand name</Label>
+              <Label htmlFor="theme-brand-name">{t('settings.themes.brandName')}</Label>
               <Input
                 id="theme-brand-name"
                 disabled={!canManage}
@@ -130,14 +112,14 @@ export function ThemeBrandingForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="theme-tagline">Tagline</Label>
+              <Label htmlFor="theme-tagline">{t('settings.themes.tagline')}</Label>
               <Input
                 id="theme-tagline"
                 disabled={!canManage}
                 maxLength={160}
                 value={branding.tagline}
                 onChange={(e) => updateBranding({ tagline: e.target.value })}
-                placeholder="OEM & track-tested components for street and dirt"
+                placeholder={t('settings.themes.taglinePlaceholder')}
               />
               {findIssue(issues, 'global_settings.branding.tagline') && (
                 <p className="text-xs text-destructive">
@@ -148,7 +130,7 @@ export function ThemeBrandingForm({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="theme-announcement">Announcement bar (optional)</Label>
+            <Label htmlFor="theme-announcement">{t('settings.themes.announcement')}</Label>
             <Input
               id="theme-announcement"
               disabled={!canManage}
@@ -157,7 +139,7 @@ export function ThemeBrandingForm({
               onChange={(e) =>
                 updateBranding({ announcement: e.target.value ? e.target.value : null })
               }
-              placeholder="Same-day dispatch on in-stock brake & drive parts"
+              placeholder={t('settings.themes.announcementPlaceholder')}
             />
             {findIssue(issues, 'global_settings.branding.announcement') && (
               <p className="text-xs text-destructive">
@@ -167,17 +149,17 @@ export function ThemeBrandingForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="theme-logo-url">Logo URL (optional)</Label>
+            <Label htmlFor="theme-logo-url">{t('settings.themes.logoUrl')}</Label>
             {branding.logo_url && (
               <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
                 <div className="h-12 w-24 rounded border border-border bg-background overflow-hidden shrink-0 flex items-center justify-center p-1">
                   <img
                     src={branding.logo_url}
-                    alt={branding.brand_name || 'Brand logo preview'}
+                    alt={branding.brand_name || t('settings.themes.brandLogoAlt')}
                     className="max-h-full max-w-full object-contain"
                   />
                 </div>
-                <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono">
+                <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono" dir="ltr">
                   {branding.logo_url}
                 </div>
               </div>
@@ -185,26 +167,27 @@ export function ThemeBrandingForm({
             <div className="flex flex-col sm:flex-row gap-2">
               <Input
                 id="theme-logo-url"
+                dir="ltr"
                 disabled={!canManage}
                 className="font-mono text-xs flex-1"
                 value={branding.logo_url ?? ''}
                 onChange={(e) =>
                   updateBranding({ logo_url: e.target.value ? e.target.value : null })
                 }
-                placeholder="https://... or choose from Media Library"
+                placeholder={t('settings.themes.logoPlaceholder')}
               />
               {canManage && (
                 <div className="flex gap-2 shrink-0">
                   <Button type="button" variant="outline" size="sm" onClick={() => setMediaOpen(true)}>
                     <ImageIcon className="h-3.5 w-3.5" />
-                    {branding.logo_url ? 'Replace image' : 'Choose from media'}
+                    {branding.logo_url ? t('settings.themes.replaceImage') : t('settings.themes.chooseFromMedia')}
                   </Button>
                   {branding.logo_url && (
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      aria-label="Clear logo URL"
+                      aria-label={t('settings.themes.clearLogoAria')}
                       onClick={() => updateBranding({ logo_url: null })}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -225,16 +208,17 @@ export function ThemeBrandingForm({
       {/* Palette & Design Tokens */}
       <Card>
         <CardHeader>
-          <CardTitle>Palette & design tokens</CardTitle>
+          <CardTitle>{t('settings.themes.paletteCardTitle')}</CardTitle>
           <CardDescription>
-            Choose a curated workshop preset or customize hex tokens with live WCAG contrast checks.
+            {t('settings.themes.paletteCardDesc')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="palette-preset-select">Palette preset</Label>
+              <Label htmlFor="palette-preset-select">{t('settings.themes.palettePresetLabel')}</Label>
               <Select
+                dir={dir}
                 disabled={!canManage}
                 value={tokens.palette_preset}
                 onValueChange={applyPreset}
@@ -243,19 +227,23 @@ export function ThemeBrandingForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {PALETTE_PRESETS.map((preset) => (
-                    <SelectItem key={preset.key} value={preset.key}>
-                      {preset.label}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="custom">Custom</SelectItem>
+                  {PALETTE_PRESETS.map((preset) => {
+                    const pKey = `settings.themes.palettes.${preset.key}`;
+                    return (
+                      <SelectItem key={preset.key} value={preset.key}>
+                        {t(pKey) !== pKey ? t(pKey) : preset.label}
+                      </SelectItem>
+                    );
+                  })}
+                  <SelectItem value="custom">{t('settings.themes.customPreset')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="font-preset-select">Typography preset</Label>
+              <Label htmlFor="font-preset-select">{t('settings.themes.typographyPresetLabel')}</Label>
               <Select
+                dir={dir}
                 disabled={!canManage}
                 value={tokens.font_preset}
                 onValueChange={(v) => updateTokens({ font_preset: v })}
@@ -264,18 +252,22 @@ export function ThemeBrandingForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {themeMeta.font_presets.map((fp) => (
-                    <SelectItem key={fp} value={fp}>
-                      {FONT_LABELS[fp] ?? fp}
-                    </SelectItem>
-                  ))}
+                  {themeMeta.font_presets.map((fp) => {
+                    const fKey = `settings.themes.fonts.${fp}`;
+                    return (
+                      <SelectItem key={fp} value={fp}>
+                        {t(fKey) !== fKey ? t(fKey) : fp}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="radius-preset-select">Corner radius</Label>
+              <Label htmlFor="radius-preset-select">{t('settings.themes.cornerRadiusLabel')}</Label>
               <Select
+                dir={dir}
                 disabled={!canManage}
                 value={tokens.radius_preset}
                 onValueChange={(v) => updateTokens({ radius_preset: v })}
@@ -284,11 +276,14 @@ export function ThemeBrandingForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {themeMeta.radius_presets.map((rp) => (
-                    <SelectItem key={rp} value={rp}>
-                      {RADIUS_LABELS[rp] ?? rp}
-                    </SelectItem>
-                  ))}
+                  {themeMeta.radius_presets.map((rp) => {
+                    const rKey = `settings.themes.radii.${rp}`;
+                    return (
+                      <SelectItem key={rp} value={rp}>
+                        {t(rKey) !== rKey ? t(rKey) : rp}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>
@@ -297,57 +292,66 @@ export function ThemeBrandingForm({
           {/* Live WCAG contrast indicators */}
           <div
             className="rounded-md border border-border bg-muted/40 p-3 flex flex-wrap items-center gap-3 text-xs"
-            aria-label="WCAG contrast checks"
+            aria-label={t('settings.themes.wcagChecksAria')}
           >
-            <span className="font-medium text-foreground">WCAG AA contrast:</span>
+            <span className="font-medium text-foreground">{t('settings.themes.wcagLabel')}</span>
             {accentContrast ? (
               <Badge variant={accentContrast.passesAA ? 'success' : 'warning'}>
-                Accent vs ink: {accentContrast.ratio.toFixed(2)}:1{' '}
-                {accentContrast.passesAA ? 'Pass' : 'Low (< 4.5:1)'}
+                {t('settings.themes.wcagAccentVsInk', {
+                  ratio: accentContrast.ratio.toFixed(2),
+                  status: accentContrast.passesAA ? t('settings.themes.wcagPass') : t('settings.themes.wcagLow'),
+                })}
               </Badge>
             ) : (
-              <Badge variant="destructive">Accent vs ink: Invalid hex</Badge>
+              <Badge variant="destructive">{t('settings.themes.wcagAccentInvalid')}</Badge>
             )}
             {headerContrast ? (
               <Badge variant={headerContrast.passesAA ? 'success' : 'warning'}>
-                Header vs ink: {headerContrast.ratio.toFixed(2)}:1{' '}
-                {headerContrast.passesAA ? 'Pass' : 'Low (< 4.5:1)'}
+                {t('settings.themes.wcagHeaderVsInk', {
+                  ratio: headerContrast.ratio.toFixed(2),
+                  status: headerContrast.passesAA ? t('settings.themes.wcagPass') : t('settings.themes.wcagLow'),
+                })}
               </Badge>
             ) : (
-              <Badge variant="destructive">Header vs ink: Invalid hex</Badge>
+              <Badge variant="destructive">{t('settings.themes.wcagHeaderInvalid')}</Badge>
             )}
             {bodyContrast !== null && (
               <Badge variant={bodyContrast >= 4.5 ? 'success' : 'warning'}>
-                Canvas vs ink: {bodyContrast.toFixed(2)}:1{' '}
-                {bodyContrast >= 4.5 ? 'Pass' : 'Low (< 4.5:1)'}
+                {t('settings.themes.wcagCanvasVsInk', {
+                  ratio: bodyContrast.toFixed(2),
+                  status: bodyContrast >= 4.5 ? t('settings.themes.wcagPass') : t('settings.themes.wcagLow'),
+                })}
               </Badge>
             )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {COLOR_FIELDS.map((field) => {
-              const rawVal = String(tokens[field.key] ?? '');
+            {COLOR_FIELD_KEYS.map((key) => {
+              const label = t(`settings.themes.colorFields.${key}.label`);
+              const hint = t(`settings.themes.colorFields.${key}.hint`);
+              const rawVal = String(tokens[key] ?? '');
               const valid = isValidHexColor(rawVal);
-              const errMsg = findIssue(issues, `global_settings.tokens.${field.key}`);
+              const errMsg = findIssue(issues, `global_settings.tokens.${key}`);
               return (
-                <div key={field.key} className="space-y-1.5">
-                  <Label htmlFor={`token-${field.key}`}>{field.label}</Label>
+                <div key={key} className="space-y-1.5">
+                  <Label htmlFor={`token-${key}`}>{label}</Label>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
-                      aria-label={`${field.label} color picker`}
+                      aria-label={t('settings.themes.colorPickerAria', { label })}
                       disabled={!canManage}
                       value={valid ? rawVal : '#000000'}
                       onChange={(e) =>
                         updateTokens({
                           palette_preset: 'custom',
-                          [field.key]: e.target.value.toUpperCase(),
+                          [key]: e.target.value.toUpperCase(),
                         })
                       }
                       className="h-9 w-10 shrink-0 rounded border border-input bg-card p-0.5 cursor-pointer disabled:opacity-50"
                     />
                     <Input
-                      id={`token-${field.key}`}
+                      id={`token-${key}`}
+                      dir="ltr"
                       disabled={!canManage}
                       className="font-mono text-xs uppercase"
                       maxLength={7}
@@ -355,13 +359,13 @@ export function ThemeBrandingForm({
                       onChange={(e) =>
                         updateTokens({
                           palette_preset: 'custom',
-                          [field.key]: e.target.value,
+                          [key]: e.target.value,
                         })
                       }
                       placeholder="#14181F"
                     />
                   </div>
-                  <p className="text-[11px] text-muted-foreground">{field.hint}</p>
+                  <p className="text-[11px] text-muted-foreground">{hint}</p>
                   {errMsg && <p className="text-xs text-destructive">{errMsg}</p>}
                 </div>
               );
@@ -374,14 +378,14 @@ export function ThemeBrandingForm({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
-            <CardTitle>Header & footer</CardTitle>
-            <CardDescription>Navigation search bar, order lookup link, and support note.</CardDescription>
+            <CardTitle>{t('settings.themes.headerFooterTitle')}</CardTitle>
+            <CardDescription>{t('settings.themes.headerFooterDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <Label htmlFor="hdr-show-search">Show catalog search bar</Label>
-                <p className="text-xs text-muted-foreground">Prominent SKU, brand, and product search in header.</p>
+                <Label htmlFor="hdr-show-search">{t('settings.themes.showCatalogSearch')}</Label>
+                <p className="text-xs text-muted-foreground">{t('settings.themes.showCatalogSearchDesc')}</p>
               </div>
               <Switch
                 id="hdr-show-search"
@@ -394,7 +398,7 @@ export function ThemeBrandingForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hdr-search-placeholder">Search input placeholder</Label>
+              <Label htmlFor="hdr-search-placeholder">{t('settings.themes.searchPlaceholderLabel')}</Label>
               <Input
                 id="hdr-search-placeholder"
                 disabled={!canManage}
@@ -408,8 +412,8 @@ export function ThemeBrandingForm({
 
             <div className="flex items-center justify-between gap-3">
               <div>
-                <Label htmlFor="hdr-order-lookup">Show track order link</Label>
-                <p className="text-xs text-muted-foreground">Links shoppers to /orders/lookup.</p>
+                <Label htmlFor="hdr-order-lookup">{t('settings.themes.showOrderLookup')}</Label>
+                <p className="text-xs text-muted-foreground">{t('settings.themes.showOrderLookupDesc')}</p>
               </div>
               <Switch
                 id="hdr-order-lookup"
@@ -422,7 +426,7 @@ export function ThemeBrandingForm({
             </div>
 
             <div className="space-y-1.5 pt-2 border-t border-border">
-              <Label htmlFor="ftr-support-note">Footer support note</Label>
+              <Label htmlFor="ftr-support-note">{t('settings.themes.footerSupportNote')}</Label>
               <Input
                 id="ftr-support-note"
                 disabled={!canManage}
@@ -436,8 +440,8 @@ export function ThemeBrandingForm({
 
             <div className="flex items-center justify-between gap-3">
               <div>
-                <Label htmlFor="ftr-store-meta">Show store currency & time zone</Label>
-                <p className="text-xs text-muted-foreground">Displays server-configured currency and time zone.</p>
+                <Label htmlFor="ftr-store-meta">{t('settings.themes.showStoreMeta')}</Label>
+                <p className="text-xs text-muted-foreground">{t('settings.themes.showStoreMetaDesc')}</p>
               </div>
               <Switch
                 id="ftr-store-meta"
@@ -453,12 +457,12 @@ export function ThemeBrandingForm({
 
         <Card>
           <CardHeader>
-            <CardTitle>Default SEO metadata</CardTitle>
-            <CardDescription>Used on the storefront homepage and fallback page titles.</CardDescription>
+            <CardTitle>{t('settings.themes.defaultSeoTitle')}</CardTitle>
+            <CardDescription>{t('settings.themes.defaultSeoDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="seo-title">SEO title</Label>
+              <Label htmlFor="seo-title">{t('settings.themes.seoTitleLabel')}</Label>
               <Input
                 id="seo-title"
                 disabled={!canManage}
@@ -474,7 +478,7 @@ export function ThemeBrandingForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="seo-description">SEO meta description</Label>
+              <Label htmlFor="seo-description">{t('settings.themes.seoDescLabel')}</Label>
               <Textarea
                 id="seo-description"
                 disabled={!canManage}
@@ -498,7 +502,7 @@ export function ThemeBrandingForm({
         open={mediaOpen}
         onOpenChange={setMediaOpen}
         storeId={storeId}
-        title="Choose brand logo"
+        title={t('settings.themes.chooseLogoTitle')}
         selectedUrl={branding.logo_url}
         onSelect={(asset) => {
           if (asset.url) {
