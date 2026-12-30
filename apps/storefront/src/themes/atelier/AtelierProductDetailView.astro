@@ -60,7 +60,7 @@ const relatedHeading = ctx.locale === 'ar' ? 'منتجات قد تعجبكِ' : 
 
     <div class="lg:col-span-6 space-y-6">
       <div class="space-y-2">
-        {product.brand && <span class="inline-block rounded-full bg-[#FCECF1] text-[#58323E] px-3 py-0.5 text-[11px] font-semibold">{product.brand}</span>}
+        {product.brand && <span class="inline-block rounded-full bg-muted text-highlight px-3 py-0.5 text-[11px] font-semibold">{product.brand}</span>}
         <h1 class="font-display text-3xl sm:text-4xl font-semibold text-ink leading-tight">{product.name}</h1>
         {product.short_description && <p class="text-sm sm:text-base text-ink-muted leading-relaxed">{product.short_description}</p>}
       </div>

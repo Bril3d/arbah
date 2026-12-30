@@ -34,6 +34,10 @@ const FONT_LABELS: Record<string, string> = {
   moto_industrial: 'Moto Industrial (Space Grotesk + Inter)',
   moto_technical: 'Moto Technical (Inter + Tabular Sans)',
   pulse_condensed: 'Pulse Condensed (Barlow Condensed + Inter)',
+  volt_geometric: 'Volt Geometric (Plus Jakarta Sans + Inter)',
+  atelier_serif: 'Atelier Serif (Playfair Display + Plus Jakarta)',
+  maison_sans: 'Maison Sans (DM Sans)',
+  motion_athletic: 'Motion Athletic (Barlow Condensed + Inter)',
   editorial: 'Editorial (Serif Display + Sans)',
   modern: 'Modern Sans',
 };
@@ -41,8 +45,9 @@ const FONT_LABELS: Record<string, string> = {
 const RADIUS_LABELS: Record<string, string> = {
   flat: 'Flat (0px)',
   machined: 'Machined (2px–4px)',
-  sharp: 'Sharp (0px)',
-  soft: 'Soft (6px–8px)',
+  sharp: 'Sharp (0px–2px)',
+  soft: 'Soft (8px–10px)',
+  rounded: 'Rounded (12px–16px)',
 };
 
 function findIssue(issues: ValidationIssue[], pathPrefix: string): string | undefined {

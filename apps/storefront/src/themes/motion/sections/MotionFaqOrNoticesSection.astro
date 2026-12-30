@@ -10,14 +10,14 @@ const { settings } = Astro.props;
 
 {settings.items.length > 0 && (
   <section class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-5" data-motion-reveal>
-    <h2 class="font-display text-3xl font-black uppercase tracking-wide text-[#0D1014]">{settings.heading}</h2>
-    <div class="divide-y divide-[#0D1014] border-y border-[#0D1014]">
+    <h2 class="font-display text-3xl font-black uppercase tracking-wide text-ink">{settings.heading}</h2>
+    <div class="divide-y divide-ink border-y border-ink">
       {settings.items.map((item) => (
         <details class="group py-4">
           <summary class="flex items-center justify-between gap-4 cursor-pointer list-none">
-            <span class="text-sm font-bold uppercase tracking-wide text-[#0D1014]">{item.question}</span>
-            <span class="w-6 h-6 bg-[#0D1014] text-[#C7F000] flex items-center justify-center text-sm font-black group-open:hidden">+</span>
-            <span class="w-6 h-6 bg-[#C7F000] text-[#0D1014] hidden group-open:flex items-center justify-center text-sm font-black">−</span>
+            <span class="text-sm font-bold uppercase tracking-wide text-ink">{item.question}</span>
+            <span class="w-6 h-6 bg-header text-accent flex items-center justify-center text-sm font-black group-open:hidden">+</span>
+            <span class="w-6 h-6 bg-accent text-accent-ink hidden group-open:flex items-center justify-center text-sm font-black">−</span>
           </summary>
           <p class="pt-3 text-sm text-ink-muted leading-relaxed">{item.answer}</p>
         </details>

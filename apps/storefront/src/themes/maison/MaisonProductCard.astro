@@ -39,7 +39,7 @@ const ctaLabel = locale === 'ar' ? 'أضف للسلة' : locale === 'fr' ? 'Voir
 <article class="group flex flex-col h-full bg-white border border-hairline rounded-lg overflow-hidden transition-all duration-200 hover:border-accent/55 hover:shadow-[0_10px_28px_rgba(36,32,27,0.06)]">
   <a
     href={href(`/products/${encodeURIComponent(product.slug)}`)}
-    class="relative block aspect-[4/3] bg-[#F5F1EA] overflow-hidden"
+    class="relative block aspect-[4/3] bg-muted overflow-hidden"
   >
     {imgSrc ? (
       <ResponsiveImage
@@ -65,7 +65,7 @@ const ctaLabel = locale === 'ar' ? 'أضف للسلة' : locale === 'fr' ? 'Voir
     )}
 
     {showStockBadge && !product.in_stock && (
-      <span class="absolute bottom-2.5 start-2.5 bg-[#24201B]/90 text-white px-2.5 py-0.5 text-[10px] font-semibold rounded-sm">
+      <span class="absolute bottom-2.5 start-2.5 bg-ink/90 text-white px-2.5 py-0.5 text-[10px] font-semibold rounded-sm">
         {t('product.soldOut')}
       </span>
     )}
@@ -95,7 +95,7 @@ const ctaLabel = locale === 'ar' ? 'أضف للسلة' : locale === 'fr' ? 'Voir
 
     <a
       href={href(`/products/${encodeURIComponent(product.slug)}`)}
-      class="w-full inline-flex items-center justify-center rounded-sm bg-[#EFE9DF] text-[#24201B] py-2.5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] hover:bg-accent hover:text-accent-ink transition-colors"
+      class="w-full inline-flex items-center justify-center rounded-sm bg-muted text-ink py-2.5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] hover:bg-accent hover:text-accent-ink transition-colors"
     >
       {ctaLabel}
     </a>

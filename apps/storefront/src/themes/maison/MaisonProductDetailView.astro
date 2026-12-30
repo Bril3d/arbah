@@ -46,7 +46,7 @@ const relatedHeading = ctx.locale === 'ar' ? 'قطع قد تناسب منزلك'
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
     <div class="lg:col-span-7 space-y-3">
-      <div class="aspect-[4/3] rounded-lg bg-[#F5F1EA] border border-hairline overflow-hidden flex items-center justify-center">
+      <div class="aspect-[4/3] rounded-lg bg-muted border border-hairline overflow-hidden flex items-center justify-center">
         {gallery[0] ? (
           <ResponsiveImage src={gallery[0].src} alt={gallery[0].alt} variants={gallery[0].variants} width={1000} height={750} preferredWidth={1000} loading="eager" fetchpriority="high" class="w-full h-full object-cover" />
         ) : (
@@ -56,7 +56,7 @@ const relatedHeading = ctx.locale === 'ar' ? 'قطع قد تناسب منزلك'
       {gallery.length > 1 && (
         <div class="grid grid-cols-4 gap-3">
           {gallery.slice(0, 4).map((thumb) => (
-            <div class="aspect-square rounded-md bg-[#F5F1EA] border border-hairline overflow-hidden"><img src={thumb.src} alt={thumb.alt} class="w-full h-full object-cover" /></div>
+            <div class="aspect-square rounded-md bg-muted border border-hairline overflow-hidden"><img src={thumb.src} alt={thumb.alt} class="w-full h-full object-cover" /></div>
           ))}
         </div>
       )}

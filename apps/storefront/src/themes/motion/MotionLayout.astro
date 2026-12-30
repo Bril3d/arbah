@@ -82,8 +82,8 @@ const fontHref =
         transform: translateY(0) scale(1);
       }
       @keyframes motion-pulse-volt {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(199, 240, 0, 0.45); }
-        50% { box-shadow: 0 0 0 6px rgba(199, 240, 0, 0); }
+        0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--arbah-accent-primary) 45%, transparent); }
+        50% { box-shadow: 0 0 0 6px transparent; }
       }
       .motion-live-dot {
         animation: motion-pulse-volt 2s ease-in-out infinite;
@@ -100,10 +100,10 @@ const fontHref =
       }
     </style>
   </head>
-  <body class="min-h-screen flex flex-col bg-canvas text-ink font-ui overflow-x-clip selection:bg-accent selection:text-[#0D1014]">
+  <body class="min-h-screen flex flex-col bg-canvas text-ink font-ui overflow-x-clip selection:bg-accent selection:text-accent-ink">
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[60] focus:px-4 focus:py-2 focus:bg-accent focus:text-[#0D1014] focus:text-sm focus:font-extrabold"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[60] focus:px-4 focus:py-2 focus:bg-accent focus:text-accent-ink focus:text-sm focus:font-extrabold"
     >
       {ctx.t('common.skipToContent')}
     </a>

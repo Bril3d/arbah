@@ -35,7 +35,7 @@ const eyebrow = ctx.locale === 'ar' ? 'تسوّق حسب المساحة' : ctx.l
           href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
           class="group flex flex-col items-center gap-2.5 shrink-0 lg:shrink snap-start min-w-[92px] text-center"
         >
-          <span class="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#EFE9DF] border border-hairline overflow-hidden flex items-center justify-center transition-all group-hover:border-accent/60 group-hover:scale-[1.04]">
+          <span class="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-muted border border-hairline overflow-hidden flex items-center justify-center transition-all group-hover:border-accent/60 group-hover:scale-[1.04]">
             {cat.image_url ? (
               <ResponsiveImage
                 src={cat.image_url}

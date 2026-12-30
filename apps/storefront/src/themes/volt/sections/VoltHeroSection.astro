@@ -19,7 +19,7 @@ const highlights = settings.highlights.length > 0 ? settings.highlights.slice(0,
 ---
 
 <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-4" data-volt-reveal>
-  <div class="relative rounded-[20px] sm:rounded-[28px] overflow-hidden bg-[#07070D] text-white min-h-[380px] sm:min-h-[440px] lg:min-h-[490px] flex flex-col justify-between shadow-lg">
+  <div class="relative rounded-[20px] sm:rounded-[28px] overflow-hidden bg-highlight text-white min-h-[380px] sm:min-h-[440px] lg:min-h-[490px] flex flex-col justify-between shadow-lg">
     <!-- Full-bleed studio electronics hero image -->
     <div class="absolute inset-0">
       <ResponsiveImage
@@ -35,11 +35,11 @@ const highlights = settings.highlights.length > 0 ? settings.highlights.slice(0,
       />
       <!-- Soft vignette guaranteeing >= 10:1 headline contrast in LTR and RTL -->
       <div
-        class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-[#07070D] via-[#07070D]/80 to-[#07070D]/15"
+        class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-highlight via-highlight/80 to-highlight/15"
         aria-hidden="true"
       ></div>
       <div
-        class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#07070D]/95 to-transparent"
+        class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-highlight/95 to-transparent"
         aria-hidden="true"
       ></div>
     </div>
@@ -86,7 +86,7 @@ const highlights = settings.highlights.length > 0 ? settings.highlights.slice(0,
         <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
           {highlights.map((item, idx) => (
             <span class="inline-flex items-center gap-2 text-xs font-medium text-white/85">
-              <span class="w-6 h-6 rounded-full bg-white/10 text-[#C4B5FD] flex items-center justify-center shrink-0" aria-hidden="true">
+              <span class="w-6 h-6 rounded-full bg-white/10 text-white/90 flex items-center justify-center shrink-0" aria-hidden="true">
                 {idx === 0 ? (
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M1 4h14v12H1zM15 9h5l3 3v4h-8z" />

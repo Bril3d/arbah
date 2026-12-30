@@ -38,13 +38,13 @@ const imgSrc = product.image_url ?? buildProductImageFallback(product);
 const imgAlt = product.image_alt || product.name;
 ---
 
-<article class="group relative flex flex-col h-full bg-white border border-[#E2E8F0] overflow-hidden transition-all duration-250 hover:-translate-y-1 hover:border-[#0D1014] hover:shadow-[0_14px_30px_rgba(13,16,20,0.12)]">
-  <!-- Kinetic volt-lime top edge trace on hover -->
-  <span class="absolute inset-x-0 top-0 h-[3px] bg-[#C7F000] scale-x-0 origin-start transition-transform duration-300 group-hover:scale-x-100 z-10" aria-hidden="true"></span>
+<article class="group relative flex flex-col h-full bg-surface border border-hairline overflow-hidden transition-all duration-250 hover:-translate-y-1 hover:border-ink hover:shadow-[0_14px_30px_rgba(13,16,20,0.12)]">
+  <!-- Kinetic accent top edge trace on hover -->
+  <span class="absolute inset-x-0 top-0 h-[3px] bg-accent scale-x-0 origin-start transition-transform duration-300 group-hover:scale-x-100 z-10" aria-hidden="true"></span>
 
   <a
     href={href(`/products/${encodeURIComponent(product.slug)}`)}
-    class="relative block aspect-square bg-[#F4F6F8] overflow-hidden"
+    class="relative block aspect-square bg-muted overflow-hidden"
   >
     {imgSrc ? (
       <ResponsiveImage
@@ -67,13 +67,13 @@ const imgAlt = product.image_alt || product.name;
     )}
 
     {hasDiscount && discountPct > 0 && (
-      <span class="absolute top-2.5 start-2.5 bg-[#C7F000] text-[#0D1014] px-2 py-0.5 text-[10px] font-black uppercase tabular-nums">
+      <span class="absolute top-2.5 start-2.5 bg-accent text-accent-ink px-2 py-0.5 text-[10px] font-black uppercase tabular-nums">
         -{discountPct}%
       </span>
     )}
 
     {showStockBadge && !product.in_stock && (
-      <span class="absolute bottom-2.5 start-2.5 bg-[#0D1014] text-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+      <span class="absolute bottom-2.5 start-2.5 bg-header text-header-ink px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
         {t('product.soldOut')}
       </span>
     )}
@@ -84,16 +84,16 @@ const imgAlt = product.image_alt || product.name;
       {showSku && product.sku && (
         <bdi dir="ltr" class="block text-[10px] font-mono-code text-ink-muted truncate">{product.sku}</bdi>
       )}
-      <h3 class="text-sm font-bold text-[#0D1014] leading-snug line-clamp-2">
-        <a href={href(`/products/${encodeURIComponent(product.slug)}`)} class="hover:text-[#4B5563] transition-colors">
+      <h3 class="text-sm font-bold text-ink leading-snug line-clamp-2">
+        <a href={href(`/products/${encodeURIComponent(product.slug)}`)} class="hover:text-ink-muted transition-colors">
           {product.name}
         </a>
       </h3>
     </div>
 
-    <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9]">
+    <div class="flex items-center justify-between gap-2 pt-2 border-t border-hairline">
       <div class="min-w-0">
-        <div class="text-sm sm:text-[15px] font-black text-[#0D1014] tabular-nums truncate">
+        <div class="text-sm sm:text-[15px] font-black text-ink tabular-nums truncate">
           <bdi dir="ltr">{priceLabel}</bdi>
         </div>
         {compareAt && (
@@ -106,7 +106,7 @@ const imgAlt = product.image_alt || product.name;
       <a
         href={href(`/products/${encodeURIComponent(product.slug)}`)}
         aria-label={product.name}
-        class="w-9 h-9 rounded-full border border-[#0D1014] text-[#0D1014] flex items-center justify-center shrink-0 transition-colors hover:bg-[#C7F000] hover:border-[#C7F000]"
+        class="w-9 h-9 rounded-full border border-ink text-ink flex items-center justify-center shrink-0 transition-colors hover:bg-accent hover:border-accent hover:text-accent-ink"
       >
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2l2.4 10.5a2 2 0 0 0 2 1.5h7.9a2 2 0 0 0 2-1.6L21 7H6" />

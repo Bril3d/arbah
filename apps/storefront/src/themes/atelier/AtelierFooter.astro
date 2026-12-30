@@ -21,7 +21,7 @@ const payHeading = ctx.locale === 'ar' ? 'طرق الدفع' : ctx.locale === 'f
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
       <div class="lg:col-span-4 space-y-3">
         <a href={localeHref('/')} class="inline-flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-full bg-[#FCECF1] text-accent flex items-center justify-center shrink-0" aria-hidden="true">
+          <span class="w-8 h-8 rounded-full bg-muted text-accent flex items-center justify-center shrink-0" aria-hidden="true">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12 2.5c1.8 2.6 2.7 5.2 2.7 7.6 0 1.4-.4 2.7-1.1 3.7 1.3-.9 2.7-1.4 4.2-1.4 1.6 0 3 .6 3.9 1.6-1.9 2.1-4.8 3.3-8.1 3.4-.5 0-1-.03-1.6-.1-.5.07-1 .1-1.6.1-3.3-.1-6.2-1.3-8.1-3.4.9-1 2.3-1.6 3.9-1.6 1.5 0 2.9.5 4.2 1.4-.7-1-1.1-2.3-1.1-3.7 0-2.4.9-5 2.7-7.6Z" />
             </svg>
@@ -56,7 +56,7 @@ const payHeading = ctx.locale === 'ar' ? 'طرق الدفع' : ctx.locale === 'f
 
       <div class="lg:col-span-2 space-y-3">
         <h3 class="text-xs font-bold uppercase tracking-[0.14em] text-ink">{payHeading}</h3>
-        <div class="inline-flex items-center gap-2 rounded-full bg-[#FCECF1] text-[#58323E] px-3.5 py-2 text-xs font-semibold">
+        <div class="inline-flex items-center gap-2 rounded-full bg-muted text-highlight px-3.5 py-2 text-xs font-semibold">
           <svg class="w-4 h-4 text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>
           <span>{codLabel}</span>
         </div>

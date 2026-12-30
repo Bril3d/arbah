@@ -18,9 +18,9 @@ const subLabel = ctx.locale === 'ar' ? 'للمنزل والديكور' : 'LIVING
 const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? 'Boutique' : 'Shop';
 ---
 
-<header id="maison-site-header" class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-hairline">
+<header id="maison-site-header" class="sticky top-0 z-40 bg-header/95 text-header-ink backdrop-blur-md border-b border-hairline">
   {ctx.theme.announcement && (
-    <div class="hidden sm:block border-b border-hairline/70 bg-[#F4EFE7] text-[11px] text-ink-muted">
+    <div class="hidden sm:block border-b border-hairline/70 bg-muted text-[11px] text-ink-muted">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-8 flex items-center justify-between gap-4">
         <span class="truncate font-medium">{ctx.theme.announcement}</span>
         <span class="shrink-0 font-medium text-ink/70">{ctx.store.currency_code}</span>
@@ -35,7 +35,7 @@ const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? '
         <button
           id="maison-mobile-menu-open"
           type="button"
-          class="lg:hidden p-2 -ms-2 shrink-0 text-ink hover:text-accent transition-colors cursor-pointer"
+          class="lg:hidden p-2 -ms-2 shrink-0 text-header-ink hover:text-accent transition-colors cursor-pointer"
           aria-label={t('common.openMenu')}
           aria-expanded="false"
           aria-controls="maison-mobile-drawer"
@@ -51,10 +51,10 @@ const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? '
           <img src={ctx.theme.logoUrl} alt={ctx.theme.brandName} class="h-7 w-auto max-w-[140px] object-contain" />
         ) : (
           <>
-            <span class="font-display text-lg sm:text-[21px] font-semibold tracking-[0.14em] uppercase text-ink truncate">
+            <span class="font-display text-lg sm:text-[21px] font-semibold tracking-[0.14em] uppercase text-header-ink truncate">
               {ctx.theme.brandName}
             </span>
-            <span class="text-[9px] font-medium tracking-[0.28em] text-ink-muted mt-0.5">{subLabel}</span>
+            <span class="text-[9px] font-medium tracking-[0.28em] text-header-ink/60 mt-0.5">{subLabel}</span>
           </>
         )}
       </a>
@@ -63,19 +63,19 @@ const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? '
     <!-- Center: Calm navigation -->
     {!minimalNav && (
       <nav aria-label={t('nav.primary')} class="hidden lg:flex items-center gap-7">
-        <a href={localeHref('/')} class={`text-[13px] font-medium transition-colors ${ctx.basePathname === '/' ? 'text-ink underline underline-offset-8 decoration-accent' : 'text-ink-muted hover:text-ink'}`}>
+        <a href={localeHref('/')} class={`text-[13px] font-medium transition-colors ${ctx.basePathname === '/' ? 'text-header-ink underline underline-offset-8 decoration-accent' : 'text-header-ink/70 hover:text-header-ink'}`}>
           {t('common.home')}
         </a>
-        <a href={localeHref('/products')} class={`text-[13px] font-medium transition-colors ${ctx.basePathname === '/products' ? 'text-ink underline underline-offset-8 decoration-accent' : 'text-ink-muted hover:text-ink'}`}>
+        <a href={localeHref('/products')} class={`text-[13px] font-medium transition-colors ${ctx.basePathname === '/products' ? 'text-header-ink underline underline-offset-8 decoration-accent' : 'text-header-ink/70 hover:text-header-ink'}`}>
           {shopLabel}
         </a>
         {navCategories.slice(0, 3).map((cat) => (
-          <a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="text-[13px] font-medium text-ink-muted hover:text-ink whitespace-nowrap transition-colors">
+          <a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="text-[13px] font-medium text-header-ink/70 hover:text-header-ink whitespace-nowrap transition-colors">
             {cat.name}
           </a>
         ))}
         {ctx.theme.header.show_order_lookup && (
-          <a href={localeHref('/orders/lookup')} class="text-[13px] font-medium text-ink-muted hover:text-ink whitespace-nowrap transition-colors">
+          <a href={localeHref('/orders/lookup')} class="text-[13px] font-medium text-header-ink/70 hover:text-header-ink whitespace-nowrap transition-colors">
             {t('nav.trackOrder')}
           </a>
         )}
@@ -86,20 +86,20 @@ const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? '
     <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
       <LanguageSwitcher ctx={ctx} />
 
-      <a href={localeHref('/products')} aria-label={t('common.search')} class="p-2 text-ink/80 hover:text-accent transition-colors hidden sm:inline-flex">
+      <a href={localeHref('/products')} aria-label={t('common.search')} class="p-2 text-header-ink/80 hover:text-accent transition-colors hidden sm:inline-flex">
         <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path stroke-linecap="round" d="m20 20-3.5-3.5" />
         </svg>
       </a>
 
-      <a href={localeHref('/cart')} aria-label={t('nav.cart')} class="relative inline-flex items-center justify-center w-9 h-9 text-ink hover:text-accent transition-colors">
+      <a href={localeHref('/cart')} aria-label={t('nav.cart')} class="relative inline-flex items-center justify-center w-9 h-9 text-header-ink hover:text-accent transition-colors">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12l1 13H5L6 7Z" />
           <path stroke-linecap="round" d="M9 7V5.5a3 3 0 0 1 6 0V7" />
         </svg>
-        <span data-maison-cart-badge class="absolute -top-0.5 -end-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-accent text-accent-ink text-[10px] font-bold flex items-center justify-center tabular-nums">
-          0
+        <span id="header-cart-badge" data-maison-cart-badge class="absolute -top-0.5 -end-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-accent text-accent-ink text-[10px] font-bold flex items-center justify-center tabular-nums">
+          {ctx.cartItemCount}
         </span>
       </a>
     </div>
@@ -108,10 +108,10 @@ const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? '
 
 <!-- Mobile Drawer -->
 {!minimalNav && (
-  <div id="maison-mobile-backdrop" class="fixed inset-0 z-50 hidden bg-[#24201B]/45 backdrop-blur-xs lg:hidden" aria-hidden="true"></div>
+  <div id="maison-mobile-backdrop" class="fixed inset-0 z-50 hidden bg-ink/45 backdrop-blur-xs lg:hidden" aria-hidden="true"></div>
   <aside
     id="maison-mobile-drawer"
-    class={`fixed inset-y-0 start-0 z-50 w-[82vw] max-w-xs bg-[#FAF8F4] text-ink shadow-2xl transform ${drawerHiddenClass} transition-transform duration-250 ease-out flex flex-col lg:hidden`}
+    class={`fixed inset-y-0 start-0 z-50 w-[82vw] max-w-xs bg-canvas text-ink shadow-2xl transform ${drawerHiddenClass} transition-transform duration-250 ease-out flex flex-col lg:hidden`}
     aria-label={t('nav.primary')}
     aria-hidden="true"
   >
@@ -132,13 +132,13 @@ const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? '
         </form>
       )}
       <nav class="space-y-1">
-        <a href={localeHref('/products')} class="block px-3 py-2.5 text-sm font-medium hover:bg-[#EFE9DF] rounded-md">{t('common.allProducts')}</a>
-        <a href={localeHref('/products?sort=newest')} class="block px-3 py-2.5 text-sm font-medium hover:bg-[#EFE9DF] rounded-md">{t('nav.newIn')}</a>
+        <a href={localeHref('/products')} class="block px-3 py-2.5 text-sm font-medium hover:bg-muted rounded-md">{t('common.allProducts')}</a>
+        <a href={localeHref('/products?sort=newest')} class="block px-3 py-2.5 text-sm font-medium hover:bg-muted rounded-md">{t('nav.newIn')}</a>
         {drawerCategories.map((cat) => (
-          <a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="block px-3 py-2 text-sm text-ink-muted hover:text-ink hover:bg-[#EFE9DF] rounded-md">{cat.name}</a>
+          <a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="block px-3 py-2 text-sm text-ink-muted hover:text-ink hover:bg-muted rounded-md">{cat.name}</a>
         ))}
         {ctx.theme.header.show_order_lookup && (
-          <a href={localeHref('/orders/lookup')} class="block px-3 py-2.5 text-sm font-medium border-t border-hairline mt-2 pt-3 hover:bg-[#EFE9DF] rounded-md">{t('nav.trackOrder')}</a>
+          <a href={localeHref('/orders/lookup')} class="block px-3 py-2.5 text-sm font-medium border-t border-hairline mt-2 pt-3 hover:bg-muted rounded-md">{t('nav.trackOrder')}</a>
         )}
       </nav>
     </div>
@@ -173,18 +173,37 @@ const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? '
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawer.getAttribute('aria-hidden') === 'false') close(); });
     }
 
+    const setBadges = (count, animate) => {
+      document.querySelectorAll('[data-maison-cart-badge], #header-cart-badge').forEach((b) => {
+        b.textContent = String(count);
+        if (animate && typeof b.animate === 'function') {
+          b.animate(
+            [{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }],
+            { duration: 240, easing: 'ease-out' },
+          );
+        }
+      });
+    };
     const syncCartCount = async () => {
-      const badges = document.querySelectorAll('[data-maison-cart-badge]');
-      if (!badges.length) return;
+      if (window.location.pathname.includes('/showcase/')) return;
       try {
-        const res = await fetch('/api/cart', { credentials: 'same-origin' });
+        const res = await fetch('/api/storefront/public/cart', { credentials: 'same-origin' });
         if (!res.ok) return;
         const data = await res.json();
-        const total = (data.items || []).reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-        badges.forEach((b) => { b.textContent = String(total); });
+        const cart = data.cart ?? data;
+        const total = typeof cart.item_count === 'number'
+          ? cart.item_count
+          : (cart.items || []).reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+        setBadges(total, false);
       } catch {}
     };
     syncCartCount();
-    window.addEventListener('arbah:cart-updated', syncCartCount);
+    window.addEventListener('arbah:cart-updated', (ev) => {
+      if (ev && ev.detail && typeof ev.detail.itemCount === 'number') {
+        setBadges(ev.detail.itemCount, true);
+        return;
+      }
+      syncCartCount();
+    });
   })();
 </script>

@@ -18,9 +18,9 @@ const shopLabel = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? '
 const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 'Offres' : 'Deals';
 ---
 
-<header id="volt-site-header" class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-hairline">
+<header id="volt-site-header" class="sticky top-0 z-40 bg-header/95 text-header-ink backdrop-blur-md border-b border-hairline">
   <!-- Compact utility bar inspired by reference -->
-  <div class="hidden sm:block border-b border-hairline/70 bg-[#FAF9FE] text-[11px] text-ink-muted">
+  <div class="hidden sm:block border-b border-hairline/70 bg-muted/70 text-[11px] text-ink-muted">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4">
       <div class="flex items-center gap-4 min-w-0">
         {ctx.theme.announcement && (
@@ -55,7 +55,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
         <button
           id="volt-mobile-menu-open"
           type="button"
-          class="lg:hidden p-2 -ms-2 shrink-0 text-ink hover:text-accent rounded-lg transition-colors cursor-pointer"
+          class="lg:hidden p-2 -ms-2 shrink-0 text-header-ink hover:text-accent rounded-lg transition-colors cursor-pointer"
           aria-label={t('common.openMenu')}
           aria-expanded="false"
           aria-controls="volt-mobile-drawer"
@@ -84,7 +84,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
               </svg>
             </span>
-            <span class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-ink truncate">
+            <span class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-header-ink truncate">
               {ctx.theme.brandName}
             </span>
           </>
@@ -98,7 +98,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
         <a
           href={localeHref('/products')}
           class={`text-[13px] font-semibold whitespace-nowrap transition-colors ${
-            ctx.basePathname === '/products' ? 'text-accent' : 'text-ink/85 hover:text-accent'
+            ctx.basePathname === '/products' ? 'text-accent' : 'text-header-ink/85 hover:text-accent'
           }`}
         >
           {shopLabel}
@@ -109,7 +109,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
             <a
               href={localeHref(catPath)}
               class={`text-[13px] font-semibold whitespace-nowrap transition-colors ${
-                ctx.basePathname === catPath ? 'text-accent' : 'text-ink/85 hover:text-accent'
+                ctx.basePathname === catPath ? 'text-accent' : 'text-header-ink/85 hover:text-accent'
               }`}
             >
               {cat.name}
@@ -118,7 +118,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
         })}
         <a
           href={localeHref('/products?sort=newest')}
-          class="text-[13px] font-semibold whitespace-nowrap text-ink/85 hover:text-accent transition-colors"
+          class="text-[13px] font-semibold whitespace-nowrap text-header-ink/85 hover:text-accent transition-colors"
         >
           {dealsLabel}
         </a>
@@ -131,7 +131,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
         method="get"
         action={localeHref('/products')}
         role="search"
-        class="hidden md:flex items-center flex-1 max-w-md h-10 rounded-full bg-[#F5F4FA] border border-hairline focus-within:border-accent focus-within:bg-white transition-colors p-1 ps-4"
+        class="hidden md:flex items-center flex-1 max-w-md h-10 rounded-full bg-muted border border-hairline focus-within:border-accent focus-within:bg-surface transition-colors p-1 ps-4"
       >
         <label for="volt-header-search" class="sr-only">{t('common.searchCatalog')}</label>
         <input
@@ -177,7 +177,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
       <a
         href={localeHref('/cart')}
         aria-label={t('nav.cart')}
-        class="relative inline-flex items-center justify-center w-10 h-10 rounded-full text-ink hover:text-accent hover:bg-muted transition-colors"
+        class="relative inline-flex items-center justify-center w-10 h-10 rounded-full text-header-ink hover:text-accent hover:bg-muted/60 transition-colors"
       >
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2l2.4 10.5a2 2 0 0 0 2 1.5h7.9a2 2 0 0 0 2-1.6L21 7H6" />
@@ -185,10 +185,11 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
           <circle cx="18" cy="20" r="1.4" />
         </svg>
         <span
+          id="header-cart-badge"
           data-cart-badge
           class="absolute -top-0.5 -end-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-accent-ink text-[10px] font-bold flex items-center justify-center tabular-nums"
         >
-          0
+          {ctx.cartItemCount}
         </span>
       </a>
     </div>
@@ -204,7 +205,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
   ></div>
   <aside
     id="volt-mobile-drawer"
-    class={`fixed inset-y-0 start-0 z-50 w-[82vw] max-w-xs bg-white text-ink shadow-2xl transform ${drawerHiddenClass} transition-transform duration-250 ease-out flex flex-col lg:hidden`}
+    class={`fixed inset-y-0 start-0 z-50 w-[82vw] max-w-xs bg-surface text-ink shadow-2xl transform ${drawerHiddenClass} transition-transform duration-250 ease-out flex flex-col lg:hidden`}
     aria-label={t('nav.primary')}
     aria-hidden="true"
   >
@@ -224,7 +225,7 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
 
     <div class="p-4 overflow-y-auto flex-1 space-y-5">
       {ctx.theme.header.show_search && (
-        <form method="get" action={localeHref('/products')} role="search" class="flex items-center h-10 rounded-full bg-[#F5F4FA] border border-hairline p-1 ps-3.5">
+        <form method="get" action={localeHref('/products')} role="search" class="flex items-center h-10 rounded-full bg-muted border border-hairline p-1 ps-3.5">
           <input
             type="search"
             name="q"
@@ -301,18 +302,37 @@ const dealsLabel = ctx.locale === 'ar' ? 'العروض' : ctx.locale === 'fr' ? 
     }
 
     // Live cart count sync
+    const setBadges = (count, animate) => {
+      document.querySelectorAll('[data-cart-badge], #header-cart-badge').forEach((b) => {
+        b.textContent = String(count);
+        if (animate && typeof b.animate === 'function') {
+          b.animate(
+            [{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }],
+            { duration: 240, easing: 'ease-out' },
+          );
+        }
+      });
+    };
     const syncCartCount = async () => {
-      const badges = document.querySelectorAll('[data-cart-badge]');
-      if (!badges.length) return;
+      if (window.location.pathname.includes('/showcase/')) return;
       try {
-        const res = await fetch('/api/cart', { credentials: 'same-origin' });
+        const res = await fetch('/api/storefront/public/cart', { credentials: 'same-origin' });
         if (!res.ok) return;
         const data = await res.json();
-        const total = (data.items || []).reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-        badges.forEach((b) => { b.textContent = String(total); });
+        const cart = data.cart ?? data;
+        const total = typeof cart.item_count === 'number'
+          ? cart.item_count
+          : (cart.items || []).reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+        setBadges(total, false);
       } catch {}
     };
     syncCartCount();
-    window.addEventListener('arbah:cart-updated', syncCartCount);
+    window.addEventListener('arbah:cart-updated', (ev) => {
+      if (ev && ev.detail && typeof ev.detail.itemCount === 'number') {
+        setBadges(ev.detail.itemCount, true);
+        return;
+      }
+      syncCartCount();
+    });
   })();
 </script>

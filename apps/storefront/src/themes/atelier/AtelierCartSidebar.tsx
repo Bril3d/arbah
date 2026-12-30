@@ -65,8 +65,12 @@ export default function AtelierCartSidebar({
           };
 
   const fetchCart = async () => {
+    if (typeof window !== 'undefined' && window.location.pathname.includes('/showcase/')) {
+      setLoaded(true);
+      return;
+    }
     try {
-      const res = await fetch('/api/cart', { credentials: 'same-origin' });
+      const res = await fetch('/api/storefront/public/cart', { credentials: 'same-origin' });
       if (!res.ok) {
         setLoaded(true);
         return;
@@ -108,10 +112,10 @@ export default function AtelierCartSidebar({
         <div className="py-6 text-center text-xs text-ink-muted">...</div>
       ) : items.length === 0 ? (
         <div className="py-5 text-center space-y-3">
-          <div className="w-11 h-11 mx-auto rounded-full bg-[#FCECF1] text-accent flex items-center justify-center">
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12l1 13H5L6 7Z" />
-              <path stroke-linecap="round" d="M9 7V5.5a3 3 0 0 1 6 0V7" />
+          <div className="w-11 h-11 mx-auto rounded-full bg-muted text-accent flex items-center justify-center">
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12l1 13H5L6 7Z" />
+              <path strokeLinecap="round" d="M9 7V5.5a3 3 0 0 1 6 0V7" />
             </svg>
           </div>
           <p className="text-sm font-semibold text-ink">{labels.emptyTitle}</p>

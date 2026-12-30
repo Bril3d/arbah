@@ -46,13 +46,13 @@ const newBadgeLabel = locale === 'ar' ? 'جديد' : locale === 'fr' ? 'NOUVEAU'
 <article
   class={`group relative flex flex-col h-full rounded-2xl overflow-hidden border transition-all duration-200 ${
     dark
-      ? 'bg-[#0C0B16] border-white/10 text-white hover:border-accent/70'
+      ? 'bg-highlight border-white/10 text-white hover:border-accent/70'
       : 'bg-white border-hairline text-ink hover:border-accent/50 hover:shadow-md'
   }`}
 >
   <a
     href={href(`/products/${encodeURIComponent(product.slug)}`)}
-    class={`relative block aspect-square overflow-hidden ${dark ? 'bg-[#141326]' : 'bg-[#F6F5FB]'}`}
+    class={`relative block aspect-square overflow-hidden ${dark ? 'bg-highlight' : 'bg-muted'}`}
   >
     {rank && (
       <span class="absolute top-3 start-3 z-10 font-display text-2xl font-extrabold leading-none text-white/90 tabular-nums drop-shadow-sm">
@@ -86,13 +86,13 @@ const newBadgeLabel = locale === 'ar' ? 'جديد' : locale === 'fr' ? 'NOUVEAU'
         -{discountPct}%
       </span>
     ) : !rank && !dark ? (
-      <span class="absolute top-2.5 start-2.5 rounded-full bg-[#EDE9FE] text-accent px-2.5 py-0.5 text-[10px] font-bold tracking-wide">
+      <span class="absolute top-2.5 start-2.5 rounded-full bg-accent/12 text-accent px-2.5 py-0.5 text-[10px] font-bold tracking-wide">
         {newBadgeLabel}
       </span>
     ) : null}
 
     {showStockBadge && !product.in_stock && (
-      <span class="absolute bottom-2.5 start-2.5 rounded-full bg-[#0A0A14]/90 text-white px-2.5 py-0.5 text-[10px] font-semibold">
+      <span class="absolute bottom-2.5 start-2.5 rounded-full bg-highlight/90 text-white px-2.5 py-0.5 text-[10px] font-semibold">
         {t('product.soldOut')}
       </span>
     )}

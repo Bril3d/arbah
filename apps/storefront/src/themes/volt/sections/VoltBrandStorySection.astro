@@ -14,7 +14,7 @@ const colsClass = settings.callouts.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-c
 ---
 
 <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10" data-volt-reveal>
-  <div class="rounded-[24px] bg-[#0A0A14] text-white p-7 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative overflow-hidden">
+  <div class="rounded-[24px] bg-highlight text-white p-7 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative overflow-hidden">
     <div
       class="absolute -top-24 -end-24 w-72 h-72 rounded-full bg-accent/25 blur-3xl pointer-events-none"
       aria-hidden="true"
@@ -42,7 +42,7 @@ const colsClass = settings.callouts.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-c
       <dl class={`relative z-10 lg:col-span-6 grid grid-cols-1 ${colsClass} gap-3.5`}>
         {settings.callouts.map((c) => (
           <div class="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xs p-5 space-y-1">
-            <dt class="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C4B5FD]">{c.label}</dt>
+            <dt class="text-[11px] font-bold uppercase tracking-[0.12em] text-white/90">{c.label}</dt>
             <dd class="font-display text-base sm:text-lg font-extrabold text-white">{c.value}</dd>
           </div>
         ))}

@@ -121,7 +121,7 @@ const treatLabel = ctx.locale === 'ar' ? 'اكتشفي المزيد' : ctx.local
                     <li class="flex items-center gap-3">
                       <a
                         href={ctx.localeHref(`/products/${encodeURIComponent(prod.slug)}`)}
-                        class="w-12 h-12 rounded-xl bg-[#FDF8F9] border border-hairline overflow-hidden shrink-0 flex items-center justify-center"
+                        class="w-12 h-12 rounded-xl bg-canvas border border-hairline overflow-hidden shrink-0 flex items-center justify-center"
                       >
                         {thumb ? (
                           <img src={thumb} alt={prod.name} class="w-full h-full object-cover" />
@@ -155,7 +155,7 @@ const treatLabel = ctx.locale === 'ar' ? 'اكتشفي المزيد' : ctx.local
           )}
 
           <!-- Editorial Gift Bag Note Card -->
-          <div class="relative rounded-[20px] overflow-hidden bg-[#FCEEF2] border border-hairline min-h-[310px] flex flex-col justify-between p-5 text-center">
+          <div class="relative rounded-[20px] overflow-hidden bg-muted border border-hairline min-h-[310px] flex flex-col justify-between p-5 text-center">
             <ResponsiveImage
               src="/images/atelier/atelier-giftbag.webp"
               alt={storyHeading}
@@ -164,15 +164,15 @@ const treatLabel = ctx.locale === 'ar' ? 'اكتشفي المزيد' : ctx.local
               preferredWidth={700}
               class="absolute inset-0 w-full h-full object-cover object-bottom"
             />
-            <div class="absolute inset-x-0 top-0 h-2/3 bg-gradient-to-b from-[#FCEEF2] via-[#FCEEF2]/85 to-transparent" aria-hidden="true"></div>
+            <div class="absolute inset-x-0 top-0 h-2/3 bg-gradient-to-b from-muted via-muted/85 to-transparent" aria-hidden="true"></div>
             <div class="relative z-10 space-y-1.5 pt-1">
-              <h3 class="font-display text-xl font-semibold leading-tight text-[#2D1C22]">{storyHeading}</h3>
-              <p class="text-xs text-[#5B444C] leading-snug">{storyBody}</p>
+              <h3 class="font-display text-xl font-semibold leading-tight text-ink">{storyHeading}</h3>
+              <p class="text-xs text-ink-muted leading-snug">{storyBody}</p>
             </div>
             <div class="relative z-10 pt-2">
               <a
                 href={ctx.localeHref('/products')}
-                class="inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-xs text-[#58323E] border border-hairline px-4 py-1.5 text-[11px] font-bold hover:bg-accent hover:text-white hover:border-accent transition-colors"
+                class="inline-flex items-center justify-center rounded-full bg-white/90 backdrop-blur-xs text-highlight border border-hairline px-4 py-1.5 text-[11px] font-bold hover:bg-accent hover:text-white hover:border-accent transition-colors"
               >
                 {treatLabel}
               </a>

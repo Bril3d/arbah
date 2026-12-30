@@ -28,14 +28,14 @@ const lastWord = words.length > 1 ? words.pop() : null;
 ---
 
 {visibleCats.length > 0 && (
-  <section class="w-full bg-[#141921] text-white border-y border-white/10 py-8 sm:py-10" data-motion-reveal>
+  <section class="w-full bg-header text-header-ink border-y border-current/12 py-8 sm:py-10" data-motion-reveal>
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
       <div class="flex items-end justify-between gap-4">
         <h2 class="font-display text-2xl sm:text-3xl font-black uppercase tracking-wide">
           <span>{words.join(' ')}</span>{' '}
-          {lastWord && <span class="text-[#C7F000]">{lastWord}</span>}
+          {lastWord && <span class="text-accent">{lastWord}</span>}
         </h2>
-        <a href={ctx.localeHref('/products')} class="text-xs font-bold uppercase tracking-wider text-white/75 hover:text-[#C7F000] transition-colors inline-flex items-center gap-1 whitespace-nowrap">
+        <a href={ctx.localeHref('/products')} class="text-xs font-bold uppercase tracking-wider text-header-ink/75 hover:text-accent transition-colors inline-flex items-center gap-1 whitespace-nowrap">
           <span>{viewAllLabel}</span>
           <span class="rtl-flip">→</span>
         </a>
@@ -45,12 +45,12 @@ const lastWord = words.length > 1 ? words.pop() : null;
         {visibleCats.map((cat) => (
           <a
             href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
-            class="group flex flex-col items-center justify-center gap-2.5 bg-[#0D1014] border border-white/10 hover:border-[#C7F000] px-3 py-5 min-w-[110px] shrink-0 lg:shrink snap-start transition-all hover:-translate-y-0.5 text-center"
+            class="group flex flex-col items-center justify-center gap-2.5 bg-header border border-current/12 hover:border-accent px-3 py-5 min-w-[110px] shrink-0 lg:shrink snap-start transition-all hover:-translate-y-0.5 text-center"
           >
-            <svg class="w-7 h-7 text-[#C7F000] transition-transform duration-200 group-hover:scale-110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="w-7 h-7 text-accent transition-transform duration-200 group-hover:scale-110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d={iconFor(cat.slug, cat.name)} />
             </svg>
-            <span class="text-[11px] font-bold uppercase tracking-wide text-white/90 group-hover:text-white leading-tight line-clamp-1">
+            <span class="text-[11px] font-bold uppercase tracking-wide text-header-ink/90 group-hover:text-header-ink leading-tight line-clamp-1">
               {cat.name}
             </span>
           </a>

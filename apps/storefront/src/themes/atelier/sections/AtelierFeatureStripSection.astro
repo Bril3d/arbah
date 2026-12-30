@@ -12,7 +12,7 @@ const { settings } = Astro.props;
   <div class="rounded-[20px] border border-hairline bg-white p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
     {settings.items.map((item) => (
       <div class="flex items-center gap-3.5">
-        <div class="w-10 h-10 rounded-full bg-[#FCECF1] text-accent flex items-center justify-center shrink-0" aria-hidden="true">
+        <div class="w-10 h-10 rounded-full bg-muted text-accent flex items-center justify-center shrink-0" aria-hidden="true">
           {item.icon === 'truck' ? (
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M1 4h14v12H1zM15 9h5l3 3v4h-8z" /><circle cx="5.5" cy="18.5" r="2" /><circle cx="18.5" cy="18.5" r="2" />

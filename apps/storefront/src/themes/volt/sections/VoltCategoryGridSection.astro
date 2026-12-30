@@ -53,9 +53,9 @@ const iconForSlug = (slug: string, name: string): string => {
       {visibleCats.map((cat) => (
         <a
           href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
-          class="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-hairline bg-white px-3 py-4 min-w-[104px] shrink-0 lg:shrink snap-start hover:border-accent/60 hover:bg-[#FAF9FE] transition-colors text-center"
+          class="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-hairline bg-white px-3 py-4 min-w-[104px] shrink-0 lg:shrink snap-start hover:border-accent/60 hover:bg-muted/60 transition-colors text-center"
         >
-          <span class="w-9 h-9 rounded-xl bg-[#F5F4FA] text-ink group-hover:bg-[#EDE9FE] group-hover:text-accent flex items-center justify-center transition-colors">
+          <span class="w-9 h-9 rounded-xl bg-muted text-ink group-hover:bg-accent/12 group-hover:text-accent flex items-center justify-center transition-colors">
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d={iconForSlug(cat.slug, cat.name)} />
             </svg>
@@ -66,7 +66,7 @@ const iconForSlug = (slug: string, name: string): string => {
 
       <a
         href={ctx.localeHref('/products')}
-        class="flex flex-col items-center justify-center gap-2 rounded-2xl bg-[#0A0A14] text-white px-3 py-4 min-w-[104px] shrink-0 lg:shrink snap-start hover:bg-accent transition-colors text-center"
+        class="flex flex-col items-center justify-center gap-2 rounded-2xl bg-highlight text-white px-3 py-4 min-w-[104px] shrink-0 lg:shrink snap-start hover:bg-accent transition-colors text-center"
       >
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -95,7 +95,7 @@ const iconForSlug = (slug: string, name: string): string => {
           {visibleCats.slice(0, 4).map((cat) => (
             <a
               href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
-              class="group flex items-center justify-between gap-3 rounded-2xl border border-hairline bg-[#FAF9FE] hover:bg-white hover:border-accent/50 p-4 transition-all"
+              class="group flex items-center justify-between gap-3 rounded-2xl border border-hairline bg-muted/60 hover:bg-white hover:border-accent/50 p-4 transition-all"
             >
               <div class="space-y-1.5 min-w-0">
                 <h3 class="font-display text-sm sm:text-[15px] font-extrabold text-ink truncate">

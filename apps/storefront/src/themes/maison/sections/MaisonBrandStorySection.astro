@@ -20,7 +20,7 @@ const ctaLabel =
 <section class="w-full bg-white border-y border-hairline" data-maison-reveal>
   <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12">
     <!-- Left panel: Warm olivewood / craft photo -->
-    <div class="lg:col-span-5 relative min-h-[280px] sm:min-h-[340px] bg-[#EFE9DF] overflow-hidden">
+    <div class="lg:col-span-5 relative min-h-[280px] sm:min-h-[340px] bg-muted overflow-hidden">
       <ResponsiveImage
         src={settings.image_url || '/images/showcase/maison-table.webp'}
         alt={settings.image_alt || settings.heading}
@@ -32,7 +32,7 @@ const ctaLabel =
     </div>
 
     <!-- Center panel: Calm alabaster brand story -->
-    <div class="lg:col-span-4 p-8 sm:p-10 lg:p-12 flex flex-col justify-center space-y-4 bg-[#FAF8F4]">
+    <div class="lg:col-span-4 p-8 sm:p-10 lg:p-12 flex flex-col justify-center space-y-4 bg-canvas">
       <span class="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">{eyebrow}</span>
       <h2 class="font-display text-2xl sm:text-3xl font-semibold leading-tight text-ink">{settings.heading}</h2>
       <p class="text-sm text-ink-muted leading-relaxed">{settings.body}</p>
@@ -48,13 +48,13 @@ const ctaLabel =
     </div>
 
     <!-- Right panel: Deep sage-forest values block -->
-    <div class="lg:col-span-3 p-8 sm:p-10 flex flex-col justify-center gap-5 bg-[#353C33] text-white">
+    <div class="lg:col-span-3 p-8 sm:p-10 flex flex-col justify-center gap-5 bg-highlight text-white">
       <h3 class="font-display text-xl font-semibold leading-snug">{panelTitle}</h3>
       {settings.callouts.length > 0 && (
         <dl class="space-y-3.5">
           {settings.callouts.map((c) => (
             <div class="flex items-start gap-3">
-              <span class="w-6 h-6 rounded-full border border-white/25 flex items-center justify-center shrink-0 mt-0.5 text-[#D8C7B3]" aria-hidden="true">
+              <span class="w-6 h-6 rounded-full border border-white/25 flex items-center justify-center shrink-0 mt-0.5 text-white/75" aria-hidden="true">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                   <path d="M20 6 9 17l-5-5" />
                 </svg>
