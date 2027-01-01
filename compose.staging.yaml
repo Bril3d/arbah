@@ -1,0 +1,29 @@
+# Staging stack override — layers on top of compose.yaml + compose.prod.yaml
+# and strictly bypasses compose.override.yaml (no dev credentials, no Mailpit, no DB ports).
+#
+# Usage:
+#   docker compose --env-file .env.staging -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml --profile selfhosted-media up -d --build
+#
+# Differences from production:
+#   - Forces APP_ENV=staging on api and worker (prevents accidental production mode).
+#   - Allows MAIL_PROVIDER=disabled on api for private staging testing while keeping
+#     SESSION_COOKIE_SECURE=true, CART_COOKIE_SECURE=true, CSRF_SECRET, and S3_* mandatory.
+#   - Enables configurable storefront demo media (default true) and log level (default info).
+#   - Always pair with COMPOSE_PROJECT_NAME=arbah-staging in .env.staging for isolated
+#     Docker volumes and networks.
+
+services:
+  api:
+    environment:
+      APP_ENV: staging
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-disabled}
+
+  worker:
+    environment:
+      APP_ENV: staging
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+  storefront:
+    environment:
+      STOREFRONT_ENABLE_DEMO_MEDIA: ${STOREFRONT_ENABLE_DEMO_MEDIA:-true}

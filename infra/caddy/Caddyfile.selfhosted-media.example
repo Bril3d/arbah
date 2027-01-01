@@ -1,18 +1,15 @@
 # Optional Caddy snippet for self-hosted production media (MinIO profile)
 #
-# Use when deploying on a single VPS without Cloudflare R2 so merchant browsers
-# can perform short-lived SigV4 presigned PUT uploads over HTTPS directly to the
-# private `staging/` prefix while public reads continue flowing ONLY through the
-# Go API (`GET/HEAD /api/v1/public/media/:id` with RLS/status checks and immutable caching).
+# Already integrated into infra/caddy/Caddyfile. Kept here as a standalone reference.
 #
 # Security guarantees:
 #   - MinIO Console (:9001) is NEVER routed publicly.
 #   - Anonymous GET/LIST/DELETE on the bucket are denied by bucket policy (`anonymous set none`)
 #     AND restricted at the edge proxy to signed PUT/OPTIONS under `/<S3_BUCKET>/staging/*`.
-#   - Set S3_PRESIGN_ENDPOINT=https://upload.example.com in .env.production.
-#   - Set MEDIA_PUBLIC_BASE_URL=https://api.example.com in .env.production.
-#
-# Append to infra/caddy/Caddyfile and add MEDIA_UPLOAD_DOMAIN + S3_BUCKET to Caddy env:
+#   - Preserves original Host header so AWS SigV4 signatures bound to S3_PRESIGN_ENDPOINT validate.
+#   - Enforces explicit CORS allowlist for `https://<ADMIN_DOMAIN>` only (no wildcard `*`).
+#   - Set S3_PRESIGN_ENDPOINT=https://upload.example.com in .env.production/.env.staging.
+#   - Set MEDIA_PUBLIC_BASE_URL=https://api.example.com in .env.production/.env.staging.
 
 {$MEDIA_UPLOAD_DOMAIN} {
 	import security_headers
@@ -20,15 +17,55 @@
 		max_size 12MB
 	}
 
-	@allowed_staging_put {
-		method PUT OPTIONS
+	@preflight_allowed {
+		method OPTIONS
+		path /{$S3_BUCKET}/staging/*
+		header Origin https://{$ADMIN_DOMAIN}
+	}
+	@preflight {
+		method OPTIONS
 		path /{$S3_BUCKET}/staging/*
 	}
+	@put_staging {
+		method PUT
+		path /{$S3_BUCKET}/staging/*
+	}
+	@disallowed_origin {
+		header Origin *
+		not header Origin https://{$ADMIN_DOMAIN}
+	}
+	@allowed_origin header Origin https://{$ADMIN_DOMAIN}
 
-	handle @allowed_staging_put {
-		reverse_proxy minio:9000 {
-			header_up Host {upstream_hostport}
-			header_up X-Forwarded-Proto {scheme}
+	handle @preflight_allowed {
+		header Access-Control-Allow-Origin "https://{$ADMIN_DOMAIN}"
+		header Access-Control-Allow-Methods "PUT, OPTIONS"
+		header Access-Control-Allow-Headers "Content-Type"
+		header Access-Control-Max-Age "3600"
+		header +Vary "Origin"
+		respond 204
+	}
+
+	handle @preflight {
+		respond "Forbidden" 403
+	}
+
+	handle @put_staging {
+		handle @disallowed_origin {
+			respond "Forbidden" 403
+		}
+		handle {
+			header @allowed_origin {
+				defer
+				Access-Control-Allow-Origin "https://{$ADMIN_DOMAIN}"
+				+Vary "Origin"
+			}
+			reverse_proxy minio:9000 {
+				header_up X-Forwarded-Proto {scheme}
+				header_down -Access-Control-Allow-Origin
+				header_down -Access-Control-Allow-Methods
+				header_down -Access-Control-Allow-Headers
+				header_down -Access-Control-Allow-Credentials
+			}
 		}
 	}
 

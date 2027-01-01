@@ -210,6 +210,32 @@ if [ -n "${S3_ENDPOINT:-}" ] && command -v mc >/dev/null 2>&1; then
   assert_ok "backup-media.sh succeeds from isolated MinIO S3 bucket" \
     env S3_BUCKET="${SRC_BUCKET}" "${SCRIPT_DIR}/backup-media.sh"
 
+  # Verify partial MINIO_BACKUP_USER configuration fails closed instead of falling back to app creds.
+  assert_fail "backup-media.sh rejects partial MINIO_BACKUP_USER without password" \
+    env S3_BUCKET="${SRC_BUCKET}" MINIO_BACKUP_USER="partial_backup_user" MINIO_BACKUP_PASSWORD="" "${SCRIPT_DIR}/backup-media.sh"
+
+  # Verify least-privilege init-minio.sh creates distinct read-only backup identity that can
+  # read tenants/ only and cannot read staging/, write, or delete.
+  DR_APP_USER="arbah_dr_app_user"
+  DR_APP_PASS="arbah_dr_app_secret_1234"
+  DR_BACKUP_USER="arbah_dr_backup_user"
+  DR_BACKUP_PASS="arbah_dr_backup_secret_1234"
+  assert_ok "init-minio.sh provisions least-privilege app and backup identities" \
+    env MINIO_ENDPOINT="${S3_ENDPOINT}" MINIO_ROOT_USER="${S3_ACCESS_KEY_ID}" MINIO_ROOT_PASSWORD="${S3_SECRET_ACCESS_KEY}" \
+      S3_BUCKET="${SRC_BUCKET}" S3_ACCESS_KEY_ID="${DR_APP_USER}" S3_SECRET_ACCESS_KEY="${DR_APP_PASS}" \
+      MINIO_BACKUP_USER="${DR_BACKUP_USER}" MINIO_BACKUP_PASSWORD="${DR_BACKUP_PASS}" \
+      sh "${SCRIPT_DIR}/../minio/init-minio.sh"
+  assert_ok "backup-media.sh succeeds using dedicated read-only MINIO_BACKUP_USER" \
+    env S3_BUCKET="${SRC_BUCKET}" MINIO_BACKUP_USER="${DR_BACKUP_USER}" MINIO_BACKUP_PASSWORD="${DR_BACKUP_PASS}" \
+      S3_ACCESS_KEY_ID="" S3_SECRET_ACCESS_KEY="" "${SCRIPT_DIR}/backup-media.sh"
+  mc --config-dir "${MC_TEST_CFG}" alias set testbackup "${S3_ENDPOINT}" "${DR_BACKUP_USER}" "${DR_BACKUP_PASS}" --api S3v4 >/dev/null
+  assert_fail "backup identity cannot read staging/" \
+    mc --config-dir "${MC_TEST_CFG}" cat "testbackup/${SRC_BUCKET}/staging/tenants/${TENANT_A}/abandoned.png"
+  assert_fail "backup identity cannot upload to tenants/" \
+    mc --config-dir "${MC_TEST_CFG}" cp "${MEDIA_SRC_DIR}/staging/tenants/${TENANT_A}/abandoned.png" "testbackup/${SRC_BUCKET}/tenants/${TENANT_A}/should-fail.png"
+  assert_fail "backup identity cannot delete finalized object" \
+    mc --config-dir "${MC_TEST_CFG}" rm "testbackup/${SRC_BUCKET}/tenants/${TENANT_A}/stores/${STORE_A}/media/${MEDIA_A}-promo1.png"
+
   MEDIA_RESTORE_DIR="${TEST_ROOT}/media-restored"
   assert_ok "restore-media.sh restores & uploads into fresh S3 bucket" \
     env S3_BUCKET="${DST_BUCKET}" "${SCRIPT_DIR}/restore-media.sh" "latest" "${MEDIA_RESTORE_DIR}" --upload-to-s3

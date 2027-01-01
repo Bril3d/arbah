@@ -3,11 +3,15 @@
 # and gates on-demand custom merchant domain certificates via Go API verification.
 #
 # Required environment variables:
-#   API_DOMAIN            e.g. api.example.com
-#   ADMIN_DOMAIN          e.g. admin.example.com
-#   MARKETING_DOMAIN      e.g. arbah.tn (optional — remove block if hosted on Vercel/Cloudflare)
-#   PLATFORM_BASE_DOMAIN  e.g. example.com
+#   API_DOMAIN            e.g. api.example.com (staging: api-staging.khaled.tn)
+#   ADMIN_DOMAIN          e.g. admin.example.com (staging: admin-staging.khaled.tn)
+#   MEDIA_UPLOAD_DOMAIN   e.g. upload.example.com (staging: upload-staging.khaled.tn)
+#   S3_BUCKET             private bucket name used for scoped staging PUT uploads
 #   ACME_EMAIL            operator email for Let's Encrypt notifications
+#
+# Note: apps/marketing is intentionally NOT routed here because it is not part of the
+# default Compose stack. Host it separately (e.g. Vercel/Cloudflare Pages) or add an
+# explicit optional Compose service before re-enabling a marketing route.
 
 {
 	email {$ACME_EMAIL}
@@ -50,14 +54,69 @@
 	}
 }
 
-# Public Marketing Website (static Astro build served via unprivileged Nginx)
-{$MARKETING_DOMAIN:localhost:8089} {
+# Self-hosted MinIO presigned PUT uploads (strictly scoped to staging/ prefix only)
+# - Preserves original Host header so AWS SigV4 signatures bound to MEDIA_UPLOAD_DOMAIN validate.
+# - Enforces explicit CORS allowlist for https://ADMIN_DOMAIN only (no wildcard '*').
+# - Rejects oversized uploads (>12MB), unauthorized origins, methods, and paths (GET/LIST/DELETE/console).
+{$MEDIA_UPLOAD_DOMAIN} {
 	import security_headers
-	encode zstd gzip
-	reverse_proxy marketing:8080 {
-		header_up X-Forwarded-Host {host}
-		header_up X-Forwarded-Proto {scheme}
+	request_body {
+		max_size 12MB
 	}
+
+	@preflight_allowed {
+		method OPTIONS
+		path /{$S3_BUCKET}/staging/*
+		header Origin https://{$ADMIN_DOMAIN}
+	}
+	@preflight {
+		method OPTIONS
+		path /{$S3_BUCKET}/staging/*
+	}
+	@put_staging {
+		method PUT
+		path /{$S3_BUCKET}/staging/*
+	}
+	@disallowed_origin {
+		header Origin *
+		not header Origin https://{$ADMIN_DOMAIN}
+	}
+	@allowed_origin header Origin https://{$ADMIN_DOMAIN}
+
+	handle @preflight_allowed {
+		header Access-Control-Allow-Origin "https://{$ADMIN_DOMAIN}"
+		header Access-Control-Allow-Methods "PUT, OPTIONS"
+		header Access-Control-Allow-Headers "Content-Type"
+		header Access-Control-Max-Age "3600"
+		header +Vary "Origin"
+		respond 204
+	}
+
+	handle @preflight {
+		respond "Forbidden" 403
+	}
+
+	handle @put_staging {
+		handle @disallowed_origin {
+			respond "Forbidden" 403
+		}
+		handle {
+			header @allowed_origin {
+				defer
+				Access-Control-Allow-Origin "https://{$ADMIN_DOMAIN}"
+				+Vary "Origin"
+			}
+			reverse_proxy minio:9000 {
+				header_up X-Forwarded-Proto {scheme}
+				header_down -Access-Control-Allow-Origin
+				header_down -Access-Control-Allow-Methods
+				header_down -Access-Control-Allow-Headers
+				header_down -Access-Control-Allow-Credentials
+			}
+		}
+	}
+
+	respond "Forbidden" 403
 }
 
 # Merchant Custom Domains & Wildcard/Storefront Domains
