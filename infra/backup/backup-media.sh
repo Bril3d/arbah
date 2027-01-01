@@ -67,19 +67,36 @@ if [ -n "${MEDIA_BACKUP_SOURCE_DIR:-}" ]; then
 else
   : "${S3_ENDPOINT:?S3_ENDPOINT must be set for S3 media backup}"
   : "${S3_BUCKET:?S3_BUCKET must be set for S3 media backup}"
-  : "${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID must be set for S3 media backup}"
-  : "${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY must be set for S3 media backup}"
+
+  # Prefer dedicated read-only backup identity when configured; fail closed if only one var is set.
+  BACKUP_S3_USER=""
+  BACKUP_S3_PASS=""
+  if [ -n "${MINIO_BACKUP_USER:-}" ] || [ -n "${MINIO_BACKUP_PASSWORD:-}" ]; then
+    if [ -z "${MINIO_BACKUP_USER:-}" ] || [ -z "${MINIO_BACKUP_PASSWORD:-}" ]; then
+      FAILED_REASON="invalid_backup_credentials"
+      arbah_die "Both MINIO_BACKUP_USER and MINIO_BACKUP_PASSWORD must be set when using the dedicated backup identity."
+    fi
+    BACKUP_S3_USER="${MINIO_BACKUP_USER}"
+    BACKUP_S3_PASS="${MINIO_BACKUP_PASSWORD}"
+    arbah_log "INFO" "Using dedicated read-only backup S3 identity (MINIO_BACKUP_USER)."
+  else
+    : "${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID (or MINIO_BACKUP_USER/MINIO_BACKUP_PASSWORD) must be set for S3 media backup}"
+    : "${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY (or MINIO_BACKUP_USER/MINIO_BACKUP_PASSWORD) must be set for S3 media backup}"
+    BACKUP_S3_USER="${S3_ACCESS_KEY_ID}"
+    BACKUP_S3_PASS="${S3_SECRET_ACCESS_KEY}"
+  fi
 
   arbah_require_cmd mc
   MC_CFG="${TMP_DIR}/mc"
   mkdir -p "${MC_CFG}"
   chmod 700 "${MC_CFG}"
 
-  arbah_log "INFO" "Mirroring finalized objects from bucket '${S3_BUCKET}' (excluding staging/)..."
+  arbah_log "INFO" "Mirroring finalized objects from bucket '${S3_BUCKET}/tenants' (excluding staging/)..."
   FAILED_REASON="s3_mirror_failed"
-  mc --config-dir "${MC_CFG}" alias set arbahsrc "${S3_ENDPOINT}" "${S3_ACCESS_KEY_ID}" "${S3_SECRET_ACCESS_KEY}" --api S3v4 >/dev/null
-  # Mirror ONLY finalized objects; staging/ temporary uploads are intentionally excluded.
-  mc --config-dir "${MC_CFG}" mirror --quiet --exclude "staging/*" "arbahsrc/${S3_BUCKET}" "${STAGE_DIR}"
+  mc --config-dir "${MC_CFG}" alias set arbahsrc "${S3_ENDPOINT}" "${BACKUP_S3_USER}" "${BACKUP_S3_PASS}" --api S3v4 >/dev/null
+  # Mirror ONLY finalized tenants/ prefix directly (trailing slash avoids root-stat 403 under least-privilege policy).
+  mkdir -p "${STAGE_DIR}/tenants"
+  mc --config-dir "${MC_CFG}" mirror --quiet --exclude "staging/*" "arbahsrc/${S3_BUCKET}/tenants/" "${STAGE_DIR}/tenants/"
   rm -rf "${STAGE_DIR}/staging"
 fi
 

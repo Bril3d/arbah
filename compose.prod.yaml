@@ -2,9 +2,10 @@
 #   docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml up -d --build
 #
 # Network isolation:
-#   - `backend` (internal: true): postgres, api (metrics :9091), migrate
-#   - `edge`: caddy (only container publishing 80/443), api (:8080), storefront (:4321), admin (:8080)
-# PostgreSQL ports, MinIO consoles, and API metrics are NEVER published publicly.
+#   - `backend` (internal: true): postgres, redis, minio, worker, api (metrics :9091), migrate
+#   - `egress` (bridge, zero published ports): worker outbound HTTPS for carrier tracking APIs only
+#   - `edge` (bridge, explicit subnet): caddy (only container publishing 80/443), api (:8080), storefront (:4321), admin (:8080)
+# PostgreSQL ports, Redis, MinIO console, and internal API/worker metrics are NEVER published publicly.
 
 services:
   postgres:
@@ -30,13 +31,25 @@ services:
     cpus: "0.5"
 
   worker:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+        required: false
+      minio-init:
+        condition: service_completed_successfully
+        required: false
     networks:
       - backend
+      - egress
     tmpfs:
       - /tmp
     environment:
-      APP_ENV: production
-      LOG_LEVEL: info
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       WORKER_METRICS_ADDR: ${WORKER_METRICS_ADDR:-0.0.0.0:9092}
       S3_PROVIDER: ${S3_PROVIDER:-minio}
       S3_ENDPOINT: ${S3_ENDPOINT:?S3_ENDPOINT must be set for production}
@@ -57,14 +70,25 @@ services:
     cpus: "1.0"
 
   api:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+        required: false
+      minio-init:
+        condition: service_completed_successfully
+        required: false
     networks:
       - backend
       - edge
     tmpfs:
       - /tmp
     environment:
-      APP_ENV: production
-      LOG_LEVEL: info
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       METRICS_ADDR: ${METRICS_ADDR:-0.0.0.0:9091}
       SESSION_COOKIE_SECURE: "true"
       CART_COOKIE_SECURE: "true"
@@ -180,6 +204,8 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL must be set for production}
       API_DOMAIN: ${API_DOMAIN:?API_DOMAIN must be set for production}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:?ADMIN_DOMAIN must be set for production}
+      MEDIA_UPLOAD_DOMAIN: ${MEDIA_UPLOAD_DOMAIN:?MEDIA_UPLOAD_DOMAIN must be set for production}
+      S3_BUCKET: ${S3_BUCKET:?S3_BUCKET must be set for production}
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -208,10 +234,10 @@ services:
       - no-new-privileges:true
     networks:
       - backend
-      - edge
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env.production}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env.production}
+      MINIO_API_CORS_ALLOW_ORIGIN: "https://${ADMIN_DOMAIN:?ADMIN_DOMAIN must be set for production}"
     volumes:
       - minio_prod_data:/data
     healthcheck:
@@ -251,15 +277,21 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env.production}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env.production}
       S3_BUCKET: ${S3_BUCKET:?S3_BUCKET must be set for production}
-    entrypoint:
-      [
-        "/bin/sh",
-        "-ec",
-        "mc --config-dir /tmp/mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" && mc --config-dir /tmp/mc mb --ignore-existing \"local/$$S3_BUCKET\" && mc --config-dir /tmp/mc anonymous set none \"local/$$S3_BUCKET\" && (mc --config-dir /tmp/mc ilm rule rm --all --force \"local/$$S3_BUCKET\" >/dev/null 2>&1 || true) && (mc --config-dir /tmp/mc ilm rule add --prefix staging/ --expire-days 1 \"local/$$S3_BUCKET\" >/dev/null 2>&1 || true)",
-      ]
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID must be set for production}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY must be set for production}
+      MINIO_BACKUP_USER: ${MINIO_BACKUP_USER:-}
+      MINIO_BACKUP_PASSWORD: ${MINIO_BACKUP_PASSWORD:-}
+    volumes:
+      - ./infra/minio/init-minio.sh:/usr/local/bin/init-minio.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/init-minio.sh"]
 
 networks:
   edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:-172.28.0.0/24}
+  egress:
     driver: bridge
   backend:
     driver: bridge

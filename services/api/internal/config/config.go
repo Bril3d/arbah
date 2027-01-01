@@ -252,9 +252,37 @@ type Config struct {
 	Mail                MailConfig
 }
 
-// Load reads and validates configuration from process environment variables.
+// LoadOptions controls service-specific validation rules when loading configuration.
+type LoadOptions struct {
+	RequireMail bool
+	RequireCSRF bool
+}
+
+// DefaultLoadOptions returns strict validation options for the HTTP API server.
+func DefaultLoadOptions() LoadOptions {
+	return LoadOptions{
+		RequireMail: true,
+		RequireCSRF: true,
+	}
+}
+
+// WorkerLoadOptions returns validation options for the background worker, which never
+// serves HTTP CSRF cookies or sends transactional email.
+func WorkerLoadOptions() LoadOptions {
+	return LoadOptions{
+		RequireMail: false,
+		RequireCSRF: false,
+	}
+}
+
+// Load reads and validates configuration from process environment variables for the API server.
 func Load() (Config, error) {
-	return LoadFromLookup(os.LookupEnv)
+	return LoadFromLookupWithOptions(os.LookupEnv, DefaultLoadOptions())
+}
+
+// LoadWorker reads and validates configuration from process environment variables for the worker.
+func LoadWorker() (Config, error) {
+	return LoadFromLookupWithOptions(os.LookupEnv, WorkerLoadOptions())
 }
 
 func parseDeliveryLegacyKeys(raw string) (map[string]string, error) {
@@ -273,8 +301,15 @@ func parseDeliveryLegacyKeys(raw string) (map[string]string, error) {
 	return out, nil
 }
 
-// LoadFromLookup reads and validates configuration using the provided lookup function.
+// LoadFromLookup reads and validates configuration using the provided lookup function
+// with strict API server validation rules.
 func LoadFromLookup(lookup LookupFunc) (Config, error) {
+	return LoadFromLookupWithOptions(lookup, DefaultLoadOptions())
+}
+
+// LoadFromLookupWithOptions reads and validates configuration using the provided lookup function
+// and service-specific validation options.
+func LoadFromLookupWithOptions(lookup LookupFunc, opts LoadOptions) (Config, error) {
 	if lookup == nil {
 		return Config{}, errors.New("config lookup function is required")
 	}
@@ -596,7 +631,7 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		} else {
 			cfg.Auth.CSRFSecret = secret
 		}
-	} else if isDeployed {
+	} else if isDeployed && opts.RequireCSRF {
 		errs = append(errs, errors.New("CSRF_SECRET is required in deployed environments"))
 	} else {
 		ephemeral, err := randomHexSecret(32)
@@ -1106,23 +1141,25 @@ func LoadFromLookup(lookup LookupFunc) (Config, error) {
 		}
 	}
 
-	if cfg.Env == "production" {
-		if cfg.Mail.Provider != "smtp" {
-			errs = append(errs, errors.New("MAIL_PROVIDER must be smtp in deployed environments"))
+	if opts.RequireMail {
+		if cfg.Env == "production" {
+			if cfg.Mail.Provider != "smtp" {
+				errs = append(errs, errors.New("MAIL_PROVIDER must be smtp in deployed environments"))
+			}
+			if cfg.Mail.SMTPTLSMode == "none" {
+				errs = append(errs, errors.New("SMTP_TLS_MODE must be starttls or tls in deployed environments"))
+			}
+			if !strings.HasPrefix(cfg.Mail.BaseURL, "https://") {
+				errs = append(errs, errors.New("MAIL_BASE_URL must use https:// in deployed environments"))
+			}
 		}
-		if cfg.Mail.SMTPTLSMode == "none" {
-			errs = append(errs, errors.New("SMTP_TLS_MODE must be starttls or tls in deployed environments"))
-		}
-		if !strings.HasPrefix(cfg.Mail.BaseURL, "https://") {
-			errs = append(errs, errors.New("MAIL_BASE_URL must use https:// in deployed environments"))
-		}
-	}
-	if cfg.Mail.Provider == "smtp" {
-		if cfg.Mail.SMTPHost == "" {
-			errs = append(errs, errors.New("SMTP_HOST is required when MAIL_PROVIDER is smtp"))
-		}
-		if isDeployed && cfg.Mail.SMTPTLSMode == "none" {
-			errs = append(errs, errors.New("SMTP_TLS_MODE must be starttls or tls in deployed environments"))
+		if cfg.Mail.Provider == "smtp" {
+			if cfg.Mail.SMTPHost == "" {
+				errs = append(errs, errors.New("SMTP_HOST is required when MAIL_PROVIDER is smtp"))
+			}
+			if isDeployed && cfg.Mail.SMTPTLSMode == "none" {
+				errs = append(errs, errors.New("SMTP_TLS_MODE must be starttls or tls in deployed environments"))
+			}
 		}
 	}
 

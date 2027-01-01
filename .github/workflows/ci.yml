@@ -236,18 +236,22 @@ jobs:
 
       - name: Syntax check & ShellCheck all infra scripts
         run: |
-          for f in infra/postgres/*.sh infra/backup/*.sh infra/backup/tests/*.sh; do
+          for f in infra/postgres/*.sh infra/minio/*.sh infra/backup/*.sh infra/backup/tests/*.sh; do
             bash -n "$f"
           done
-          shellcheck -x -P infra/backup infra/postgres/*.sh infra/backup/*.sh infra/backup/tests/*.sh
+          shellcheck -x -P infra/backup infra/postgres/*.sh infra/minio/*.sh infra/backup/*.sh infra/backup/tests/*.sh
 
       - name: Validate Compose & Caddyfile configs
         run: |
           cp .env.production.example .env.production.ci
           docker compose --env-file .env.production.ci -f compose.yaml -f compose.prod.yaml --profile selfhosted-media config --quiet
           rm -f .env.production.ci
+          cp .env.staging.example .env.staging.ci
+          docker compose --env-file .env.staging.ci -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml --profile selfhosted-media config --quiet
+          rm -f .env.staging.ci
           docker run --rm -v "${PWD}/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             -e ACME_EMAIL=ops@example.com -e API_DOMAIN=api.example.com -e ADMIN_DOMAIN=admin.example.com \
+            -e MEDIA_UPLOAD_DOMAIN=upload.example.com -e S3_BUCKET=arbah-prod-media \
             caddy:2.9.1-alpine caddy validate --config /etc/caddy/Caddyfile
 
       - name: Provision runtime role & apply migrations

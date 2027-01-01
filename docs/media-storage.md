@@ -28,7 +28,34 @@ See [Backups & Persistent Media](operations/BACKUPS.md) for production media per
 
 ## 2. Local MinIO Operations (Docker Compose)
 
-Local MinIO (`cgr.dev/chainguard/minio`, pinned by SHA-256 digest, non-root UID `65532`) and its idempotent bucket initializer (`minio-init`) are configured in [compose.override.yaml](file:///d:/Dev/Arbah/compose.override.yaml) and bypassed in production ([compose.prod.yaml](file:///d:/Dev/Arbah/compose.prod.yaml)).
+Local MinIO (`cgr.dev/chainguard/minio`, pinned by SHA-256 digest, non-root UID `65532`) and its idempotent bucket initializer (`minio-init`) are configured in [compose.override.yaml](file:///d:/Dev/Arbah/compose.override.yaml). For self-hosted staging/production (`--profile selfhosted-media` in [compose.prod.yaml](file:///d:/Dev/Arbah/compose.prod.yaml)), `minio-init` runs [infra/minio/init-minio.sh](file:///d:/Dev/Arbah/infra/minio/init-minio.sh).
+
+### Self-Hosted Least-Privilege MinIO Identities
+
+| Identity | Env Vars | Attached Policy | Allowed Containers |
+| --- | --- | --- | --- |
+| Root / Admin | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | Built-in root | `minio` and one-shot `minio-init` **only** (never `api`, `worker`, `admin`, or browser) |
+| App Runtime | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | `arbah-app-policy`: `s3:GetBucketLocation`, `s3:ListBucket` (restricted to `staging/*` and `tenants/*` prefixes), `s3:GetObject`/`PutObject`/`DeleteObject` on `staging/*` and `tenants/*` only | `api`, `worker` (`init-minio.sh` rejects reuse of `MINIO_ROOT_USER`) |
+| Optional Backup | `MINIO_BACKUP_USER` / `MINIO_BACKUP_PASSWORD` | `arbah-backup-policy`: `s3:GetBucketLocation`, `s3:ListBucket` (`tenants/*` only), `s3:GetObject` (`tenants/*` only) | `backup-media.sh` only (read-only, cannot read `staging/` or write/delete) |
+
+### Credential Rotation Procedure (Self-Hosted MinIO)
+
+1. Generate a new strong secret: `openssl rand -hex 24`.
+2. Update `S3_SECRET_ACCESS_KEY` (or `MINIO_BACKUP_PASSWORD`) in `.env.staging` / `.env.production` (`chmod 600`).
+3. Re-run `minio-init` to update the user password idempotently and keep the least-privilege policy attached:
+   ```bash
+   docker compose --env-file .env.staging \
+     -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml \
+     --profile selfhosted-media up -d --force-recreate minio-init
+   ```
+4. Recreate `api` and `worker` so they load the rotated secret:
+   ```bash
+   docker compose --env-file .env.staging \
+     -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml \
+     --profile selfhosted-media up -d --force-recreate api worker
+   ```
+5. Verify a test upload (`Admin → Media Library → Choose image`) and confirm old presigned URLs are invalidated.
+6. To rotate `S3_ACCESS_KEY_ID` itself with zero downtime, add a new user with `arbah-app-policy`, roll `api`/`worker` onto the new key, verify uploads, then delete the old user with `mc admin user rm local <old-user>`.
 
 - **Start stack (including MinIO & bucket init):**
   ```powershell

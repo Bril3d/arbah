@@ -547,4 +547,54 @@ func TestLoadMailConfig(t *testing.T) {
 			t.Fatalf("expected SMTP_HOST error, got %v", err)
 		}
 	})
+
+	t.Run("allows MAIL_PROVIDER=disabled in staging for API while keeping CSRF and S3 required", func(t *testing.T) {
+		env := baseEnv()
+		env["APP_ENV"] = "staging"
+		env["SESSION_COOKIE_SECURE"] = "true"
+		env["CART_COOKIE_SECURE"] = "true"
+		env["CSRF_SECRET"] = strings.Repeat("s", 32)
+		env["S3_ENDPOINT"] = "http://minio:9000"
+		env["S3_BUCKET"] = "arbah-staging-media"
+		env["S3_ACCESS_KEY_ID"] = "key"
+		env["S3_SECRET_ACCESS_KEY"] = "secret"
+		env["MAIL_PROVIDER"] = "disabled"
+
+		cfg, err := config.LoadFromLookup(mapLookup(env))
+		if err != nil {
+			t.Fatalf("expected valid staging API config with disabled mail, got %v", err)
+		}
+		if cfg.Env != "staging" || cfg.Mail.Provider != "disabled" {
+			t.Errorf("unexpected staging config: env=%q mail=%q", cfg.Env, cfg.Mail.Provider)
+		}
+
+		delete(env, "CSRF_SECRET")
+		if _, err := config.LoadFromLookup(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "CSRF_SECRET") {
+			t.Fatalf("expected CSRF_SECRET error in staging API config, got %v", err)
+		}
+	})
+
+	t.Run("worker config skips SMTP and CSRF requirements in production and staging while requiring S3", func(t *testing.T) {
+		for _, appEnv := range []string{"production", "staging"} {
+			env := baseEnv()
+			env["APP_ENV"] = appEnv
+			env["S3_ENDPOINT"] = "http://minio:9000"
+			env["S3_BUCKET"] = "arbah-media"
+			env["S3_ACCESS_KEY_ID"] = "key"
+			env["S3_SECRET_ACCESS_KEY"] = "secret"
+
+			cfg, err := config.LoadFromLookupWithOptions(mapLookup(env), config.WorkerLoadOptions())
+			if err != nil {
+				t.Fatalf("expected valid worker config in %s without SMTP/CSRF, got %v", appEnv, err)
+			}
+			if cfg.Env != appEnv {
+				t.Errorf("Env = %q, want %q", cfg.Env, appEnv)
+			}
+
+			delete(env, "S3_BUCKET")
+			if _, err := config.LoadFromLookupWithOptions(mapLookup(env), config.WorkerLoadOptions()); err == nil || !strings.Contains(err.Error(), "S3_BUCKET") {
+				t.Fatalf("expected S3_BUCKET error for worker in %s, got %v", appEnv, err)
+			}
+		}
+	})
 }

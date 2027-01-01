@@ -105,7 +105,7 @@ func runHealthcheck(ctx context.Context, metricsAddr string) error {
 }
 
 func run(ctx context.Context, out io.Writer) error {
-	cfg, err := config.Load()
+	cfg, err := config.LoadWorker()
 	if err != nil {
 		return err
 	}

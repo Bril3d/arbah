@@ -1,38 +1,85 @@
-# Arbah Production Deployment Guide (Linux VPS)
+# Arbah Production & Staging Deployment Guide (Linux VPS)
 
-This guide covers deploying Arbah (Go API, PostgreSQL 18, Astro storefront, React merchant admin, and Caddy reverse proxy with TLS) on a fresh Linux VPS using standard Docker Compose — Coolify is optional and not required.
+This guide covers deploying Arbah on a single Linux VPS using standard Docker Compose — Coolify is optional and not required.
 
-> **Security notice:** Commands marked **[ENV]** require replacing placeholder domains, emails, or secrets with your production values. Commands marked **[SAFE]** are read-only checks or reproducible builds.
-
----
-
-## 1. VPS Prerequisites
-
-- Ubuntu 24.04 LTS (or Debian 12) `amd64`/`arm64` VPS.
-- Minimum recommended sizing for initial production: **2 vCPU, 4 GB RAM, 40 GB SSD**.
-- Non-root sudo operator account (e.g., `deploy`).
-- S3-compatible object storage bucket (e.g., Cloudflare R2 or private AWS S3) for product media.
-- Separate off-host bucket/storage target for encrypted database backups.
+> **Security notice:** Commands marked **[ENV]** require replacing placeholder domains, emails, or secrets with your environment values. Commands marked **[SAFE]** are read-only checks or reproducible builds. Never commit `.env.staging` or `.env.production` and never load `compose.override.yaml` on a VPS.
 
 ---
 
-## 2. DNS Configuration **[ENV]**
+## 1. VPS Sizing & Stack Overview
 
-Create records pointing to your VPS public IPv4 (and IPv6 if enabled):
+- **Target OS:** Ubuntu 26.04 LTS (or Ubuntu 24.04 LTS / Debian 12) `amd64`/`arm64`.
+- **Target VPS baseline:** **4 vCPU, 8 GB RAM, 72 GB SSD**.
+- **Active Compose services** (`compose.yaml` + `compose.prod.yaml` [+ `compose.staging.yaml`]):
+
+| Service | Purpose | Network(s) | `mem_limit` | Host Port |
+| --- | --- | --- | --- | --- |
+| `postgres` (`postgres:18`) | Primary DB (`postgres_data:/var/lib/postgresql`) | `backend` (`internal: true`) | `1g` | None |
+| `redis` (`redis:7.4-alpine`) | Disposable storefront cache (`256mb` LRU, no persistence) | `backend` | `320m` | None |
+| `api` (Go distroless) | REST API `:8080`, internal metrics & `/internal/tls-ask` `:9091` | `backend`, `edge` | `512m` | None |
+| `worker` (Go distroless) | Durable PG job queue (WebP optimization, carrier tracking sync), metrics `:9092` | `backend`, `egress` | `512m` | None |
+| `storefront` (Node 24 SSR) | Multi-tenant Astro SSR storefront `:4321` | `edge` | `512m` | None |
+| `admin` (unprivileged Nginx) | React merchant dashboard SPA `:8080` | `edge` | `128m` | None |
+| `caddy` (`caddy:2.9.1-alpine`) | TLS termination, reverse proxy, `on_demand_tls` | `edge`, `backend` | `256m` | `80`, `443`, `443/udp` |
+| `minio` (`selfhosted-media` profile) | Private S3-compatible object storage `:9000` (console `:9001` disabled/unexposed) | `backend` | `512m` | None |
+| `minio-init` (`selfhosted-media` profile) | Creates private bucket, sets `anonymous set none`, adds 1-day `staging/` expiry | `backend` | — | None |
+| `migrate` (`migrate` profile) | One-shot Goose `v3.30.2` migration runner (`POSTGRES_USER`) | `backend` | — | None |
+
+> Total `mem_limit` ceiling across all running Arbah containers is **3,776 MB (~3.69 GiB)**, leaving ~4.2 GB headroom on an 8 GB VPS for OS/kernel, page cache, backup staging, or a separate isolated stack (e.g., WordPress with explicit `mem_limit`).
+
+---
+
+## 2. Environment Modes: Staging vs. Production
+
+| Setting | Staging (`compose.staging.yaml` + `.env.staging`) | Production (`compose.prod.yaml` + `.env.production`) |
+| --- | --- | --- |
+| `COMPOSE_PROJECT_NAME` | `arbah-staging` (isolated volumes/networks) | Default or `arbah-prod` |
+| `APP_ENV` | Forced `staging` on `api` and `worker` | Default `production` (parameterized via `${APP_ENV:-production}`) |
+| `MAIL_PROVIDER` (API) | Default `disabled` allowed for private testing | **Mandatory `smtp`**, `SMTP_TLS_MODE=starttls\|tls`, `https://` `MAIL_BASE_URL` |
+| `MAIL_*` / `SMTP_*` (Worker) | **Not required** (worker never sends email) | **Not required** (worker never sends email) |
+| `CSRF_SECRET` (API) | **Mandatory** (≥ 32 chars) | **Mandatory** (≥ 32 chars) |
+| `CSRF_SECRET` (Worker) | **Not required** | **Not required** |
+| `SESSION_COOKIE_SECURE` / `CART_COOKIE_SECURE` | **Mandatory `true`** | **Mandatory `true`** |
+| `STOREFRONT_ENABLE_DEMO_MEDIA` | Default `true` | Default `false` |
+| `EDGE_SUBNET` / `TRUSTED_PROXIES` | `172.29.0.0/24` | `172.28.0.0/24` |
+| `BACKUP_ENABLED` | `false` (for disposable staging data) | `true` with off-VPS Restic repo before live merchants |
+
+### Worker Networking
+- `worker` runs on `backend` (`internal: true`) to reach PostgreSQL, Redis, and MinIO, plus a dedicated `egress` bridge network (zero published ports, not attached to `caddy`/`admin`/`storefront`) so `delivery.tracking_sync` can make outbound HTTPS requests to carrier APIs (e.g., First Delivery Group).
+- `minio` runs strictly on `backend` — never on `edge` and never exposing console port `:9001`.
+
+---
+
+## 3. DNS Configuration **[ENV]**
+
+### Staging Example (`khaled.tn` — do not modify existing portfolio records)
+
+| Record | Type | Value | Purpose |
+| --- | --- | --- | --- |
+| `api-staging.khaled.tn` | `A` | `141.95.86.37` | Go API (HTTPS) |
+| `admin-staging.khaled.tn` | `A` | `141.95.86.37` | React Merchant Admin (HTTPS) |
+| `arbah-staging.khaled.tn` | `A` | `141.95.86.37` | Demo/staging storefront (HTTPS) |
+| `upload-staging.khaled.tn` | `A` | `141.95.86.37` | Scoped MinIO presigned PUT uploads (`PUT`/`OPTIONS /<bucket>/staging/*` only) |
+| `_arbah-verification.arbah-staging.khaled.tn` | `TXT` | `arbah-domain-verification=<token>` | Generated in Admin → Domains after store creation |
+
+### Production Example
 
 | Record | Type | Value | Purpose |
 | --- | --- | --- | --- |
 | `api.example.com` | `A` | `<VPS_IP>` | Go API (HTTPS) |
 | `admin.example.com` | `A` | `<VPS_IP>` | React Merchant Admin (HTTPS) |
+| `upload.example.com` | `A` | `<VPS_IP>` | Scoped MinIO presigned PUT uploads (self-hosted media profile) |
 | `shop.merchant.com` | `CNAME` / `A` | `<VPS_IP>` | Merchant custom storefront domain |
-| `_arbah-verification.shop.merchant.com` | `TXT` | `arbah-domain-verification=<token>` | Domain ownership verification (generated in Admin → Domains) |
+| `_arbah-verification.shop.merchant.com` | `TXT` | `arbah-domain-verification=<token>` | Generated in Admin → Domains |
+
+> Add `AAAA` records **only** after verifying working public IPv6 and firewall rules. Do **not** add placeholder `AAAA` records.
 
 ---
 
-## 3. Firewall & SSH Hardening **[ENV]**
+## 4. Firewall, SSH & Docker Setup **[ENV]**
 
 ```bash
-# Harden SSH: disable password login and root SSH login after verifying key auth works.
+# Harden SSH (verify key auth in a second terminal before closing!)
 sudo tee /etc/ssh/sshd_config.d/99-arbah-hardening.conf >/dev/null <<'EOF'
 PermitRootLogin no
 PasswordAuthentication no
@@ -42,8 +89,8 @@ AllowUsers deploy
 EOF
 sudo sshd -t && sudo systemctl reload ssh
 
-# Configure UFW: allow ONLY SSH, HTTP, and HTTPS publicly.
-# PostgreSQL (5432), API (8080), metrics (9091), and MinIO MUST stay closed externally.
+# UFW: allow ONLY SSH, HTTP, and HTTPS publicly.
+# Never expose 5432, 6379, 8080, 9000, 9001, 9091, or 9092.
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow OpenSSH
@@ -52,14 +99,9 @@ sudo ufw allow 443/tcp
 sudo ufw allow 443/udp
 sudo ufw enable
 sudo ufw status verbose
-```
 
----
-
-## 4. Docker Installation
-
-```bash
-# Official Docker Engine + Compose v2 plugin on Ubuntu 24.04 LTS
+# Install Docker Engine + Compose v2
+# (If get.docker.com does not yet support the Ubuntu 26.04 codename, install docker.io + docker-compose-v2.)
 curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker "$USER"
 newgrp docker
@@ -77,163 +119,149 @@ sudo chown "$USER":"$USER" /opt/arbah
 git clone https://github.com/Bril3d/arbah.git /opt/arbah
 cd /opt/arbah
 
-cp .env.production.example .env.production
-chmod 600 .env.production
+# For staging:
+cp .env.staging.example .env.staging
+chmod 600 .env.staging
 
-# Generate strong secrets (never reuse across dev/test/prod):
-openssl rand -hex 24   # -> POSTGRES_PASSWORD
-openssl rand -hex 24   # -> DB_APP_PASSWORD
-openssl rand -hex 32   # -> CSRF_SECRET
-openssl rand -base64 32 # -> BACKUP_ENCRYPTION_PASSPHRASE (also store offline!)
+# For production:
+# cp .env.production.example .env.production
+# chmod 600 .env.production
+
+# Generate unique strong secrets (never reuse across environments!):
+openssl rand -hex 24    # POSTGRES_PASSWORD
+openssl rand -hex 24    # DB_APP_PASSWORD
+openssl rand -hex 24    # DB_BACKUP_PASSWORD
+openssl rand -hex 24    # REDIS_PASSWORD
+openssl rand -hex 32    # CSRF_SECRET (>= 32 chars)
+openssl rand -base64 32 # DELIVERY_CREDENTIALS_KEY (32 bytes base64)
+openssl rand -hex 24    # MINIO_ROOT_PASSWORD
 ```
 
-Edit `.env.production` carefully:
-- `APP_ENV=production`, `SESSION_COOKIE_SECURE=true`, `CART_COOKIE_SECURE=true`
-- `API_CORS_ALLOWED_ORIGINS=https://admin.example.com` (explicit HTTPS origin, no wildcards)
-- `PUBLIC_ADMIN_API_BASE_URL=https://api.example.com/api/v1`
-- `TRUSTED_PROXIES=172.16.0.0/12,10.0.0.0/8` (Docker internal bridge CIDRs only)
-- `POSTGRES_USER` (migration owner) and `DB_APP_USER` (restricted `arbah_app` runtime login) must be distinct.
-
-### Secret Rotation
-
-- **`CSRF_SECRET`**: Rotate in `.env.production` and restart `api` (`docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml up -d api`). Existing CSRF tokens become invalid and clients re-bootstrap automatically via `GET /api/v1/auth/csrf`.
-- **`DB_APP_PASSWORD`**: Update the PostgreSQL role password via `ALTER ROLE`, update `.env.production`, then recreate `api`.
-- **`S3_SECRET_ACCESS_KEY`**: Create a new scoped R2/S3 key, update `.env.production`, recreate `api`, verify upload, then revoke the old key.
+### Key Required Variables
+- `API_DOMAIN`, `ADMIN_DOMAIN`, `MEDIA_UPLOAD_DOMAIN`, `PLATFORM_BASE_DOMAIN`, `ACME_EMAIL`
+- `API_CORS_ALLOWED_ORIGINS` (exact HTTPS origin(s), no wildcards)
+- `PUBLIC_ADMIN_API_BASE_URL` (baked into `admin` image at build time — rebuild `admin` if `API_DOMAIN` changes)
+- `EDGE_SUBNET` and matching `TRUSTED_PROXIES` (tightened CIDR so sibling stacks on the same VPS cannot spoof `X-Forwarded-*`)
+- `POSTGRES_USER` (migration owner) vs `DB_APP_USER` (`arbah_app` `NOBYPASSRLS`) vs `DB_BACKUP_USER` (`arbah_backup` read-only `BYPASSRLS`)
+- `REDIS_PASSWORD`
+- `S3_PROVIDER`, `S3_ENDPOINT`, `S3_PRESIGN_ENDPOINT`, `MEDIA_PUBLIC_BASE_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_USE_PATH_STYLE`
+- `DELIVERY_CREDENTIALS_KEY`, `DELIVERY_CREDENTIALS_KEY_ID` (optional `DELIVERY_CREDENTIALS_LEGACY_KEYS` for key rotation)
+- `MAIL_PROVIDER`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `MAIL_BASE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS_MODE` (mandatory `smtp` in production; `disabled` allowed in staging)
 
 ---
 
-## 6. Database Initialization & Migrations
+## 6. Deployment & Migrations (Staging Command Sequence)
 
-PostgreSQL starts **without** exposing port `5432` to the host. `init-runtime-role.sh` creates `arbah_app` (`NOSUPERUSER NOBYPASSRLS`) and `DB_APP_USER` on first volume initialization. API startup never runs migrations automatically.
+Always pass explicit `-f` flags so `compose.override.yaml` is never loaded:
 
 ```bash
 cd /opt/arbah
 
-# Start PostgreSQL first and wait for healthy state
-docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml up -d postgres
-docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml ps postgres
+# 1. Validate rendered Compose configuration
+docker compose --env-file .env.staging \
+  -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml \
+  --profile selfhosted-media config --quiet
 
-# Run versioned Goose migrations explicitly via the isolated migrate profile
-docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml --profile migrate run --rm migrate status
-docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml --profile migrate run --rm migrate up
+# 2. Start PostgreSQL, Redis, MinIO, and bucket initialization first
+docker compose --env-file .env.staging \
+  -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml \
+  --profile selfhosted-media up -d postgres redis minio minio-init
+
+# 3. Run Goose migrations explicitly via the isolated migrate profile
+docker compose --env-file .env.staging \
+  -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml \
+  --profile migrate run --rm migrate status
+
+docker compose --env-file .env.staging \
+  -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml \
+  --profile migrate run --rm migrate up
+
+# 4. Build and start the full stack
+docker compose --env-file .env.staging \
+  -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml \
+  --profile selfhosted-media up -d --build
+
+# 5. Verify health and ensure no internal ports are published
+docker compose --env-file .env.staging \
+  -f compose.yaml -f compose.prod.yaml -f compose.staging.yaml \
+  --profile selfhosted-media ps
+sudo ss -tulpn
 ```
+
+For production, omit `-f compose.staging.yaml` and replace `.env.staging` with `.env.production`.
 
 ---
 
-## 7. Application Deployment & Reverse Proxy (Caddy)
+## 7. Self-Hosted MinIO & Presigned Uploads
 
-### Why Caddy?
+- `minio` runs strictly on the internal `backend` network; console port `:9001` is never exposed.
+- `minio-init` creates the private bucket (`anonymous set none`) and applies a 1-day expiration lifecycle rule to `staging/`.
+- `api` and `worker` declare optional dependencies (`required: false`) on `minio` (`service_healthy`) and `minio-init` (`service_completed_successfully`), so they wait automatically when `--profile selfhosted-media` is enabled without breaking future Cloudflare R2 deployments.
+- Public media reads flow **only** through the Go API (`GET/HEAD /api/v1/public/media/:id` via `MEDIA_PUBLIC_BASE_URL`).
+- Browser presigned PUT uploads flow through `https://<MEDIA_UPLOAD_DOMAIN>/<S3_BUCKET>/staging/*` via [infra/caddy/Caddyfile](../infra/caddy/Caddyfile); Caddy allows **only** `PUT`/`OPTIONS` up to `12MB` and returns `403 Forbidden` for all other methods and paths.
+- When migrating to Cloudflare R2 later, set `S3_PROVIDER=r2`, `S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, `S3_PRESIGN_ENDPOINT=`, `S3_REGION=auto`, `S3_USE_PATH_STYLE=false`, and omit `--profile selfhosted-media`.
 
-Caddy 2 is chosen over Nginx for Arbah's white-label SaaS edge proxy because:
-- It provisions and renews Let's Encrypt/ZeroSSL certificates automatically with zero certbot cron fragility.
-- Native `on_demand_tls.ask` gates custom merchant domain TLS issuance dynamically against PostgreSQL via the internal-only API endpoint (`http://api:9091/internal/tls-ask`), preventing TLS abuse for unknown or unverified domains.
-- Minimal, auditable declarative config ([Caddyfile](../infra/caddy/Caddyfile)) with safe defaults and HTTP->HTTPS redirects built in.
+---
+
+## 8. Verification & Storefront Onboarding
+
+```bash
+# Public HTTPS health checks
+curl -fsS https://api-staging.khaled.tn/health/live
+curl -fsS https://api-staging.khaled.tn/health/ready
+curl -fsS https://admin-staging.khaled.tn/healthz
+
+# Confirm internal endpoints and bucket listings are blocked
+curl -s -o /dev/null -w "%{http_code}\n" https://api-staging.khaled.tn/metrics
+curl -s -o /dev/null -w "%{http_code}\n" "https://api-staging.khaled.tn/internal/tls-ask?domain=api-staging.khaled.tn"
+curl -s -o /dev/null -w "%{http_code}\n" https://upload-staging.khaled.tn/arbah-staging-media/
+```
+
+To bring the storefront hostname live:
+1. Open `https://admin-staging.khaled.tn` → register/sign in → create a tenant and store.
+2. Add a product with an image (verifies presigned PUT through `upload-staging.khaled.tn`, async `worker` WebP optimization, and API media serving).
+3. In **Domains**, register `arbah-staging.khaled.tn`, create the returned `_arbah-verification.arbah-staging` `TXT` record, and click **Verify DNS**.
+4. **Publish** the storefront theme (migration `00029` enforces explicit publication before `on_demand_tls.ask` and storefront SSR serve the domain).
+
+---
+
+## 9. Backups, Retention & Disaster Recovery
+
+Arbah uses **Restic** for encrypted, deduplicated off-VPS backups of PostgreSQL (`DB_BACKUP_USER` read-only `BYPASSRLS`), finalized product media (excluding `staging/`), and non-secret infrastructure config.
+
+- Architecture, schedules, retention, monitoring: [docs/operations/BACKUPS.md](operations/BACKUPS.md)
+- Fresh-VPS recovery runbook: [docs/operations/DISASTER_RECOVERY.md](operations/DISASTER_RECOVERY.md)
+- Baseline objectives: **DB RPO ≤ 6h**, **Media RPO ≤ 24h**, **RTO ~15–45m**.
+- Staging may keep `BACKUP_ENABLED=false` while holding disposable test data; enable `BACKUP_ENABLED=true` with an external repository before storing real customer/merchant data.
+
+---
+
+## 10. Updates & Rollback
 
 ```bash
 cd /opt/arbah
-docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml up -d --build
-docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml ps
-```
-
-Verify health endpoints **[SAFE]**:
-
-```bash
-curl -fsS https://api.example.com/health/live
-curl -fsS https://api.example.com/health/ready
-curl -fsS https://admin.example.com/healthz
-```
-
----
-
-## 8. Custom Merchant Domains & TLS Verification
-
-1. Merchant signs into `https://admin.example.com` and opens **Domains**.
-2. Register `shop.merchant.com` → API generates a CSPRNG challenge, stores only its SHA-256 hash, and returns the one-time DNS TXT record `_arbah-verification.shop.merchant.com`.
-3. Merchant adds the TXT record **and** points `shop.merchant.com` (`CNAME`/`A`) to the VPS.
-4. Merchant clicks **Verify DNS** (`POST /api/v1/stores/:storeID/domains/:domainID/verify`).
-5. On first HTTPS visit to `https://shop.merchant.com`, Caddy queries `http://api:9091/internal/tls-ask?domain=shop.merchant.com` over the internal `backend` network:
-   - Verified + active store + active tenant → `200 OK` → Caddy issues and auto-renews TLS cert.
-   - Unknown, unverified, or suspended domain → `404 Not Found` → Caddy refuses TLS handshake.
-
-**Important:** Real public domain DNS propagation and live Let's Encrypt certificate issuance/renewal must be verified on the target VPS before onboarding paying merchants. Monitor certificate expiration externally (e.g., Uptime Kuma, Blackbox Exporter, or synthetic checks).
-
----
-
-## 9. Object Storage (Cloudflare R2 / S3-Compatible)
-
-- Create a **private** production bucket (e.g., `arbah-prod-media`). Do not enable anonymous bucket listing or direct write access.
-- Generate a least-privilege API token scoped **only** to `Object Read & Write` on `arbah-prod-media`.
-- Configure CORS on the R2/S3 bucket to allow `PUT` from `https://admin.example.com` (needed for direct browser presigned uploads).
-- Public media delivery should use a dedicated read-only CDN/custom domain mapped to `S3_PUBLIC_BASE_URL` (e.g., `https://media.example.com`).
-- MinIO is **not** deployed in `compose.prod.yaml` (used only in `compose.override.yaml` for local dev).
-
----
-
-## 10. Initial Platform & Merchant Onboarding
-
-1. Visit `https://admin.example.com/login` → **Register** an operator account.
-2. Create the initial business tenant and storefront (`POST /api/v1/tenants`).
-3. Add categories, products/variants, inventory stock, shipping zones/methods, tax rules, and enable Cash on Delivery (`Payments`).
-4. Register and verify the storefront's custom domain under **Domains**.
-
----
-
-## 11. Backups, Retention & Disaster Recovery
-
-Arbah uses **Restic** for encrypted, deduplicated external backups of PostgreSQL (using a dedicated read-only `BYPASSRLS` role), finalized product media (excluding `staging/`), and non-secret infrastructure configuration.
-
-- Full backup architecture, schedules, retention, monitoring, self-hosted media (no Cloudflare R2 required), and cost estimation: [docs/operations/BACKUPS.md](operations/BACKUPS.md)
-- Complete 20-step fresh-VPS recovery runbook: [docs/operations/DISASTER_RECOVERY.md](operations/DISASTER_RECOVERY.md)
-- Scripts & systemd timers: `infra/backup/` (`backup-postgres.sh`, `backup-media.sh`, `backup-config.sh`, `check-backup.sh`, `prune-backups.sh`, `backup-status.sh`, `restore-*.sh`, `systemd/`).
-
-### Recovery Objectives (Initial Single-VPS Baseline)
-
-- **Database RPO:** up to **6 hours** (default timer schedule; `arbah-backup-db.timer`).
-- **Media RPO:** up to **24 hours** (daily sync; `arbah-backup-media.timer`).
-- **RTO:** typically **15–45 minutes** depending on DB/media size and VPS provisioning time.
-
-Run a non-destructive restore drill into an isolated database (`arbah_restore_drill`) at least monthly.
-
----
-
-## 12. Observability & Monitoring
-
-- **Structured JSON logs:** Every API container request logs `request_id`, `method`, `path`, `route`, `status`, and `duration_ms` without cookies, headers, query strings, or bodies. View via `docker compose -f compose.yaml -f compose.prod.yaml logs -f api`.
-- **Internal Prometheus metrics (`METRICS_ADDR=0.0.0.0:9091`):** Available **only** inside the internal `backend` network (never routed by Caddy). Scrape `http://api:9091/metrics` from Prometheus/VictoriaMetrics/Grafana Agent placed on `backend`:
-  - `arbah_http_requests_total`, `arbah_http_request_duration_seconds`
-  - `arbah_http_errors_total`, `arbah_auth_failures_total`, `arbah_rate_limit_events_total`
-  - `arbah_checkout_failures_total`, `arbah_db_errors_total`
-  - `arbah_db_pool_*` live `pgxpool` saturation gauges/counters
-- **External synthetic probes:** Monitor `https://api.example.com/health/ready` and `https://admin.example.com/healthz` every 60s.
-
----
-
-## 13. Updates & Rollback
-
-```bash
-cd /opt/arbah
-# 1. Take a pre-deploy encrypted backup
+# 1. Snapshot DB before updating (when backups are enabled)
 set -a && . ./.env.production && set +a && ./infra/backup/backup-postgres.sh
 
 # 2. Record current commit for rollback
 git rev-parse HEAD > /tmp/arbah-prev-commit
 
-# 3. Pull release, run migrations if needed, and rebuild containers
+# 3. Pull release, inspect/run migrations, rebuild & restart
 git pull --ff-only origin main
 docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml --profile migrate run --rm migrate status
 docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml --profile migrate run --rm migrate up
-docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml up -d --build
+docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml --profile selfhosted-media up -d --build
 ```
 
 **Rollback:**
 ```bash
 git checkout "$(cat /tmp/arbah-prev-commit)"
-docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml up -d --build
+docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml --profile selfhosted-media up -d --build
 ```
-*(If a migration was incompatible, restore the pre-deploy backup using `restore-postgres.sh` into a verified DB before cutting traffic over.)*
+*(If a migration was incompatible with the previous binary, restore the pre-deploy backup with `infra/backup/restore-postgres.sh` into a verified database before restoring traffic.)*
 
 ---
 
-## 14. Windows Local Development Notes
+## 11. Windows Local Development Notes
 
-Local Windows development continues using `docker compose up -d --build` (which automatically loads `compose.override.yaml` with MinIO and localhost ports `5434`, `8080`/`8088`, `9000`, `9001`). Run `apps/storefront` (`npm run dev`, port `4321`) and `apps/admin` (`npm run dev`, port `5173`) directly on the host. See [Docker Development Guide](docker-development.md).
+Local Windows development continues using `docker compose up -d --build` (which automatically loads `compose.override.yaml` with Mailpit, MinIO, and localhost ports `5434`, `6379`, `8080`/`8088`, `9000`, `9001`, `1025`, `8025`). Run `apps/storefront` (`npm run dev`, `:4321`) and `apps/admin` (`npm run dev`, `:5173`) directly on the host. See [Docker Development Guide](docker-development.md).
