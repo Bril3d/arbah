@@ -211,7 +211,7 @@ if [ -n "${S3_ENDPOINT:-}" ] && command -v mc >/dev/null 2>&1; then
     env S3_BUCKET="${SRC_BUCKET}" "${SCRIPT_DIR}/backup-media.sh"
 
   # Verify partial MINIO_BACKUP_USER configuration fails closed instead of falling back to app creds.
-  assert_fail "backup-media.sh rejects partial MINIO_BACKUP_USER without password" \
+  assert_fails "backup-media.sh rejects partial MINIO_BACKUP_USER without password" \
     env S3_BUCKET="${SRC_BUCKET}" MINIO_BACKUP_USER="partial_backup_user" MINIO_BACKUP_PASSWORD="" "${SCRIPT_DIR}/backup-media.sh"
 
   # Verify least-privilege init-minio.sh creates distinct read-only backup identity that can
@@ -229,11 +229,11 @@ if [ -n "${S3_ENDPOINT:-}" ] && command -v mc >/dev/null 2>&1; then
     env S3_BUCKET="${SRC_BUCKET}" MINIO_BACKUP_USER="${DR_BACKUP_USER}" MINIO_BACKUP_PASSWORD="${DR_BACKUP_PASS}" \
       S3_ACCESS_KEY_ID="" S3_SECRET_ACCESS_KEY="" "${SCRIPT_DIR}/backup-media.sh"
   mc --config-dir "${MC_TEST_CFG}" alias set testbackup "${S3_ENDPOINT}" "${DR_BACKUP_USER}" "${DR_BACKUP_PASS}" --api S3v4 >/dev/null
-  assert_fail "backup identity cannot read staging/" \
+  assert_fails "backup identity cannot read staging/" \
     mc --config-dir "${MC_TEST_CFG}" cat "testbackup/${SRC_BUCKET}/staging/tenants/${TENANT_A}/abandoned.png"
-  assert_fail "backup identity cannot upload to tenants/" \
+  assert_fails "backup identity cannot upload to tenants/" \
     mc --config-dir "${MC_TEST_CFG}" cp "${MEDIA_SRC_DIR}/staging/tenants/${TENANT_A}/abandoned.png" "testbackup/${SRC_BUCKET}/tenants/${TENANT_A}/should-fail.png"
-  assert_fail "backup identity cannot delete finalized object" \
+  assert_fails "backup identity cannot delete finalized object" \
     mc --config-dir "${MC_TEST_CFG}" rm "testbackup/${SRC_BUCKET}/tenants/${TENANT_A}/stores/${STORE_A}/media/${MEDIA_A}-promo1.png"
 
   MEDIA_RESTORE_DIR="${TEST_ROOT}/media-restored"
