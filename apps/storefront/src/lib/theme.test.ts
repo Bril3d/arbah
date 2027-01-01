@@ -132,7 +132,7 @@ describe('resolveStoreTheme', () => {
     expect(theme.logoUrl).toBe('https://cdn.example.com/logo.png');
     expect(theme.tokens.accentPrimary).toBe('#E9C46A');
     expect(theme.tokens.accentPrimaryInk).toBe('#181816'); // High-contrast dark ink on light gold accent
-    expect(theme.tokens.radiusControl).toBe('6px');
+    expect(theme.tokens.radiusControl).toBe('8px');
     expect(theme.promoBanner?.title).toBe('Autumn Drop');
     expect(theme.promoBanner?.ctaHref).toBe('/products?sort=newest');
   });
@@ -177,14 +177,14 @@ describe('resolveConfiguredTheme', () => {
   });
 
   it('computes dark header ink on light header_bg and falls back cleanly from unimplemented themes', () => {
-    const res = makeThemeResolution({ theme_key: 'atelier' });
+    const res = makeThemeResolution({ theme_key: 'legacy_stub' });
     res.config.global_settings.tokens.header_bg = '#F4F5F6';
     res.config.global_settings.tokens.accent_primary = '#F59E0B';
     res.config.global_settings.branding.logo_url = 'javascript:alert(1)';
 
     const resolved = resolveConfiguredTheme(res);
     expect(resolved.themeKey).toBe('moto');
-    expect(resolved.fellBackFromTheme).toBe('atelier');
+    expect(resolved.fellBackFromTheme).toBe('legacy_stub');
     expect(resolved.tokens.headerInk).toBe('#181816');
     expect(resolved.tokens.accentPrimaryInk).toBe('#181816');
     expect(resolved.logoUrl).toBeNull();
