@@ -52,15 +52,15 @@ This guide covers deploying Arbah on a single Linux VPS using standard Docker Co
 
 ## 3. DNS Configuration **[ENV]**
 
-### Staging Example (`khaled.tn` — do not modify existing portfolio records)
+### Staging Example (`briki.tn`)
 
 | Record | Type | Value | Purpose |
 | --- | --- | --- | --- |
-| `api-staging.khaled.tn` | `A` | `141.95.86.37` | Go API (HTTPS) |
-| `admin-staging.khaled.tn` | `A` | `141.95.86.37` | React Merchant Admin (HTTPS) |
-| `arbah-staging.khaled.tn` | `A` | `141.95.86.37` | Demo/staging storefront (HTTPS) |
-| `upload-staging.khaled.tn` | `A` | `141.95.86.37` | Scoped MinIO presigned PUT uploads (`PUT`/`OPTIONS /<bucket>/staging/*` only) |
-| `_arbah-verification.arbah-staging.khaled.tn` | `TXT` | `arbah-domain-verification=<token>` | Generated in Admin → Domains after store creation |
+| `api-staging.briki.tn` | `A` | `141.95.86.37` | Go API (HTTPS) |
+| `admin-staging.briki.tn` | `A` | `141.95.86.37` | React Merchant Admin (HTTPS) |
+| `arbah-staging.briki.tn` | `A` | `141.95.86.37` | Demo/staging storefront (HTTPS) |
+| `upload-staging.briki.tn` | `A` | `141.95.86.37` | Scoped MinIO presigned PUT uploads (`PUT`/`OPTIONS /<bucket>/staging/*` only) |
+| `_arbah-verification.arbah-staging.briki.tn` | `TXT` | `arbah-domain-verification=<token>` | Generated in Admin → Domains after store creation |
 
 ### Production Example
 
@@ -207,20 +207,20 @@ For production, omit `-f compose.staging.yaml` and replace `.env.staging` with `
 
 ```bash
 # Public HTTPS health checks
-curl -fsS https://api-staging.khaled.tn/health/live
-curl -fsS https://api-staging.khaled.tn/health/ready
-curl -fsS https://admin-staging.khaled.tn/healthz
+curl -fsS https://api-staging.briki.tn/health/live
+curl -fsS https://api-staging.briki.tn/health/ready
+curl -fsS https://admin-staging.briki.tn/healthz
 
 # Confirm internal endpoints and bucket listings are blocked
-curl -s -o /dev/null -w "%{http_code}\n" https://api-staging.khaled.tn/metrics
-curl -s -o /dev/null -w "%{http_code}\n" "https://api-staging.khaled.tn/internal/tls-ask?domain=api-staging.khaled.tn"
-curl -s -o /dev/null -w "%{http_code}\n" https://upload-staging.khaled.tn/arbah-staging-media/
+curl -s -o /dev/null -w "%{http_code}\n" https://api-staging.briki.tn/metrics
+curl -s -o /dev/null -w "%{http_code}\n" "https://api-staging.briki.tn/internal/tls-ask?domain=api-staging.briki.tn"
+curl -s -o /dev/null -w "%{http_code}\n" https://upload-staging.briki.tn/arbah-staging-media/
 ```
 
 To bring the storefront hostname live:
-1. Open `https://admin-staging.khaled.tn` → register/sign in → create a tenant and store.
-2. Add a product with an image (verifies presigned PUT through `upload-staging.khaled.tn`, async `worker` WebP optimization, and API media serving).
-3. In **Domains**, register `arbah-staging.khaled.tn`, create the returned `_arbah-verification.arbah-staging` `TXT` record, and click **Verify DNS**.
+1. Open `https://admin-staging.briki.tn` → register/sign in → create a tenant and store.
+2. Add a product with an image (verifies presigned PUT through `upload-staging.briki.tn`, async `worker` WebP optimization, and API media serving).
+3. In **Domains**, register `arbah-staging.briki.tn`, create the returned `_arbah-verification.arbah-staging` `TXT` record, and click **Verify DNS**.
 4. **Publish** the storefront theme (migration `00029` enforces explicit publication before `on_demand_tls.ask` and storefront SSR serve the domain).
 
 ---

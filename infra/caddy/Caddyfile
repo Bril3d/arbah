@@ -3,9 +3,9 @@
 # and gates on-demand custom merchant domain certificates via Go API verification.
 #
 # Required environment variables:
-#   API_DOMAIN            e.g. api.example.com (staging: api-staging.khaled.tn)
-#   ADMIN_DOMAIN          e.g. admin.example.com (staging: admin-staging.khaled.tn)
-#   MEDIA_UPLOAD_DOMAIN   e.g. upload.example.com (staging: upload-staging.khaled.tn)
+#   API_DOMAIN            e.g. api.example.com (staging: api-staging.briki.tn)
+#   ADMIN_DOMAIN          e.g. admin.example.com (staging: admin-staging.briki.tn)
+#   MEDIA_UPLOAD_DOMAIN   e.g. upload.example.com (staging: upload-staging.briki.tn)
 #   S3_BUCKET             private bucket name used for scoped staging PUT uploads
 #   ACME_EMAIL            operator email for Let's Encrypt notifications
 #

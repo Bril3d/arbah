@@ -17,7 +17,7 @@ func TestPresignedPutSecurityConstraints(t *testing.T) {
 	fixedNow := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 	st, err := NewS3Storage(context.Background(), S3Config{
 		Endpoint:        "http://minio:9000",
-		PresignEndpoint: "https://upload-staging.khaled.tn",
+		PresignEndpoint: "https://upload-staging.briki.tn",
 		Bucket:          "arbah-staging-media",
 		Region:          "us-east-1",
 		AccessKeyID:     "arbah_staging_app",
@@ -53,7 +53,7 @@ func TestPresignedPutSecurityConstraints(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse URL: %v", err)
 		}
-		if u.Scheme != "https" || u.Host != "upload-staging.khaled.tn" {
+		if u.Scheme != "https" || u.Host != "upload-staging.briki.tn" {
 			t.Fatalf("unexpected presign origin %s://%s", u.Scheme, u.Host)
 		}
 		if u.Path != "/arbah-staging-media/staging/tenants/t1/stores/s1/media/m1.webp" {
