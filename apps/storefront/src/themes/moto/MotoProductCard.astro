@@ -1,6 +1,9 @@
 ---
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
-import { buildProductImageFallback, formatMoney, formatPriceRange } from '@/lib/format';
+import { buildLocalizedPathname, type SupportedLocale } from '@/i18n/config';
+import { formatMoneyLocalized, formatPriceRangeLocalized } from '@/i18n/format';
+import { createTranslator } from '@/i18n';
+import { buildProductImageFallback } from '@/lib/format';
 import type { PublicProduct } from '@/lib/types';
 import { resolveMotoProductImage } from './demo-media';
 
@@ -10,6 +13,8 @@ interface Props {
   showSku?: boolean;
   showStockBadge?: boolean;
   index?: number;
+  locale?: SupportedLocale;
+  defaultLocale?: SupportedLocale;
 }
 
 const {
@@ -18,7 +23,12 @@ const {
   showSku = true,
   showStockBadge = true,
   index,
+  locale = 'en',
+  defaultLocale = 'en',
 } = Astro.props;
+
+const t = createTranslator(locale);
+const href = (path: string) => buildLocalizedPathname(path, locale, defaultLocale);
 
 const merchantImage = product.image_url ?? buildProductImageFallback(product);
 const hasMerchantImage = Boolean(merchantImage || (product.image_variants && product.image_variants.length > 0));
@@ -37,12 +47,15 @@ const compareEligible =
   product.compare_at_price &&
   product.price &&
   Number(product.compare_at_price) > Number(product.price);
+const discountPct = compareEligible
+  ? Math.round((1 - Number(product.price) / Number(product.compare_at_price)) * 100)
+  : 0;
 ---
 
-<article class={`group flex flex-col border border-hairline bg-surface card-radius overflow-hidden transition-colors hover:border-ink ${featured ? 'md:flex-row' : ''}`}>
+<article class={`group flex flex-col rounded-2xl border border-hairline bg-surface overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-ink/30 hover:shadow-[0_14px_30px_rgba(11,27,36,0.08)] ${featured ? 'md:flex-row' : ''}`}>
   <a
-    href={`/products/${encodeURIComponent(product.slug)}`}
-    class={`block bg-muted relative overflow-hidden shrink-0 border-b border-hairline ${featured ? 'md:w-1/2 md:border-b-0 md:border-e aspect-[4/3]' : 'aspect-[4/3]'}`}
+    href={href(`/products/${encodeURIComponent(product.slug)}`)}
+    class={`relative block bg-muted/50 overflow-hidden shrink-0 ${featured ? 'md:w-1/2 aspect-[4/3]' : 'aspect-[4/3]'}`}
   >
     {hasImage ? (
       <ResponsiveImage
@@ -52,96 +65,78 @@ const compareEligible =
         width={cardWidth}
         height={cardHeight}
         sizes={featured ? '(max-width: 768px) 100vw, 50vw' : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw'}
-        preferredWidth={featured ? 800 : 400}
+        preferredWidth={featured ? 800 : 500}
         loading="lazy"
         decoding="async"
-        class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+        class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
       />
     ) : (
-      <div class="w-full h-full flex flex-col justify-between p-5 text-ink bg-muted">
-        <div class="flex items-center justify-between gap-2 text-xs text-ink-muted border-b border-hairline pb-2.5">
-          <span class="font-medium truncate">{product.brand || primaryCategory?.name || 'Parts & Gear'}</span>
-          {showSku && product.sku && (
-            <span class="font-mono-code text-[11px] bg-surface px-1.5 py-0.5 border border-hairline text-ink shrink-0">
-              {product.sku}
-            </span>
-          )}
-        </div>
-        <div class="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight leading-snug line-clamp-2">
-          {product.name}
-        </div>
-        <div class="flex items-center justify-between gap-2 text-xs text-ink-muted border-t border-hairline pt-2.5">
-          <span class="truncate">
-            {product.product_type === 'variable'
-              ? product.variants && product.variants.length > 0
-                ? `${product.variants.length} configurations`
-                : 'Multiple options'
-              : 'Single specification'}
-          </span>
-          {showStockBadge && (
-            <span
-              class={`px-2 py-0.5 text-[11px] font-semibold border border-hairline bg-surface control-radius shrink-0 ${
-                product.in_stock ? 'text-success' : 'text-danger'
-              }`}
-            >
-              {product.in_stock ? 'In stock' : 'Out of stock'}
-            </span>
-          )}
-        </div>
+      <div class="w-full h-full flex flex-col justify-between p-5 text-ink">
+        <span class="text-xs font-medium text-ink-muted truncate">{product.brand || primaryCategory?.name || ''}</span>
+        <div class="font-display text-lg font-bold text-ink leading-snug line-clamp-2">{product.name}</div>
+        {showSku && product.sku && (
+          <bdi dir="ltr" class="font-mono-code text-[11px] text-ink-muted">{product.sku}</bdi>
+        )}
       </div>
     )}
 
-    {hasImage && showStockBadge && (
-      <span
-        class={`absolute top-2.5 start-2.5 px-2 py-0.5 text-[11px] font-semibold border border-hairline bg-surface/95 control-radius ${
-          product.in_stock ? 'text-success' : 'text-danger'
-        }`}
-      >
-        {product.in_stock ? 'In stock' : 'Out of stock'}
+    {compareEligible && discountPct > 0 && (
+      <span class="absolute top-3 start-3 rounded-full bg-accent text-accent-ink px-2.5 py-0.5 text-[10px] font-bold tabular-nums shadow-xs">
+        -{discountPct}%
+      </span>
+    )}
+
+    {hasImage && showStockBadge && !product.in_stock && (
+      <span class="absolute bottom-2.5 start-2.5 rounded-full bg-highlight/90 text-white px-2.5 py-0.5 text-[10px] font-semibold">
+        {t('product.soldOut')}
       </span>
     )}
   </a>
 
-  <div class={`p-4 sm:p-5 flex flex-col justify-between gap-4 flex-1 ${featured ? 'md:p-7' : ''}`}>
-    <div class="space-y-1.5">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-        <span class="truncate">
-          {[product.brand, primaryCategory?.name].filter(Boolean).join(' / ') || 'Catalog item'}
-        </span>
+  <div class={`p-4 flex flex-col justify-between gap-3 flex-1 ${featured ? 'md:p-6' : ''}`}>
+    <div class="space-y-1">
+      <div class="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        <span class="truncate font-medium">{[product.brand, primaryCategory?.name].filter(Boolean).join(' · ')}</span>
         {hasImage && showSku && product.sku && (
-          <span class="font-mono-code text-[11px] px-1.5 py-0.5 bg-muted border border-hairline text-ink shrink-0">
-            {product.sku}
-          </span>
+          <bdi dir="ltr" class="font-mono-code text-[10px] text-ink-muted/80 shrink-0">{product.sku}</bdi>
         )}
       </div>
 
-      <h3 class={`font-display font-semibold text-ink leading-snug ${featured ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'}`}>
-        <a href={`/products/${encodeURIComponent(product.slug)}`} class="hover:text-accent transition-colors">
+      <h3 class={`font-display font-bold text-ink leading-snug line-clamp-2 ${featured ? 'text-xl sm:text-2xl' : 'text-[15px]'}`}>
+        <a href={href(`/products/${encodeURIComponent(product.slug)}`)} class="hover:text-accent transition-colors">
           {product.name}
         </a>
       </h3>
 
       {product.short_description && (
-        <p class="text-sm text-ink-muted line-clamp-2 leading-relaxed">
+        <p class="text-xs text-ink-muted line-clamp-1">
           {product.short_description}
         </p>
       )}
     </div>
 
-    <div class="pt-3 border-t border-hairline flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
+    <div class="pt-2.5 border-t border-hairline/70 flex items-center justify-between gap-3">
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums min-w-0">
-        <span class="text-base font-bold text-ink whitespace-nowrap">{formatPriceRange(product)}</span>
+        <span class="text-base font-extrabold text-ink whitespace-nowrap">
+          <bdi dir="ltr">{formatPriceRangeLocalized(product, locale)}</bdi>
+        </span>
         {compareEligible && (
           <span class="text-xs text-ink-muted line-through whitespace-nowrap">
-            {formatMoney(product.compare_at_price, product.currency_code)}
+            <bdi dir="ltr">{formatMoneyLocalized(product.compare_at_price!, product.currency_code, locale)}</bdi>
           </span>
         )}
       </div>
+
       <a
-        href={`/products/${encodeURIComponent(product.slug)}`}
-        class="text-xs font-semibold text-ink hover:text-accent underline underline-offset-4 shrink-0 whitespace-nowrap"
+        href={href(`/products/${encodeURIComponent(product.slug)}`)}
+        aria-label={product.name}
+        class="w-9 h-9 rounded-lg bg-muted text-ink flex items-center justify-center shrink-0 transition-colors hover:bg-accent hover:text-accent-ink"
       >
-        View details
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 4h2l2.4 10.5a2 2 0 0 0 2 1.5h7.9a2 2 0 0 0 2-1.6L21 7H6" />
+          <circle cx="10" cy="20" r="1.3" />
+          <circle cx="18" cy="20" r="1.3" />
+        </svg>
       </a>
     </div>
   </div>

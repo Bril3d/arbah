@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
-import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { Discount } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +39,7 @@ function toLocalDatetimeInput(iso?: string | null): string {
 
 export function DiscountsPage() {
   const { store, canManage } = useStoreSession();
+  const { t, formatMoney, formatDateTime } = useI18n();
   const qc = useQueryClient();
 
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; msg: string } | null>(null);
@@ -78,9 +79,9 @@ export function DiscountsPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'discounts'] });
       setDialogOpen(false);
       setEditing(null);
-      setFeedback({ tone: 'success', msg: 'Discount saved.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.discounts.savedToast') });
     },
-    onError: (err) => setFormError(err instanceof Error ? err.message : 'Unable to save discount.'),
+    onError: (err) => setFormError(err instanceof Error ? err.message : t('commerce.marketing.discounts.saveFailed')),
   });
 
   const deleteMutation = useMutation({
@@ -88,11 +89,11 @@ export function DiscountsPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'discounts'] });
       setDeleteTarget(null);
-      setFeedback({ tone: 'success', msg: 'Discount deleted.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.discounts.deletedToast') });
     },
     onError: (err) => {
       setDeleteTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Delete failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('commerce.marketing.discounts.deleteFailed') });
     },
   });
 
@@ -141,7 +142,7 @@ export function DiscountsPage() {
     setFormError('');
 
     if (!editing && !isAutomatic && !code.trim()) {
-      setFormError('Promo code discounts require a coupon code.');
+      setFormError(t('commerce.marketing.discounts.codeRequired'));
       return;
     }
 
@@ -200,13 +201,13 @@ export function DiscountsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Discounts"
-        description="Configure coupon codes and automatic promotions with usage limits, category eligibility, and active dates."
+        title={t('commerce.marketing.discounts.title')}
+        description={t('commerce.marketing.discounts.subtitleFull')}
         actions={
           canManage ? (
             <Button size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" />
-              New discount
+              {t('commerce.marketing.discounts.newDiscount')}
             </Button>
           ) : undefined
         }
@@ -219,17 +220,17 @@ export function DiscountsPage() {
       ) : discountsQuery.isError ? (
         <InlineBanner
           tone="error"
-          message={discountsQuery.error instanceof Error ? discountsQuery.error.message : 'Unable to load discounts.'}
+          message={discountsQuery.error instanceof Error ? discountsQuery.error.message : t('commerce.marketing.discounts.loadFailed')}
         />
       ) : discounts.length === 0 ? (
         <EmptyState
-          title="No discounts yet"
-          description="Create promo codes or automatic subtotal promotions validated server-side during checkout."
+          title={t('commerce.marketing.discounts.emptyTitle')}
+          description={t('commerce.marketing.discounts.emptyDesc')}
           action={
             canManage ? (
               <Button size="sm" onClick={openCreate}>
                 <Plus className="h-4 w-4" />
-                Create discount
+                {t('commerce.marketing.discounts.createDiscount')}
               </Button>
             ) : undefined
           }
@@ -239,13 +240,13 @@ export function DiscountsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Code / Rule</TableHead>
-                <TableHead>Value</TableHead>
-                <TableHead>Minimum</TableHead>
-                <TableHead>Usage</TableHead>
-                <TableHead>Window</TableHead>
-                <TableHead>Status</TableHead>
-                {canManage && <TableHead className="text-end">Actions</TableHead>}
+                <TableHead>{t('commerce.marketing.discounts.colCodeRule')}</TableHead>
+                <TableHead>{t('commerce.marketing.discounts.colValue')}</TableHead>
+                <TableHead>{t('commerce.marketing.discounts.colMinimum')}</TableHead>
+                <TableHead>{t('commerce.marketing.discounts.colUsage')}</TableHead>
+                <TableHead>{t('commerce.marketing.discounts.colWindow')}</TableHead>
+                <TableHead>{t('commerce.marketing.discounts.colStatus')}</TableHead>
+                {canManage && <TableHead className="text-end">{t('commerce.marketing.discounts.colActions')}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -255,7 +256,7 @@ export function DiscountsPage() {
                   <TableRow key={d.id}>
                     <TableCell>
                       <div className="font-mono text-xs font-semibold">
-                        {d.is_automatic ? 'AUTOMATIC' : d.code}
+                        {d.is_automatic ? t('commerce.marketing.discounts.automaticBadge') : <bdi dir="ltr">{d.code}</bdi>}
                       </div>
                       {d.description && <div className="text-xs text-muted-foreground">{d.description}</div>}
                     </TableCell>
@@ -263,36 +264,38 @@ export function DiscountsPage() {
                       {d.discount_type === 'percentage'
                         ? `${d.value}%`
                         : d.discount_type === 'free_shipping'
-                          ? 'Free shipping'
+                          ? t('commerce.marketing.discounts.freeShipping')
                           : formatMoney(d.value, d.currency_code || store.currency_code)}
                     </TableCell>
                     <TableCell className="text-xs tabular-nums text-muted-foreground">
                       {d.min_order_amount
                         ? formatMoney(d.min_order_amount, store.currency_code)
-                        : 'No minimum'}
+                        : t('commerce.marketing.discounts.noMinimum')}
                     </TableCell>
                     <TableCell className="text-xs tabular-nums">
                       {d.usage_count}
                       {d.usage_limit != null ? ` / ${d.usage_limit}` : ''}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {d.expires_at ? `Ends ${formatDateTime(d.expires_at, store.time_zone)}` : 'No expiry'}
+                      {d.expires_at
+                        ? t('commerce.marketing.discounts.endsAtLabel', { date: formatDateTime(d.expires_at, store.time_zone) })
+                        : t('commerce.marketing.discounts.noExpiry')}
                     </TableCell>
                     <TableCell>
                       <Badge variant={!d.is_active ? 'outline' : expired ? 'warning' : 'success'}>
-                        {!d.is_active ? 'Inactive' : expired ? 'Expired' : 'Active'}
+                        {!d.is_active ? t('common.states.inactive') : expired ? t('commerce.marketing.discounts.expired') : t('common.states.active')}
                       </Badge>
                     </TableCell>
                     {canManage && (
                       <TableCell className="text-end">
                         <div className="inline-flex items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => openEdit(d)}>
-                            Edit
+                            {t('common.actions.edit')}
                           </Button>
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label={`Delete discount ${d.code ?? d.description}`}
+                            aria-label={`${t('common.actions.delete')} ${d.code ?? d.description}`}
                             onClick={() => setDeleteTarget(d)}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -311,22 +314,27 @@ export function DiscountsPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing ? `Edit ${editing.code ?? 'automatic discount'}` : 'New discount'}</DialogTitle>
-            <DialogDescription>Coupon codes are normalized to uppercase and enforced per store.</DialogDescription>
+            <DialogTitle>
+              {editing
+                ? t('commerce.marketing.discounts.editTitle', { name: editing.code ?? t('commerce.marketing.discounts.automaticFallback') })
+                : t('commerce.marketing.discounts.newDiscount')}
+            </DialogTitle>
+            <DialogDescription>{t('commerce.marketing.discounts.dialogDesc')}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             {formError && <InlineBanner tone="error" message={formError} />}
 
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <Switch disabled={Boolean(editing)} checked={isAutomatic} onCheckedChange={setIsAutomatic} />
-              Automatic promotion (no coupon code needed)
+              {t('commerce.marketing.discounts.automaticToggle')}
             </label>
 
             {!isAutomatic && (
               <div className="space-y-1.5">
-                <Label htmlFor="disc-code">Promo code</Label>
+                <Label htmlFor="disc-code">{t('commerce.marketing.discounts.promoCode')}</Label>
                 <Input
                   id="disc-code"
+                  dir="ltr"
                   disabled={Boolean(editing)}
                   className="font-mono uppercase"
                   value={code}
@@ -339,7 +347,7 @@ export function DiscountsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="disc-type">Discount type</Label>
+                <Label htmlFor="disc-type">{t('commerce.marketing.discounts.discountType')}</Label>
                 <Select
                   disabled={Boolean(editing)}
                   value={discountType}
@@ -349,16 +357,17 @@ export function DiscountsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="percentage">Percentage (%)</SelectItem>
-                    <SelectItem value="fixed_amount">Fixed amount ({store.currency_code})</SelectItem>
-                    <SelectItem value="free_shipping">Free shipping</SelectItem>
+                    <SelectItem value="percentage">{t('commerce.marketing.discounts.percentage')} (%)</SelectItem>
+                    <SelectItem value="fixed_amount">{t('commerce.marketing.discounts.fixedAmount')} ({store.currency_code})</SelectItem>
+                    <SelectItem value="free_shipping">{t('commerce.marketing.discounts.freeShipping')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="disc-value">Value</Label>
+                <Label htmlFor="disc-value">{t('commerce.marketing.discounts.value')}</Label>
                 <Input
                   id="disc-value"
+                  dir="ltr"
                   disabled={discountType === 'free_shipping'}
                   value={discountType === 'free_shipping' ? '0' : value}
                   onChange={(e) => setValue(e.target.value)}
@@ -367,7 +376,7 @@ export function DiscountsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="disc-desc">Description</Label>
+              <Label htmlFor="disc-desc">{t('commerce.catalog.products.description')}</Label>
               <Input
                 id="disc-desc"
                 value={description}
@@ -378,18 +387,18 @@ export function DiscountsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="disc-min">Min order ({store.currency_code})</Label>
-                <Input id="disc-min" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
+                <Label htmlFor="disc-min">{t('commerce.marketing.discounts.minOrderWithCurrency', { currency: store.currency_code })}</Label>
+                <Input id="disc-min" dir="ltr" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="disc-cap">Max discount cap</Label>
-                <Input id="disc-cap" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} />
+                <Label htmlFor="disc-cap">{t('commerce.marketing.discounts.maxDiscountCap')}</Label>
+                <Input id="disc-cap" dir="ltr" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="disc-limit">Total usage limit</Label>
+                <Label htmlFor="disc-limit">{t('commerce.marketing.discounts.totalUsageLimit')}</Label>
                 <Input
                   id="disc-limit"
                   type="number"
@@ -399,7 +408,7 @@ export function DiscountsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="disc-per-cust">Per-customer limit</Label>
+                <Label htmlFor="disc-per-cust">{t('commerce.marketing.discounts.perCustomerLimit')}</Label>
                 <Input
                   id="disc-per-cust"
                   type="number"
@@ -412,7 +421,7 @@ export function DiscountsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="disc-start">Starts at (optional)</Label>
+                <Label htmlFor="disc-start">{t('commerce.marketing.discounts.startsAtOptional')}</Label>
                 <Input
                   id="disc-start"
                   type="datetime-local"
@@ -421,7 +430,7 @@ export function DiscountsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="disc-end">Expires at (optional)</Label>
+                <Label htmlFor="disc-end">{t('commerce.marketing.discounts.expiresAtOptional')}</Label>
                 <Input
                   id="disc-end"
                   type="datetime-local"
@@ -433,7 +442,7 @@ export function DiscountsPage() {
 
             {categories.length > 0 && (
               <div className="space-y-1.5">
-                <Label>Restrict to categories (leave empty for all)</Label>
+                <Label>{t('commerce.marketing.discounts.restrictCategories')}</Label>
                 <div className="flex flex-wrap gap-1.5">
                   {categories.map((cat) => {
                     const active = eligibleCategoryIds.includes(cat.id);
@@ -461,20 +470,20 @@ export function DiscountsPage() {
             <div className="flex gap-5 text-sm">
               <label className="flex items-center gap-2 cursor-pointer">
                 <Switch checked={stackable} onCheckedChange={setStackable} />
-                Stackable
+                {t('commerce.marketing.discounts.stackable')}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <Switch checked={isActive} onCheckedChange={setIsActive} />
-                Active
+                {t('common.states.active')}
               </label>
             </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={saveMutation.isPending}>
-                {saveMutation.isPending ? 'Saving…' : 'Save discount'}
+                {saveMutation.isPending ? t('common.actions.saving') : t('commerce.marketing.discounts.saveDiscount')}
               </Button>
             </DialogFooter>
           </form>
@@ -484,9 +493,9 @@ export function DiscountsPage() {
       <ConfirmActionDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={`Delete discount ${deleteTarget?.code ?? deleteTarget?.description ?? ''}?`}
-        description="Customers will no longer be able to apply this discount. Historical orders retain their snapshots."
-        confirmLabel="Delete discount"
+        title={t('commerce.marketing.discounts.deleteConfirmTitle', { name: deleteTarget?.code ?? deleteTarget?.description ?? '' })}
+        description={t('commerce.marketing.discounts.deleteConfirmDesc')}
+        confirmLabel={t('commerce.marketing.discounts.deleteDiscountBtn')}
         busy={deleteMutation.isPending}
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
       />

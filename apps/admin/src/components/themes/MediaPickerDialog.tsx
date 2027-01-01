@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Image as ImageIcon } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
 import type { MediaAsset } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -18,8 +19,8 @@ export function MediaPickerDialog({
   open,
   onOpenChange,
   storeId,
-  title = 'Choose from media library',
-  description = 'Select a verified ready asset from this store’s media library.',
+  title,
+  description,
   selectedUrl,
   disabledMediaIds,
   onSelect,
@@ -33,6 +34,7 @@ export function MediaPickerDialog({
   disabledMediaIds?: string[];
   onSelect: (asset: MediaAsset) => void;
 }) {
+  const { t } = useI18n();
   const query = useQuery({
     queryKey: ['store', storeId, 'media', { status: 'ready', picker: true }],
     queryFn: () => adminApi.listMedia(storeId, { status: 'ready', limit: 48 }),
@@ -46,8 +48,8 @@ export function MediaPickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>{title ?? t('settings.themes.mediaPickerTitle')}</DialogTitle>
+          <DialogDescription>{description ?? t('settings.themes.mediaPickerDesc')}</DialogDescription>
         </DialogHeader>
 
         {query.isLoading ? (
@@ -55,20 +57,20 @@ export function MediaPickerDialog({
         ) : query.isError ? (
           <InlineBanner
             tone="error"
-            message={query.error instanceof Error ? query.error.message : 'Unable to load media library.'}
+            message={query.error instanceof Error ? query.error.message : t('settings.themes.mediaPickerLoadFailed')}
           />
         ) : assets.length === 0 ? (
           <div className="rounded-md border border-dashed border-border p-6 text-center space-y-3">
             <ImageIcon className="h-6 w-6 mx-auto text-muted-foreground" />
             <div className="space-y-1">
-              <p className="text-sm font-medium text-foreground">No ready media assets</p>
+              <p className="text-sm font-medium text-foreground">{t('settings.themes.mediaPickerEmptyTitle')}</p>
               <p className="text-xs text-muted-foreground">
-                Upload images in the store Media Library before attaching them.
+                {t('settings.themes.mediaPickerEmptyDesc')}
               </p>
             </div>
             <Button asChild size="sm" variant="outline" onClick={() => onOpenChange(false)}>
               <Link to="/stores/$storeId/media" params={{ storeId }}>
-                Open media library
+                {t('settings.themes.openMediaLibrary')}
               </Link>
             </Button>
           </div>
@@ -108,16 +110,16 @@ export function MediaPickerDialog({
                     )}
                     {isDisabled && (
                       <span className="absolute inset-0 bg-background/50 flex items-center justify-center text-[11px] font-medium text-foreground">
-                        Attached
+                        {t('settings.themes.attachedBadge')}
                       </span>
                     )}
                   </div>
                   <div className="p-2 space-y-0.5">
-                    <div className="text-xs font-medium truncate text-foreground">
+                    <div className="text-xs font-medium truncate text-foreground" dir="ltr">
                       {asset.original_filename}
                     </div>
                     <div className="text-[11px] text-muted-foreground truncate">
-                      {asset.alt_text || 'No alt text'}
+                      {asset.alt_text || t('settings.themes.noAltText')}
                     </div>
                   </div>
                 </button>
@@ -129,11 +131,11 @@ export function MediaPickerDialog({
         <DialogFooter className="flex items-center justify-between sm:justify-between">
           <Button asChild size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
             <Link to="/stores/$storeId/media" params={{ storeId }}>
-              Manage media library
+              {t('settings.themes.manageMediaLibrary')}
             </Link>
           </Button>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            {t('common.actions.close')}
           </Button>
         </DialogFooter>
       </DialogContent>

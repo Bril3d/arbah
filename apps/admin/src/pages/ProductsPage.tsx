@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Archive } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
-import { formatMoney, slugify } from '@/lib/format';
+import { slugify } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { Product } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -33,6 +34,7 @@ import {
 
 export function ProductsPage() {
   const { store, canManage } = useStoreSession();
+  const { t, formatMoney } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
 
@@ -89,7 +91,7 @@ export function ProductsPage() {
         params: { storeId: store.id, productId: res.product.id },
       });
     },
-    onError: (err) => setFormError(err instanceof Error ? err.message : 'Unable to create product.'),
+    onError: (err) => setFormError(err instanceof Error ? err.message : t('commerce.catalog.products.createFailed')),
   });
 
   const archiveMutation = useMutation({
@@ -97,11 +99,11 @@ export function ProductsPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'products'] });
       setArchiveTarget(null);
-      setFeedback({ tone: 'success', msg: 'Product archived and removed from public storefront.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.products.archivedToast') });
     },
     onError: (err) => {
       setArchiveTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to archive product.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('commerce.catalog.products.archiveFailed') });
     },
   });
 
@@ -127,11 +129,11 @@ export function ProductsPage() {
     e.preventDefault();
     setFormError('');
     if (!name.trim() || !slug.trim()) {
-      setFormError('Product name and slug are required.');
+      setFormError(t('commerce.catalog.products.nameSlugRequired'));
       return;
     }
     if (productType === 'simple' && (!sku.trim() || !price.trim())) {
-      setFormError('Simple products require an SKU and price.');
+      setFormError(t('commerce.catalog.products.simpleFieldsRequired'));
       return;
     }
 
@@ -169,8 +171,8 @@ export function ProductsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Products"
-        description="Manage simple and variable catalog items, SKUs, pricing, and public visibility."
+        title={t('commerce.catalog.products.title')}
+        description={t('commerce.catalog.products.subtitleFull')}
         actions={
           canManage ? (
             <Button
@@ -181,7 +183,7 @@ export function ProductsPage() {
               }}
             >
               <Plus className="h-4 w-4" />
-              New product
+              {t('commerce.catalog.products.newProduct')}
             </Button>
           ) : undefined
         }
@@ -197,8 +199,8 @@ export function ProductsPage() {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search by name, SKU, or brand"
-            aria-label="Search products"
+            placeholder={t('commerce.catalog.products.searchFullPlaceholder')}
+            aria-label={t('commerce.catalog.products.searchAria')}
             className="sm:max-w-xs"
           />
 
@@ -209,14 +211,14 @@ export function ProductsPage() {
               setPage(1);
             }}
           >
-            <SelectTrigger className="sm:w-44" aria-label="Filter product status">
-              <SelectValue placeholder="All statuses" />
+            <SelectTrigger className="sm:w-44" aria-label={t('commerce.catalog.products.filterStatusAria')}>
+              <SelectValue placeholder={t('commerce.catalog.products.allStatuses')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="draft">Draft</SelectItem>
-              <SelectItem value="archived">Archived</SelectItem>
+              <SelectItem value="all">{t('commerce.catalog.products.allStatuses')}</SelectItem>
+              <SelectItem value="active">{t('common.states.active')}</SelectItem>
+              <SelectItem value="draft">{t('common.states.draft')}</SelectItem>
+              <SelectItem value="archived">{t('common.states.archived')}</SelectItem>
             </SelectContent>
           </Select>
 
@@ -227,11 +229,11 @@ export function ProductsPage() {
               setPage(1);
             }}
           >
-            <SelectTrigger className="sm:w-52" aria-label="Filter by category">
-              <SelectValue placeholder="All categories" />
+            <SelectTrigger className="sm:w-52" aria-label={t('commerce.catalog.products.filterCategoryAria')}>
+              <SelectValue placeholder={t('commerce.catalog.products.allCategories')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
+              <SelectItem value="all">{t('commerce.catalog.products.allCategories')}</SelectItem>
               {categories.map((cat) => (
                 <SelectItem key={cat.id} value={cat.slug}>
                   {cat.name}
@@ -247,21 +249,21 @@ export function ProductsPage() {
       ) : productsQuery.isError ? (
         <InlineBanner
           tone="error"
-          message={productsQuery.error instanceof Error ? productsQuery.error.message : 'Unable to load products.'}
+          message={productsQuery.error instanceof Error ? productsQuery.error.message : t('commerce.catalog.products.loadFailed')}
         />
       ) : products.length === 0 ? (
         <EmptyState
-          title="No products found"
+          title={t('commerce.catalog.products.emptyFoundTitle')}
           description={
             search || statusFilter !== 'all' || categoryFilter !== 'all'
-              ? 'No catalog items match your active filters.'
-              : 'Create your first simple or variable product to start selling on this storefront.'
+              ? t('commerce.catalog.products.emptyFiltered')
+              : t('commerce.catalog.products.emptyDefault')
           }
           action={
             canManage ? (
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus className="h-4 w-4" />
-                Create product
+                {t('commerce.catalog.products.createProduct')}
               </Button>
             ) : undefined
           }
@@ -271,12 +273,12 @@ export function ProductsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>SKU</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-end">Price</TableHead>
-                {canManage && <TableHead className="text-end">Actions</TableHead>}
+                <TableHead>{t('commerce.catalog.products.columns.product')}</TableHead>
+                <TableHead>{t('commerce.catalog.products.columns.type')}</TableHead>
+                <TableHead>{t('commerce.catalog.products.columns.sku')}</TableHead>
+                <TableHead>{t('commerce.catalog.products.columns.status')}</TableHead>
+                <TableHead className="text-end">{t('commerce.catalog.products.columns.price')}</TableHead>
+                {canManage && <TableHead className="text-end">{t('commerce.payments.columns.actions')}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -290,11 +292,17 @@ export function ProductsPage() {
                     >
                       {product.name}
                     </Link>
-                    <div className="text-xs font-mono text-muted-foreground">/{product.slug}</div>
+                    <div className="text-xs font-mono text-muted-foreground" dir="ltr">/{product.slug}</div>
                   </TableCell>
-                  <TableCell className="text-xs capitalize text-muted-foreground">{product.product_type}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {t(`commerce.catalog.products.types.${product.product_type}`)}
+                  </TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">
-                    {product.product_type === 'variable' ? 'Variant SKUs' : product.sku || '—'}
+                    {product.product_type === 'variable' ? (
+                      t('commerce.catalog.products.variantSkus')
+                    ) : (
+                      <bdi dir="ltr">{product.sku || '—'}</bdi>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge
@@ -306,12 +314,12 @@ export function ProductsPage() {
                             : 'warning'
                       }
                     >
-                      {product.status}
+                      {t(`common.states.${product.status}`)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-end tabular-nums text-sm">
                     {product.product_type === 'variable'
-                      ? 'Per variant'
+                      ? t('commerce.catalog.products.perVariant')
                       : formatMoney(product.price, product.currency_code || store.currency_code)}
                   </TableCell>
                   {canManage && (
@@ -322,14 +330,14 @@ export function ProductsPage() {
                             to="/stores/$storeId/products/$productId"
                             params={{ storeId: store.id, productId: product.id }}
                           >
-                            Edit
+                            {t('common.actions.edit')}
                           </Link>
                         </Button>
                         {product.status !== 'archived' && (
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label={`Archive ${product.name}`}
+                            aria-label={`${t('commerce.catalog.products.archiveProduct')} ${product.name}`}
                             onClick={() => setArchiveTarget(product)}
                           >
                             <Archive className="h-3.5 w-3.5 text-muted-foreground" />
@@ -346,11 +354,11 @@ export function ProductsPage() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-muted-foreground">
               <span className="tabular-nums">
-                Page {page} of {totalPages} ({meta.total} products)
+                {t('commerce.catalog.products.pageCount', { page, totalPages, total: meta.total })}
               </span>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  Previous
+                  {t('common.actions.previous')}
                 </Button>
                 <Button
                   variant="outline"
@@ -358,7 +366,7 @@ export function ProductsPage() {
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
-                  Next
+                  {t('common.actions.next')}
                 </Button>
               </div>
             </div>
@@ -369,9 +377,9 @@ export function ProductsPage() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>New product</DialogTitle>
+            <DialogTitle>{t('commerce.catalog.products.newProduct')}</DialogTitle>
             <DialogDescription>
-              Create a simple item with immediate pricing/stock, or a variable item and add option variants next.
+              {t('commerce.catalog.products.createDialogDesc')}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateSubmit} className="space-y-4">
@@ -379,7 +387,7 @@ export function ProductsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="prod-name">Product name</Label>
+                <Label htmlFor="prod-name">{t('commerce.catalog.products.productName')}</Label>
                 <Input
                   id="prod-name"
                   required
@@ -391,10 +399,11 @@ export function ProductsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="prod-slug">URL slug</Label>
+                <Label htmlFor="prod-slug">{t('commerce.catalog.products.urlSlug')}</Label>
                 <Input
                   id="prod-slug"
                   required
+                  dir="ltr"
                   className="font-mono text-xs"
                   value={slug}
                   onChange={(e) => {
@@ -407,27 +416,27 @@ export function ProductsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="prod-type">Product type</Label>
+                <Label htmlFor="prod-type">{t('commerce.catalog.products.productType')}</Label>
                 <Select value={productType} onValueChange={(v) => setProductType(v as 'simple' | 'variable')}>
                   <SelectTrigger id="prod-type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="simple">Simple (single SKU)</SelectItem>
-                    <SelectItem value="variable">Variable (size/color variants)</SelectItem>
+                    <SelectItem value="simple">{t('commerce.catalog.products.simpleOption')}</SelectItem>
+                    <SelectItem value="variable">{t('commerce.catalog.products.variableOption')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="prod-status">Initial status</Label>
+                <Label htmlFor="prod-status">{t('commerce.catalog.products.initialStatus')}</Label>
                 <Select value={status} onValueChange={(v) => setStatus(v as 'draft' | 'active')}>
                   <SelectTrigger id="prod-status">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="draft">Draft (hidden)</SelectItem>
-                    <SelectItem value="active">Active (public)</SelectItem>
+                    <SelectItem value="draft">{t('commerce.catalog.products.draftHidden')}</SelectItem>
+                    <SelectItem value="active">{t('commerce.catalog.products.activePublic')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -436,9 +445,10 @@ export function ProductsPage() {
             {productType === 'simple' && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-md border border-border bg-muted/40 p-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="prod-sku">SKU</Label>
+                  <Label htmlFor="prod-sku">{t('commerce.catalog.products.columns.sku')}</Label>
                   <Input
                     id="prod-sku"
+                    dir="ltr"
                     className="font-mono text-xs"
                     value={sku}
                     onChange={(e) => setSku(e.target.value)}
@@ -447,9 +457,10 @@ export function ProductsPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="prod-price">Price ({store.currency_code})</Label>
+                  <Label htmlFor="prod-price">{t('commerce.catalog.products.priceWithCurrency', { currency: store.currency_code })}</Label>
                   <Input
                     id="prod-price"
+                    dir="ltr"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     placeholder="29.00"
@@ -457,7 +468,7 @@ export function ProductsPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="prod-stock">Initial stock</Label>
+                  <Label htmlFor="prod-stock">{t('commerce.catalog.products.initialStock')}</Label>
                   <Input
                     id="prod-stock"
                     type="number"
@@ -467,9 +478,10 @@ export function ProductsPage() {
                   />
                 </div>
                 <div className="sm:col-span-3 space-y-1.5">
-                  <Label htmlFor="prod-compare">Compare-at price (optional)</Label>
+                  <Label htmlFor="prod-compare">{t('commerce.catalog.products.compareAtOptional')}</Label>
                   <Input
                     id="prod-compare"
+                    dir="ltr"
                     value={compareAtPrice}
                     onChange={(e) => setCompareAtPrice(e.target.value)}
                     placeholder="39.00"
@@ -480,26 +492,26 @@ export function ProductsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="prod-brand">Brand (optional)</Label>
+                <Label htmlFor="prod-brand">{t('commerce.catalog.products.brandOptional')}</Label>
                 <Input id="prod-brand" value={brand} onChange={(e) => setBrand(e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label>Inventory defaults</Label>
+                <Label>{t('commerce.catalog.products.inventoryDefaults')}</Label>
                 <div className="flex items-center gap-4 pt-1.5 text-xs">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <Switch checked={trackInventory} onCheckedChange={setTrackInventory} />
-                    Track stock
+                    {t('commerce.catalog.products.trackStock')}
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <Switch checked={allowNegative} onCheckedChange={setAllowNegative} />
-                    Allow backorder
+                    {t('commerce.catalog.products.allowBackorder')}
                   </label>
                 </div>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="prod-short">Short description</Label>
+              <Label htmlFor="prod-short">{t('commerce.catalog.products.shortDescription')}</Label>
               <Textarea
                 id="prod-short"
                 rows={2}
@@ -510,7 +522,7 @@ export function ProductsPage() {
 
             {categories.length > 0 && (
               <div className="space-y-1.5">
-                <Label>Categories</Label>
+                <Label>{t('commerce.catalog.products.categories')}</Label>
                 <div className="flex flex-wrap gap-2">
                   {categories.map((cat) => {
                     const active = selectedCategoryIds.includes(cat.id);
@@ -535,10 +547,10 @@ export function ProductsPage() {
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending ? 'Creating…' : 'Create product'}
+                {createMutation.isPending ? t('common.actions.creating') : t('commerce.catalog.products.createProduct')}
               </Button>
             </DialogFooter>
           </form>
@@ -548,9 +560,9 @@ export function ProductsPage() {
       <ConfirmActionDialog
         open={Boolean(archiveTarget)}
         onOpenChange={(open) => !open && setArchiveTarget(null)}
-        title={`Archive ${archiveTarget?.name ?? 'product'}?`}
-        description="Archived products remain in historical orders and management lists, but are immediately hidden from public storefront visitors."
-        confirmLabel="Archive product"
+        title={t('commerce.catalog.products.archiveConfirmTitle', { name: archiveTarget?.name ?? '' })}
+        description={t('commerce.catalog.products.archiveConfirmDesc')}
+        confirmLabel={t('commerce.catalog.products.archiveProduct')}
         busy={archiveMutation.isPending}
         onConfirm={() => archiveTarget && archiveMutation.mutate(archiveTarget.id)}
       />

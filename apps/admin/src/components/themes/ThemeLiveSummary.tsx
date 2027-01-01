@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, Eye, Layers } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import {
   SECTION_CATALOG,
   isValidHexColor,
@@ -27,6 +28,7 @@ export function ThemeLiveSummary({
   isDirty: boolean;
   issues: ValidationIssue[];
 }) {
+  const { t } = useI18n();
   const { branding, tokens } = draft.global_settings;
   const sections =
     activePage === 'home'
@@ -55,14 +57,14 @@ export function ThemeLiveSummary({
                 <span>{themeMeta.name}</span>
                 <span className="font-mono text-xs text-muted-foreground">v{themeMeta.version}</span>
               </CardTitle>
-              <CardDescription>Live configuration summary</CardDescription>
+              <CardDescription>{t('settings.themes.liveSummaryTitle')}</CardDescription>
             </div>
             {serverTheme.has_unpublished_changes || isDirty ? (
-              <Badge variant="warning">Unpublished changes</Badge>
+              <Badge variant="warning">{t('settings.themes.unpublishedChanges')}</Badge>
             ) : serverTheme.published_revision != null ? (
-              <Badge variant="success">Live synced</Badge>
+              <Badge variant="success">{t('settings.themes.liveSynced')}</Badge>
             ) : (
-              <Badge variant="secondary">Draft only</Badge>
+              <Badge variant="secondary">{t('settings.themes.draftOnly')}</Badge>
             )}
           </div>
         </CardHeader>
@@ -71,22 +73,24 @@ export function ThemeLiveSummary({
           {/* Revision Status */}
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-md border border-border bg-muted/40 px-2.5 py-2">
-              <div className="text-muted-foreground">Draft revision</div>
+              <div className="text-muted-foreground">{t('settings.themes.draftRevision')}</div>
               <div className="font-mono font-semibold text-foreground tabular-nums">
-                Rev #{serverTheme.revision}
+                {t('settings.themes.revLabel', { rev: serverTheme.revision })}
               </div>
             </div>
             <div className="rounded-md border border-border bg-muted/40 px-2.5 py-2">
-              <div className="text-muted-foreground">Published revision</div>
+              <div className="text-muted-foreground">{t('settings.themes.publishedRevision')}</div>
               <div className="font-mono font-semibold text-foreground tabular-nums">
-                {serverTheme.published_revision != null ? `Rev #${serverTheme.published_revision}` : 'Not published'}
+                {serverTheme.published_revision != null
+                  ? t('settings.themes.revLabel', { rev: serverTheme.published_revision })
+                  : t('settings.themes.notPublished')}
               </div>
             </div>
           </div>
 
           {isDirty && (
             <div className="rounded-md border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning">
-              Unsaved local edits are not yet stored on the server.
+              {t('settings.themes.unsavedLocalEdits')}
             </div>
           )}
 
@@ -95,7 +99,7 @@ export function ThemeLiveSummary({
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                 <Eye className="h-3.5 w-3.5" />
-                Live schematic ({activePage})
+                {t('settings.themes.liveSchematic', { page: t(`settings.themes.${activePage}Page`) })}
               </span>
               <span className="font-mono text-[11px]">{tokens.radius_preset}</span>
             </div>
@@ -109,13 +113,13 @@ export function ThemeLiveSummary({
                 style={{ backgroundColor: headerBg, color: '#FFFFFF' }}
               >
                 <span className="font-semibold truncate">
-                  {branding.brand_name.trim() || 'Store Brand'}
+                  {branding.brand_name.trim() || t('settings.themes.storeBrandFallback')}
                 </span>
                 <span
                   className="px-1.5 py-0.5 rounded-xs text-[10px] font-medium"
                   style={{ backgroundColor: accentPrimary, color: '#FFFFFF' }}
                 >
-                  Bag (0)
+                  {t('settings.themes.bagZero')}
                 </span>
               </div>
 
@@ -143,28 +147,32 @@ export function ThemeLiveSummary({
                     }}
                   >
                     {activePage === 'home'
-                      ? 'Fallback search & catalog landing panel'
-                      : `No extra ${activePage} sections enabled`}
+                      ? t('settings.themes.noHomeFallbackPanel')
+                      : t('settings.themes.noExtraSectionsEnabled', { page: t(`settings.themes.${activePage}Page`) })}
                   </div>
                 ) : (
-                  enabledSections.map((sec, idx) => (
-                    <div
-                      key={sec.id}
-                      className="rounded border px-2.5 py-1.5 flex items-center justify-between gap-2"
-                      style={{
-                        backgroundColor: bgSurface,
-                        borderColor: borderHairline,
-                        color: textInk,
-                      }}
-                    >
-                      <span className="truncate font-medium">
-                        {idx + 1}. {SECTION_CATALOG[sec.type]?.label ?? sec.type}
-                      </span>
-                      <span className="font-mono text-[10px] shrink-0" style={{ color: textMuted }}>
-                        {sec.id}
-                      </span>
-                    </div>
-                  ))
+                  enabledSections.map((sec, idx) => {
+                    const sKey = `settings.themes.sectionCatalog.${sec.type}.label`;
+                    const sLabel = t(sKey) !== sKey ? t(sKey) : SECTION_CATALOG[sec.type]?.label ?? sec.type;
+                    return (
+                      <div
+                        key={sec.id}
+                        className="rounded border px-2.5 py-1.5 flex items-center justify-between gap-2"
+                        style={{
+                          backgroundColor: bgSurface,
+                          borderColor: borderHairline,
+                          color: textInk,
+                        }}
+                      >
+                        <span className="truncate font-medium">
+                          {idx + 1}. {sLabel}
+                        </span>
+                        <bdi dir="ltr" className="font-mono text-[10px] shrink-0" style={{ color: textMuted }}>
+                          {sec.id}
+                        </bdi>
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -172,14 +180,14 @@ export function ThemeLiveSummary({
 
           {/* Swatches */}
           <div className="space-y-1.5">
-            <div className="text-xs font-medium text-foreground">Palette swatches</div>
+            <div className="text-xs font-medium text-foreground">{t('settings.themes.paletteSwatches')}</div>
             <div className="grid grid-cols-5 gap-1.5">
               {[
-                { label: 'Canvas', hex: bgCanvas },
-                { label: 'Surface', hex: bgSurface },
-                { label: 'Header', hex: headerBg },
-                { label: 'Accent', hex: accentPrimary },
-                { label: 'Secondary', hex: accentSecondary },
+                { label: t('settings.themes.swatches.canvas'), hex: bgCanvas },
+                { label: t('settings.themes.swatches.surface'), hex: bgSurface },
+                { label: t('settings.themes.swatches.header'), hex: headerBg },
+                { label: t('settings.themes.swatches.accent'), hex: accentPrimary },
+                { label: t('settings.themes.swatches.secondary'), hex: accentSecondary },
               ].map((swatch) => (
                 <div key={swatch.label} className="space-y-1">
                   <div
@@ -197,7 +205,7 @@ export function ThemeLiveSummary({
           <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-border pt-3">
             <span className="inline-flex items-center gap-1.5">
               <Layers className="h-3.5 w-3.5" />
-              Enabled on {activePage}
+              {t('settings.themes.enabledOnPage', { page: t(`settings.themes.${activePage}Page`) })}
             </span>
             <span className="font-mono tabular-nums text-foreground">
               {enabledSections.length} / {sections.length}
@@ -209,14 +217,16 @@ export function ThemeLiveSummary({
             {issues.length === 0 ? (
               <div className="flex items-center gap-2 text-xs text-success">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Configuration passes client validation.</span>
+                <span>{t('settings.themes.validationPass')}</span>
               </div>
             ) : (
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-xs font-medium text-destructive">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span>
-                    {issues.length} validation issue{issues.length === 1 ? '' : 's'}
+                    {issues.length === 1
+                      ? t('settings.themes.validationIssueSingle')
+                      : t('settings.themes.validationIssues', { count: issues.length })}
                   </span>
                 </div>
                 <ul className="space-y-1 max-h-36 overflow-y-auto text-[11px] text-destructive">

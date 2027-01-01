@@ -1,0 +1,73 @@
+---
+import type { MarketingCopy } from '@/i18n';
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import { localePath } from '@/lib/site-config';
+import PricingSection from './PricingSection.astro';
+import PricingComparison from './PricingComparison.astro';
+
+interface Props {
+  copy: MarketingCopy;
+}
+
+const { copy } = Astro.props;
+const registerHref = localePath('/register/', copy.lang);
+---
+
+<MarketingLayout
+  copy={copy}
+  basePath="/pricing/"
+  title={copy.meta.pricingTitle}
+  description={copy.meta.pricingDescription}
+>
+  <div class="pt-4">
+    <PricingSection copy={copy} />
+  </div>
+
+  <PricingComparison copy={copy} />
+
+  <!-- Pricing FAQ -->
+  <section class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pb-20">
+    <div class="text-center space-y-2 mb-10">
+      <p class="text-xs font-semibold uppercase tracking-wider text-accent">{copy.pricing.faq.eyebrow}</p>
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+        {copy.pricing.faq.title}
+      </h2>
+    </div>
+    <div class="space-y-3">
+      {copy.pricing.faq.items.map((item) => (
+        <details class="group rounded-2xl border border-hairline bg-surface px-6 py-4 bento-shadow">
+          <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-display font-semibold text-ink text-sm sm:text-base">
+            <span>{item.q}</span>
+            <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-soft text-ink-muted transition-transform group-open:rotate-45">
+              +
+            </span>
+          </summary>
+          <p class="pt-3 text-sm text-ink-muted leading-relaxed">{item.a}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <!-- Restrained Final CTA -->
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pb-24">
+    <div class="rounded-[32px] bg-obsidian text-white p-8 sm:p-12 text-center space-y-5 deck-shadow">
+      <h2 class="font-display text-2xl sm:text-4xl font-extrabold tracking-tight">
+        {copy.finalCta.title}
+      </h2>
+      <p class="text-sm sm:text-base text-white/75 max-w-xl mx-auto leading-relaxed">
+        {copy.finalCta.subtitle}
+      </p>
+      <div class="pt-1">
+        <a
+          href={registerHref}
+          class="inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-obsidian hover:bg-surface-soft transition-colors"
+        >
+          <span>{copy.nav.cta}</span>
+          <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  </section>
+</MarketingLayout>

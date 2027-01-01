@@ -105,7 +105,7 @@ export interface PublicProduct {
   available_quantity?: number | null;
 }
 
-export type ThemeKey = 'moto' | 'pulse' | 'atelier' | 'maison';
+export type ThemeKey = 'moto' | 'pulse' | 'volt' | 'atelier' | 'maison' | 'motion';
 
 export type ThemeStatus = 'implemented' | 'registered_stub' | 'planned';
 
@@ -207,6 +207,16 @@ export interface ThemeGlobalCopyTranslation {
   support_note?: string;
 }
 
+export interface ThemeFeatureItemPatch {
+  title?: string;
+  description?: string;
+}
+
+export interface ThemeCalloutPatch {
+  label?: string;
+  value?: string;
+}
+
 export interface ThemeSectionCopyPatch {
   heading?: string;
   subheading?: string;
@@ -219,6 +229,8 @@ export interface ThemeSectionCopyPatch {
   body?: string;
   image_alt?: string;
   highlights?: string[];
+  items?: ThemeFeatureItemPatch[];
+  callouts?: ThemeCalloutPatch[];
 }
 
 export interface ThemeLocaleTranslation {

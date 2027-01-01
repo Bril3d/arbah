@@ -1,0 +1,307 @@
+---
+import type { MarketingCopy } from '@/i18n';
+import {
+  annualSavingsMillimes,
+  CANONICAL_PLANS,
+  formatWholeTND,
+  monthlyEquivalentTND,
+} from '@/lib/plans';
+import { buildRegisterUrl, getApiBaseUrl } from '@/lib/site-config';
+
+interface Props {
+  copy: MarketingCopy;
+}
+
+const { copy } = Astro.props;
+const p = copy.pricing;
+const apiBase = getApiBaseUrl();
+
+// Merge canonical millime pricing with localized copy (single source of truth).
+const cards = CANONICAL_PLANS.map((price) => {
+  const localized = p.plans.find((pl) => pl.id === price.id)!;
+  return {
+    ...price,
+    ...localized,
+    monthlyText: formatWholeTND(price.monthlyPriceMillimes, copy.lang),
+    annualText: formatWholeTND(price.annualPriceMillimes, copy.lang),
+    savingsText: formatWholeTND(annualSavingsMillimes(price), copy.lang),
+    monthlyEquivText: monthlyEquivalentTND(price),
+    monthlyHref: buildRegisterUrl(price.id, 'monthly', copy.lang),
+    annualHref: buildRegisterUrl(price.id, 'annual', copy.lang),
+  };
+});
+---
+
+<section
+  id="pricing"
+  class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-24 scroll-mt-20"
+  data-pricing-root
+  data-api-base={apiBase}
+  data-locale={copy.lang}
+>
+  <div class="max-w-3xl mx-auto text-center space-y-4">
+    <p class="inline-flex items-center gap-2 rounded-full bg-accent-soft px-3.5 py-1 text-xs font-semibold text-accent">
+      <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+      {p.eyebrow}
+    </p>
+    <h2
+      class={`font-display text-3xl sm:text-4xl lg:text-[2.9rem] font-extrabold tracking-tight text-ink ${
+        copy.lang === 'ar' ? 'leading-[1.28]' : 'leading-[1.1]'
+      }`}
+    >
+      {p.title}
+    </h2>
+    <p class="text-base sm:text-lg text-ink-muted leading-relaxed max-w-2xl mx-auto">
+      {p.subtitle}
+    </p>
+
+    <!-- Monthly / Annual Billing Toggle -->
+    <div class="pt-4 flex flex-col items-center gap-2">
+      <div
+        role="group"
+        aria-label={p.billingAriaLabel}
+        class="inline-flex items-center rounded-full border border-hairline bg-surface p-1 shadow-[0_8px_24px_-16px_rgba(17,19,31,0.18)]"
+        data-pricing-toggle
+      >
+        <button
+          type="button"
+          data-billing="monthly"
+          aria-pressed="true"
+          class="rounded-full bg-obsidian px-5 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
+        >
+          {p.monthlyLabel}
+        </button>
+        <button
+          type="button"
+          data-billing="annual"
+          aria-pressed="false"
+          class="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-ink-muted hover:text-ink transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <span>{p.annualLabel}</span>
+          <span class="rounded-full bg-[#E6F7F1] px-2.5 py-0.5 text-[10px] font-bold text-[#0E7A56]">
+            {p.saveBadge}
+          </span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4-Tier Pricing Grid (Growth elevated as visual hero) -->
+  <div class="mt-12 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch" data-pricing-grid>
+    {cards.map((plan) => (
+      <article
+        data-plan-card={plan.id}
+        class={`relative rounded-[28px] p-6 sm:p-7 flex flex-col justify-between gap-7 ${
+          plan.featured
+            ? 'bg-obsidian text-white border border-obsidian deck-shadow xl:-translate-y-2'
+            : 'bg-surface text-ink border border-hairline bento-shadow'
+        }`}
+      >
+        <div class="space-y-5">
+          <div class="flex items-start justify-between gap-2 min-h-[28px]">
+            <h3 class={`font-display text-xl font-extrabold tracking-tight ${plan.featured ? 'text-white' : 'text-ink'}`}>
+              {plan.name}
+            </h3>
+            {plan.badge && (
+              <span class="rounded-full bg-accent px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shrink-0 whitespace-nowrap">
+                {plan.badge}
+              </span>
+            )}
+          </div>
+
+          <p class={`text-xs sm:text-sm leading-relaxed -mt-3 md:min-h-[60px] ${plan.featured ? 'text-white/75' : 'text-ink-muted'}`}>
+            {plan.description}
+          </p>
+
+          <!-- Headline Charge Price (displays actual annual total in annual mode, never misleadingly low monthly eq) -->
+          <div class={`pt-4 border-t ${plan.featured ? 'border-white/12' : 'border-hairline'}`}>
+            <div class="flex items-baseline gap-1.5 flex-wrap">
+              <span
+                class="font-display text-4xl font-extrabold tracking-tight tabular-nums"
+                data-plan-amount={plan.id}
+              >
+                <bdi dir="ltr">{plan.monthlyText}</bdi>
+              </span>
+              <span class={`text-xs font-semibold ${plan.featured ? 'text-white/75' : 'text-ink-muted'}`}>
+                <bdi dir="ltr">TND</bdi>{' '}
+                <span data-plan-unit>{p.perMonth}</span>
+              </span>
+            </div>
+            <p
+              class={`mt-1.5 text-[11px] leading-snug min-h-[30px] ${plan.featured ? 'text-white/65' : 'text-ink-muted'}`}
+              data-plan-note={plan.id}
+            >
+              {p.billedMonthly}
+            </p>
+          </div>
+
+          {plan.includesPrefix && (
+            <p class={`text-xs font-semibold ${plan.featured ? 'text-[#C6C4FF]' : 'text-ink'}`}>
+              {plan.includesPrefix}
+            </p>
+          )}
+
+          <ul class="space-y-2.5">
+            {plan.features.map((feat) => (
+              <li class="flex items-start gap-2.5 text-[13px] leading-snug">
+                <span
+                  class={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full ${
+                    plan.featured ? 'bg-accent/30 text-[#D4D2FF]' : 'bg-[#E6F7F1] text-[#0E7A56]'
+                  }`}
+                >
+                  <svg class="h-2.5 w-2.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.5 6.2l2.3 2.3L9.5 3.5" />
+                  </svg>
+                </span>
+                <span class={plan.featured ? 'text-white/90' : 'text-ink'}>{feat}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <a
+          href={plan.monthlyHref}
+          data-plan-cta={plan.id}
+          data-href-monthly={plan.monthlyHref}
+          data-href-annual={plan.annualHref}
+          class={`inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-semibold transition-colors ${
+            plan.featured
+              ? 'bg-white text-obsidian hover:bg-surface-soft'
+              : 'border border-obsidian/15 bg-canvas text-ink hover:bg-obsidian hover:text-white hover:border-obsidian'
+          }`}
+        >
+          <span>{plan.ctaLabel}</span>
+          <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+          </svg>
+        </a>
+      </article>
+    ))}
+  </div>
+
+  <!-- Honest policy footnote -->
+  <p class="mt-8 text-center text-xs text-ink-muted max-w-2xl mx-auto leading-relaxed">
+    {p.footnote}
+  </p>
+
+  <script
+    is:inline
+    define:vars={{
+      initialPlans: cards.map((c) => ({
+        id: c.id,
+        monthlyMillimes: c.monthlyPriceMillimes,
+        annualMillimes: c.annualPriceMillimes,
+      })),
+      copyText: {
+        perMonth: p.perMonth,
+        perYear: p.perYear,
+        billedMonthly: p.billedMonthly,
+        billedAnnualTemplate: p.billedAnnualTemplate,
+      },
+    }}
+  >
+    (() => {
+      const root = document.querySelector('[data-pricing-root]');
+      if (!root) return;
+      const apiBase = root.getAttribute('data-api-base') || 'http://localhost:8088/api/v1';
+      const locale = root.getAttribute('data-locale') || 'en';
+      const toggle = root.querySelector('[data-pricing-toggle]');
+      const btns = toggle ? Array.from(toggle.querySelectorAll('[data-billing]')) : [];
+
+      const planPrices = new Map(initialPlans.map((pl) => [pl.id, pl]));
+      let mode = 'monthly';
+
+      function formatInt(millimes) {
+        const dinars = Math.round(millimes / 1000);
+        if (locale === 'fr') return dinars.toLocaleString('fr-TN').replace(/\u202f|\u00a0/g, ' ');
+        return dinars.toLocaleString('en-US');
+      }
+
+      function render() {
+        btns.forEach((b) => {
+          const active = b.getAttribute('data-billing') === mode;
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          b.classList.toggle('bg-obsidian', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('text-ink-muted', !active);
+        });
+
+        root.querySelectorAll('[data-plan-card]').forEach((card) => {
+          const id = card.getAttribute('data-plan-card');
+          const price = planPrices.get(id);
+          if (!price) return;
+
+          const amountBdi = card.querySelector('[data-plan-amount] bdi');
+          const unitEl = card.querySelector('[data-plan-unit]');
+          const noteEl = card.querySelector('[data-plan-note]');
+          const ctaEl = card.querySelector('[data-plan-cta]');
+
+          if (mode === 'annual') {
+            const savings = Math.max(0, price.monthlyMillimes * 12 - price.annualMillimes);
+            const equiv = (price.annualMillimes / 12 / 1000).toFixed(2);
+            if (amountBdi) amountBdi.textContent = formatInt(price.annualMillimes);
+            if (unitEl) unitEl.textContent = copyText.perYear;
+            if (noteEl) {
+              noteEl.innerHTML = copyText.billedAnnualTemplate
+                .replace('{savings}', `<bdi dir="ltr">${formatInt(savings)} TND</bdi>`)
+                .replace('{equiv}', `<bdi dir="ltr">${equiv} TND</bdi>`);
+            }
+            if (ctaEl) ctaEl.setAttribute('href', ctaEl.getAttribute('data-href-annual') || '');
+          } else {
+            if (amountBdi) amountBdi.textContent = formatInt(price.monthlyMillimes);
+            if (unitEl) unitEl.textContent = copyText.perMonth;
+            if (noteEl) noteEl.textContent = copyText.billedMonthly;
+            if (ctaEl) ctaEl.setAttribute('href', ctaEl.getAttribute('data-href-monthly') || '');
+          }
+        });
+      }
+
+      function setMode(next, syncUrl) {
+        mode = next === 'annual' ? 'annual' : 'monthly';
+        render();
+        if (syncUrl) {
+          try {
+            const url = new URL(window.location.href);
+            if (url.pathname.includes('/pricing')) {
+              url.searchParams.set('billing', mode);
+              window.history.replaceState({}, '', url.toString());
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      btns.forEach((btn) => {
+        btn.addEventListener('click', () => setMode(btn.getAttribute('data-billing'), true));
+      });
+
+      try {
+        if (new URLSearchParams(window.location.search).get('billing') === 'annual') {
+          setMode('annual', false);
+        }
+      } catch {
+        // ignore
+      }
+
+      // Live hydration from authoritative Go API /api/v1/plans (keeps static fallback silently if unreachable)
+      fetch(`${apiBase}/plans`, { credentials: 'omit' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !Array.isArray(data.plans)) return;
+          for (const pl of data.plans) {
+            if (!pl || typeof pl.id !== 'string') continue;
+            planPrices.set(pl.id, {
+              id: pl.id,
+              monthlyMillimes: Number(pl.monthly_price_millimes || 0),
+              annualMillimes: Number(pl.annual_price_millimes || 0),
+            });
+          }
+          render();
+        })
+        .catch(() => {
+          // Graceful static fallback
+        });
+    })();
+  </script>
+</section>

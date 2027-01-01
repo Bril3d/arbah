@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, RefreshCw, Truck, XCircle } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
-import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
 import type { Order } from '@/lib/types';
@@ -36,7 +35,7 @@ interface OrderDeliveryCardProps {
 
 export function OrderDeliveryCard({ order, codAmountDue }: OrderDeliveryCardProps) {
   const { store, canOperate, canManage } = useStoreSession();
-  const { t, dir } = useI18n();
+  const { t, dir, formatMoney, formatDateTime } = useI18n();
   const qc = useQueryClient();
 
   const [integrationId, setIntegrationId] = useState('');

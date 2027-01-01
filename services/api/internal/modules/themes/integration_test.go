@@ -442,8 +442,8 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 	if err := json.Unmarshal(listRec.Body.Bytes(), &listOut); err != nil {
 		t.Fatalf("unmarshal themes list: %v", err)
 	}
-	// Registry contains moto & pulse (implemented) and atelier & maison (planned) since migration 00020.
-	if listOut.ActiveThemeKey != themes.ThemeKeyMoto || listOut.SelectionRevision != 0 || len(listOut.Configs) != 4 {
+	// Registry contains all 6 implemented themes since migration 00031.
+	if listOut.ActiveThemeKey != themes.ThemeKeyMoto || listOut.SelectionRevision != 0 || len(listOut.Configs) != 6 {
 		t.Fatalf("unexpected initial themes overview: %+v", listOut)
 	}
 	regStatus := make(map[themes.ThemeKey]themes.ThemeStatus, len(listOut.Registry))
@@ -452,31 +452,26 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 	}
 	if regStatus[themes.ThemeKeyMoto] != themes.ThemeStatusImplemented ||
 		regStatus[themes.ThemeKeyPulse] != themes.ThemeStatusImplemented ||
-		regStatus[themes.ThemeKeyAtelier] != themes.ThemeStatusPlanned ||
-		regStatus[themes.ThemeKeyMaison] != themes.ThemeStatusPlanned {
+		regStatus[themes.ThemeKeyVolt] != themes.ThemeStatusImplemented ||
+		regStatus[themes.ThemeKeyAtelier] != themes.ThemeStatusImplemented ||
+		regStatus[themes.ThemeKeyMaison] != themes.ThemeStatusImplemented ||
+		regStatus[themes.ThemeKeyMotion] != themes.ThemeStatusImplemented {
 		t.Fatalf("unexpected registry statuses: %+v", regStatus)
 	}
 	if listOut.Configs[0].Revision != 0 || listOut.Configs[0].PublishedRevision != nil || !listOut.Configs[0].Active {
 		t.Fatalf("unexpected initial moto config: %+v", listOut.Configs[0])
 	}
 
-	// 2. Public GET /public/theme before publish synthesizes default moto with default ETag & 304 support.
+	// 2. Public GET /public/theme before publish strictly returns 404 (no unpublished storefront leak).
 	anon := newAPIClient(t, env.srv)
 	pub1 := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA})
-	if pub1.Code != http.StatusOK {
-		t.Fatalf("initial public theme status = %d body=%s", pub1.Code, pub1.Body.String())
+	if pub1.Code != http.StatusNotFound {
+		t.Fatalf("initial unpublished public theme status = %d, want 404 body=%s", pub1.Code, pub1.Body.String())
 	}
-	if cc := pub1.Header().Get("Cache-Control"); cc != "public, max-age=30, must-revalidate" {
-		t.Fatalf("public theme Cache-Control = %q", cc)
+	if cc := pub1.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("unpublished public theme Cache-Control = %q, want no-store", cc)
 	}
-	defaultETag := pub1.Header().Get("ETag")
-	if !strings.Contains(defaultETag, ":moto:default:") {
-		t.Fatalf("unexpected default ETag = %q", defaultETag)
-	}
-	pub304 := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA, "If-None-Match": defaultETag})
-	if pub304.Code != http.StatusNotModified {
-		t.Fatalf("If-None-Match status = %d, want 304", pub304.Code)
-	}
+	defaultETag := ""
 
 	// 3. RBAC & Cross-tenant isolation:
 	// - Staff can read & create preview, cannot write/publish/switch/reset.
@@ -511,9 +506,9 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 		t.Fatalf("javascript logo_url = %d, want 400", rec.Code)
 	}
 	if rec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/switch", map[string]any{
-		"theme_key": "atelier",
+		"theme_key": "nonexistent_theme",
 	}, true, nil); rec.Code != http.StatusBadRequest {
-		t.Fatalf("switch to planned atelier = %d, want 400", rec.Code)
+		t.Fatalf("switch to unknown theme = %d, want 400", rec.Code)
 	}
 
 	// 5. Optimistic concurrency on initial SaveDraft (2 concurrent expected_revision=0 -> 1 succeeds, 1 gets 409).
@@ -567,10 +562,10 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 		t.Fatalf("unexpected direct publish state on Store A2: %+v", pubA2Out.Theme)
 	}
 
-	// 6. Draft does NOT leak to public GET /public/theme before publish.
+	// 6. Draft does NOT leak to public GET /public/theme before publish (must be 404).
 	pubBefore := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA})
-	if strings.Contains(pubBefore.Body.String(), "Apex Moto Concurrent") {
-		t.Fatalf("public /theme leaked unpublished draft: %s", pubBefore.Body.String())
+	if pubBefore.Code != http.StatusNotFound || strings.Contains(pubBefore.Body.String(), "Apex Moto Concurrent") {
+		t.Fatalf("public /theme leaked unpublished draft: status=%d body=%s", pubBefore.Code, pubBefore.Body.String())
 	}
 
 	// 7. Authenticated Draft Preview Flow (Staff creates -> Exchange -> Preview Read -> Exit -> Revoked -> Membership Revoked).
@@ -664,6 +659,12 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 		t.Fatalf("preview token after membership revocation = %d, want 401", rec.Code)
 	}
 
+	// 7b. Server-side has_previewed flag persists across sessions in GET /themes.
+	afterPrevList := ownerA.do(http.MethodGet, "/api/v1/stores/"+storeA1+"/themes", nil, false, nil)
+	if afterPrevList.Code != http.StatusOK || !strings.Contains(afterPrevList.Body.String(), `"has_previewed":true`) {
+		t.Fatalf("expected has_previewed:true after creating preview session, got %d body=%s", afterPrevList.Code, afterPrevList.Body.String())
+	}
+
 	// 8. Publish draft -> public theme updates, ETag changes, ResetDraft works.
 	pubA1 := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/moto/publish", map[string]any{
 		"expected_revision": 1,
@@ -679,8 +680,11 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 	if pubETag == defaultETag || !strings.Contains(pubETag, ":moto:2:") {
 		t.Fatalf("expected updated rev=2 ETag, got %q (default was %q)", pubETag, defaultETag)
 	}
-	if rec := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA, "If-None-Match": defaultETag}); rec.Code != http.StatusOK {
+	if rec := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA, "If-None-Match": `W/"stale"`}); rec.Code != http.StatusOK {
 		t.Fatalf("stale If-None-Match should return 200, got %d", rec.Code)
+	}
+	if rec := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA, "If-None-Match": pubETag}); rec.Code != http.StatusNotModified {
+		t.Fatalf("matching If-None-Match should return 304, got %d", rec.Code)
 	}
 
 	// Store metadata update invalidates ThemeCache via meta_hash freshness check!
@@ -721,6 +725,35 @@ func TestThemesDraftPublishConcurrencyPreviewAndIsolationIntegration(t *testing.
 		t.Fatalf("unexpected reset draft result: %+v", resetOut.Theme)
 	}
 
+	// Unpublish enforces authorization and immediately removes public access while preserving draft.
+	if rec := anon.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/moto/unpublish", map[string]any{}, false, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous unpublish = %d, want 401", rec.Code)
+	}
+	if rec := staffA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/moto/unpublish", map[string]any{}, true, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("staff unpublish = %d, want 403", rec.Code)
+	}
+	if rec := ownerB.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/moto/unpublish", map[string]any{}, true, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-tenant unpublish = %d, want 403", rec.Code)
+	}
+	unpubRec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/moto/unpublish", map[string]any{
+		"expected_revision": 4,
+	}, true, nil)
+	if unpubRec.Code != http.StatusOK {
+		t.Fatalf("unpublish Store A1 failed: %d body=%s", unpubRec.Code, unpubRec.Body.String())
+	}
+	if rec := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA}); rec.Code != http.StatusNotFound {
+		t.Fatalf("public /theme after unpublish = %d, want 404", rec.Code)
+	}
+	// Republish recovers cleanly.
+	if rec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/moto/publish", map[string]any{
+		"expected_revision": 5,
+	}, true, nil); rec.Code != http.StatusOK {
+		t.Fatalf("republish Store A1 failed: %d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA}); rec.Code != http.StatusOK {
+		t.Fatalf("public /theme after republish = %d, want 200", rec.Code)
+	}
+
 	// Preview expiration via clock advance.
 	prevSess3Rec := ownerA.do(http.MethodPost, "/api/v1/stores/"+storeA1+"/themes/moto/preview-sessions", map[string]any{}, true, nil)
 	var prevSess3 themes.PreviewSessionCreated
@@ -750,7 +783,7 @@ func TestNonDestructiveThemeSwitchingIntegration(t *testing.T) {
 		themes.ThemeMetadata{
 			Key: themes.ThemeKeyAtelier, Name: "Atelier Test", Version: "1.0.0",
 			Status: themes.ThemeStatusImplemented, Selectable: true,
-			FontPresets: []string{"editorial", "modern"}, RadiusPresets: []string{"sharp", "soft"},
+			FontPresets: []string{"atelier_serif", "editorial", "modern"}, RadiusPresets: []string{"rounded", "sharp", "soft"},
 			AllowedSections: allowed,
 		},
 	)
@@ -902,12 +935,20 @@ func TestConcurrentPublishTokenHashingAndStoreIntegrityIntegration(t *testing.T)
 		t.Fatalf("concurrent publish expected 1/1/0, got ok=%d conflict=%d other=%d", okCnt.Load(), conflictCnt.Load(), otherCnt.Load())
 	}
 
-	// Verify Store A public theme preserves Unicode intact and Store B remains completely isolated.
+	// Verify Store A public theme preserves Unicode intact and Store B remains strictly 404 while unpublished.
 	pubA := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainA})
 	pubB := anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainB})
 	if pubA.Code != http.StatusOK || !strings.Contains(pubA.Body.String(), "Café Moto — Édition · دراجة نارية") {
 		t.Fatalf("Store A unicode SEO title lost or corrupted: %d %s", pubA.Code, pubA.Body.String())
 	}
+	if pubB.Code != http.StatusNotFound || strings.Contains(pubB.Body.String(), "オートバイ") || strings.Contains(pubB.Body.String(), "Café Moto") {
+		t.Fatalf("unpublished Store B should return 404 without leaking Store A data: %d %s", pubB.Code, pubB.Body.String())
+	}
+	// Publish Store B and verify distinct ETags and strict tenant isolation.
+	if rec := ownerB.do(http.MethodPost, "/api/v1/stores/"+storeB+"/themes/moto/publish", map[string]any{}, true, nil); rec.Code != http.StatusOK {
+		t.Fatalf("publish Store B failed: %d body=%s", rec.Code, rec.Body.String())
+	}
+	pubB = anon.do(http.MethodGet, "/api/v1/public/theme", nil, false, map[string]string{"Host": domainB})
 	if pubB.Code != http.StatusOK || strings.Contains(pubB.Body.String(), "オートバイ") || strings.Contains(pubB.Body.String(), "Café Moto") {
 		t.Fatalf("Store B leaked Store A theme data: %d %s", pubB.Code, pubB.Body.String())
 	}

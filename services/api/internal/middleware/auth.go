@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,10 +21,12 @@ type storeContextKey struct{}
 
 // AuthPrincipal represents the server-verified authenticated user and active session.
 type AuthPrincipal struct {
-	UserID    string
-	Email     string
-	Name      string
-	SessionID string
+	UserID          string
+	Email           string
+	Name            string
+	SessionID       string
+	EmailVerified   bool
+	EmailVerifiedAt *time.Time
 }
 
 // SessionAuthenticator verifies an opaque session token and returns the associated principal.

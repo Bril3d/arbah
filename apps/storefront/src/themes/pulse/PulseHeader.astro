@@ -42,12 +42,12 @@ const drawerHiddenClass = dir === 'rtl' ? 'translate-x-full' : '-translate-x-ful
   )}
 
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-    <div class="flex items-center gap-2 shrink-0">
+    <div class="flex items-center gap-2 min-w-0">
       {!minimalNav && (
         <button
           id="pulse-mobile-menu-open"
           type="button"
-          class="lg:hidden p-2 -ms-2 text-header-ink hover:text-accent transition-colors cursor-pointer"
+          class="lg:hidden p-2 -ms-2 shrink-0 text-header-ink hover:text-accent transition-colors cursor-pointer"
           aria-label={t('common.openMenu')}
           aria-expanded="false"
           aria-controls="pulse-mobile-drawer"
@@ -60,7 +60,7 @@ const drawerHiddenClass = dir === 'rtl' ? 'translate-x-full' : '-translate-x-ful
 
       <a
         href={localeHref('/')}
-        class="inline-flex items-center gap-2.5 shrink-0 focus-visible:outline-accent"
+        class="inline-flex items-center gap-2.5 min-w-0 focus-visible:outline-accent"
         aria-label={`${ctx.theme.brandName} — ${t('common.home')}`}
       >
         {ctx.theme.logoUrl ? (
@@ -70,7 +70,7 @@ const drawerHiddenClass = dir === 'rtl' ? 'translate-x-full' : '-translate-x-ful
             class="h-7 w-auto max-w-[140px] object-contain"
           />
         ) : (
-          <span class="font-display text-2xl sm:text-[28px] font-black tracking-tight uppercase leading-none text-header-ink">
+          <span class="font-display text-xl sm:text-[28px] font-black tracking-tight uppercase leading-none text-header-ink truncate">
             {brandDisplay}
           </span>
         )}

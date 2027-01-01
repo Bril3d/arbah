@@ -1,0 +1,108 @@
+---
+import ScheduledThemePreview from '@/components/ScheduledThemePreview.astro';
+import StoreLayout from '@/layouts/StoreLayout.astro';
+import { getLocaleDirection, type SupportedLocale } from '@/i18n/config';
+import { buildShowcaseDemo, isShowcaseThemeKey } from '@/lib/showcase-demo';
+import MotoSectionRenderer from '@/themes/moto/MotoSectionRenderer.astro';
+import PulseSectionRenderer from '@/themes/pulse/PulseSectionRenderer.astro';
+import VoltSectionRenderer from '@/themes/volt/VoltSectionRenderer.astro';
+import AtelierSectionRenderer from '@/themes/atelier/AtelierSectionRenderer.astro';
+import MaisonSectionRenderer from '@/themes/maison/MaisonSectionRenderer.astro';
+import MotionSectionRenderer from '@/themes/motion/MotionSectionRenderer.astro';
+
+const rawTheme = Astro.params.theme;
+if (!isShowcaseThemeKey(rawTheme)) {
+  Astro.response.status = 404;
+}
+
+const rawLocale = Astro.locals.urlLocale ?? Astro.url.searchParams.get('lang');
+const locale: SupportedLocale = rawLocale === 'ar' ? 'ar' : rawLocale === 'fr' ? 'fr' : 'en';
+const dir = getLocaleDirection(locale);
+
+// Only the zero-PII, non-authenticated /showcase/* demo route permits framing
+// by the configured marketing origin allowlist.
+const defaultAncestors =
+  'http://localhost:4322 http://127.0.0.1:4322 https://arbah.tn https://www.arbah.tn';
+const envAncestors = (
+  (typeof process !== 'undefined' ? process.env?.STOREFRONT_SHOWCASE_FRAME_ANCESTORS : undefined) ??
+  defaultAncestors
+)
+  .split(/[,\s]+/)
+  .map((x) => x.trim())
+  .filter((x) => /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(x));
+const frameAncestors = ["'self'", ...envAncestors].join(' ');
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=300');
+Astro.response.headers.set('X-Content-Type-Options', 'nosniff');
+Astro.response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+Astro.response.headers.set('Content-Security-Policy', `frame-ancestors ${frameAncestors};`);
+
+const demo = isShowcaseThemeKey(rawTheme) ? buildShowcaseDemo(rawTheme, locale) : null;
+---
+
+{!demo ? (
+  <html lang={locale} dir={dir}>
+    <head>
+      <meta charset="utf-8" />
+      <title>Theme preview not found</title>
+    </head>
+    <body style="font-family:system-ui,sans-serif;padding:3rem;text-align:center;">
+      <h1>Theme preview not found</h1>
+      <p>Choose moto, pulse, volt, atelier, or maison.</p>
+    </body>
+  </html>
+) : demo.mode === 'live' ? (
+  <StoreLayout ctx={demo.ctx} title={`${demo.definition.name} — Arbah Demo`} description={demo.definition.description}>
+    {demo.ctx.themeKey === 'pulse' ? (
+      <PulseSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : demo.ctx.themeKey === 'volt' ? (
+      <VoltSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : demo.ctx.themeKey === 'atelier' ? (
+      <AtelierSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : demo.ctx.themeKey === 'maison' ? (
+      <MaisonSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : demo.ctx.themeKey === 'motion' ? (
+      <MotionSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    ) : (
+      <MotoSectionRenderer
+        ctx={demo.ctx}
+        sections={demo.ctx.theme.pages.home.sections}
+        newestProducts={demo.products}
+        categoryProductsBySlug={demo.categoryProductsBySlug}
+        storeHasAnyProducts={true}
+      />
+    )}
+  </StoreLayout>
+) : (
+  <ScheduledThemePreview preview={demo.preview} locale={locale} dir={dir} />
+)}

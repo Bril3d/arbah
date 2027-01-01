@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
 import { ApiError } from '@/lib/api-client';
-import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { FulfillmentStatus, OrderStatus } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +29,7 @@ const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 export function OrderDetailPage() {
   const { orderId } = useParams({ strict: false }) as { orderId: string };
   const { store, canManage } = useStoreSession();
+  const { t, formatMoney, formatDateTime } = useI18n();
   const qc = useQueryClient();
 
   const orderQuery = useQuery({
@@ -60,14 +61,14 @@ export function OrderDetailPage() {
       return adminApi.updateOrderStatus(store.id, orderId, payload);
     },
     onSuccess: async () => {
-      setFeedback({ tone: 'success', msg: 'Order status and fulfillment details updated.' });
+      setFeedback({ tone: 'success', msg: t('commerce.orders.detail.updatedToast') });
       setNextStatus('');
       setNextFulfillment('');
       setReason('');
       await qc.invalidateQueries({ queryKey: ['store', store.id, 'orders'] });
     },
     onError: (err) => {
-      setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'Update failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : t('common.errors.generic') });
     },
   });
 
@@ -76,25 +77,25 @@ export function OrderDetailPage() {
     onSuccess: async () => {
       setConfirmCancel(false);
       setReason('');
-      setFeedback({ tone: 'success', msg: 'Order cancelled and inventory reservations released.' });
+      setFeedback({ tone: 'success', msg: t('commerce.orders.detail.cancelledToast') });
       await qc.invalidateQueries({ queryKey: ['store', store.id, 'orders'] });
       await qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] });
     },
     onError: (err) => {
       setConfirmCancel(false);
-      setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'Cancellation failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : t('commerce.orders.detail.cancelFailed') });
     },
   });
 
   const codMutation = useMutation({
     mutationFn: (paymentId: string) => adminApi.confirmCOD(store.id, paymentId, codNote.trim()),
     onSuccess: async () => {
-      setFeedback({ tone: 'success', msg: 'Cash on Delivery collection confirmed.' });
+      setFeedback({ tone: 'success', msg: t('commerce.orders.detail.codConfirmedToast') });
       await qc.invalidateQueries({ queryKey: ['store', store.id, 'orders'] });
       await qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] });
     },
     onError: (err) => {
-      setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'COD confirmation failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : t('commerce.orders.detail.codConfirmFailed') });
     },
   });
 
@@ -103,7 +104,7 @@ export function OrderDetailPage() {
     return (
       <InlineBanner
         tone="error"
-        message={orderQuery.error instanceof Error ? orderQuery.error.message : 'Order not found.'}
+        message={orderQuery.error instanceof Error ? orderQuery.error.message : t('commerce.orders.detail.notFound')}
       />
     );
   }
@@ -125,26 +126,32 @@ export function OrderDetailPage() {
           params={{ storeId: store.id }}
           className="inline-flex items-center gap-1 hover:text-foreground"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to orders</span>
+          <ArrowLeft className="h-3.5 w-3.5 rtl-flip" />
+          <span>{t('commerce.orders.detail.backToOrders')}</span>
         </Link>
       </div>
 
       <PageHeader
         title={ord.order_number}
-        description={`Placed ${formatDateTime(ord.created_at, store.time_zone)} by ${ord.customer_name} (${ord.customer_email})`}
+        description={t('commerce.orders.detail.placedBy', {
+          date: formatDateTime(ord.created_at, store.time_zone),
+          name: ord.customer_name,
+          email: ord.customer_email,
+        })}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={ord.order_status === 'cancelled' ? 'destructive' : 'secondary'}>
-              Order: {ord.order_status}
+              {t('commerce.orders.detail.orderBadge', { status: t(`commerce.orders.statuses.${ord.order_status}`) })}
             </Badge>
             <Badge variant={ord.payment_status === 'paid' ? 'success' : 'outline'}>
-              Payment: {ord.payment_status}
+              {t('commerce.orders.detail.paymentBadge', { status: t(`commerce.orders.statuses.${ord.payment_status}`) })}
             </Badge>
-            <Badge variant="outline">Fulfillment: {ord.fulfillment_status}</Badge>
+            <Badge variant="outline">
+              {t('commerce.orders.detail.fulfillmentBadge', { status: t(`commerce.orders.statuses.${ord.fulfillment_status}`) })}
+            </Badge>
             {canCancel && (
               <Button variant="destructive" size="sm" onClick={() => setConfirmCancel(true)}>
-                Cancel order
+                {t('commerce.orders.detail.cancelOrder')}
               </Button>
             )}
           </div>
@@ -155,8 +162,8 @@ export function OrderDetailPage() {
       {ord.refund_required && (
         <InlineBanner
           tone="warning"
-          title="Manual refund attention"
-          message="This cancelled order has collected/paid funds requiring refund reconciliation in Payments."
+          title={t('commerce.orders.detail.manualRefundTitle')}
+          message={t('commerce.orders.detail.manualRefundDesc')}
         />
       )}
 
@@ -164,19 +171,19 @@ export function OrderDetailPage() {
         <div className="lg:col-span-8 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Order items (immutable snapshot)</CardTitle>
-              <CardDescription>Catalog edits after placement never alter this order record.</CardDescription>
+              <CardTitle>{t('commerce.orders.detail.itemsTitle')}</CardTitle>
+              <CardDescription>{t('commerce.orders.detail.itemsDesc')}</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead className="text-end">Unit</TableHead>
-                    <TableHead className="text-end">Qty</TableHead>
-                    <TableHead className="text-end">Discount</TableHead>
-                    <TableHead className="text-end">Tax</TableHead>
-                    <TableHead className="text-end">Line subtotal</TableHead>
+                    <TableHead>{t('commerce.orders.detail.colProduct')}</TableHead>
+                    <TableHead className="text-end">{t('commerce.orders.detail.colUnit')}</TableHead>
+                    <TableHead className="text-end">{t('commerce.orders.detail.colQty')}</TableHead>
+                    <TableHead className="text-end">{t('commerce.orders.detail.colDiscount')}</TableHead>
+                    <TableHead className="text-end">{t('commerce.orders.detail.colTax')}</TableHead>
+                    <TableHead className="text-end">{t('commerce.orders.detail.colLineSubtotal')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -185,7 +192,7 @@ export function OrderDetailPage() {
                       <TableCell>
                         <div className="font-medium text-sm">{item.product_name}</div>
                         <div className="text-xs font-mono text-muted-foreground">
-                          {item.sku}
+                          <bdi dir="ltr">{item.sku}</bdi>
                           {item.variant_description ? ` · ${item.variant_description}` : ''}
                         </div>
                       </TableCell>
@@ -211,25 +218,27 @@ export function OrderDetailPage() {
 
               <dl className="mt-4 pt-4 border-t border-border space-y-1.5 text-sm max-w-xs ms-auto tabular-nums">
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Subtotal</dt>
+                  <dt className="text-muted-foreground">{t('commerce.orders.detail.subtotal')}</dt>
                   <dd>{formatMoney(ord.subtotal, ord.currency_code)}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Discounts</dt>
+                  <dt className="text-muted-foreground">{t('commerce.orders.detail.discount')}</dt>
                   <dd className="text-success">−{formatMoney(ord.discount_total, ord.currency_code)}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">
-                    Shipping{ord.shipping_method_name ? ` (${ord.shipping_method_name})` : ''}
+                    {t('commerce.orders.detail.shipping')}{ord.shipping_method_name ? ` (${ord.shipping_method_name})` : ''}
                   </dt>
                   <dd>{formatMoney(ord.shipping_total, ord.currency_code)}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">{ord.tax_inclusive ? 'Included tax' : 'Tax'}</dt>
+                  <dt className="text-muted-foreground">
+                    {ord.tax_inclusive ? t('commerce.orders.detail.includedTax') : t('commerce.orders.detail.tax')}
+                  </dt>
                   <dd>{formatMoney(ord.tax_total, ord.currency_code)}</dd>
                 </div>
                 <div className="flex justify-between pt-2 border-t border-border font-semibold">
-                  <dt>Grand total</dt>
+                  <dt>{t('commerce.orders.detail.grandTotal')}</dt>
                   <dd>{formatMoney(ord.grand_total, ord.currency_code)}</dd>
                 </div>
               </dl>
@@ -240,7 +249,7 @@ export function OrderDetailPage() {
             {shippingAddr && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Shipping address</CardTitle>
+                  <CardTitle>{t('commerce.orders.detail.shippingAddress')}</CardTitle>
                 </CardHeader>
                 <CardContent className="text-xs space-y-1 text-muted-foreground">
                   <div className="text-sm font-medium text-foreground">{shippingAddr.full_name}</div>
@@ -248,14 +257,14 @@ export function OrderDetailPage() {
                   {shippingAddr.line2 && <div>{shippingAddr.line2}</div>}
                   <div>{[shippingAddr.city, shippingAddr.state_region, shippingAddr.postal_code].filter(Boolean).join(', ')}</div>
                   <div>{shippingAddr.country_code}</div>
-                  {shippingAddr.phone && <div>{shippingAddr.phone}</div>}
+                  {shippingAddr.phone && <div dir="ltr" className="text-start">{shippingAddr.phone}</div>}
                 </CardContent>
               </Card>
             )}
             {billingAddr && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Billing address</CardTitle>
+                  <CardTitle>{t('commerce.orders.detail.billingAddress')}</CardTitle>
                 </CardHeader>
                 <CardContent className="text-xs space-y-1 text-muted-foreground">
                   <div className="text-sm font-medium text-foreground">{billingAddr.full_name}</div>
@@ -270,7 +279,7 @@ export function OrderDetailPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Status timeline</CardTitle>
+              <CardTitle>{t('commerce.orders.detail.timelineTitle')}</CardTitle>
             </CardHeader>
             <CardContent>
               <ul className="space-y-3 text-sm">
@@ -279,8 +288,8 @@ export function OrderDetailPage() {
                     <div>
                       <span className="font-medium">{ev.event_type}</span>
                       <span className="text-xs text-muted-foreground ms-2">
-                        → {ev.new_order_status}
-                        {ev.new_fulfillment_status ? ` / ${ev.new_fulfillment_status}` : ''}
+                        → {t(`commerce.orders.statuses.${ev.new_order_status}`)}
+                        {ev.new_fulfillment_status ? ` / ${t(`commerce.orders.statuses.${ev.new_fulfillment_status}`)}` : ''}
                       </span>
                       {ev.reason && <div className="text-xs text-muted-foreground">{ev.reason}</div>}
                     </div>
@@ -297,20 +306,20 @@ export function OrderDetailPage() {
         <div className="lg:col-span-4 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Update fulfillment & status</CardTitle>
-              <CardDescription>Changing order status does not mark payment as paid.</CardDescription>
+              <CardTitle>{t('commerce.orders.detail.updateFulfillmentTitle')}</CardTitle>
+              <CardDescription>{t('commerce.orders.detail.updateFulfillmentDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-1.5">
-                <Label>Next order status</Label>
+                <Label>{t('commerce.orders.detail.nextOrderStatus')}</Label>
                 <Select value={nextStatus} onValueChange={setNextStatus} disabled={allowedNext.length === 0}>
-                  <SelectTrigger aria-label="Next order status">
-                    <SelectValue placeholder={allowedNext.length ? 'Keep current' : 'Terminal state'} />
+                  <SelectTrigger aria-label={t('commerce.orders.detail.nextOrderStatus')}>
+                    <SelectValue placeholder={allowedNext.length ? t('commerce.orders.detail.keepCurrent') : t('commerce.orders.detail.terminalState')} />
                   </SelectTrigger>
                   <SelectContent>
                     {allowedNext.map((st) => (
                       <SelectItem key={st} value={st}>
-                        {st}
+                        {t(`commerce.orders.statuses.${st}`)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -318,19 +327,19 @@ export function OrderDetailPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Fulfillment status</Label>
+                <Label>{t('commerce.orders.detail.fulfillmentStatus')}</Label>
                 <Select
                   value={nextFulfillment}
                   onValueChange={setNextFulfillment}
                   disabled={ord.order_status === 'cancelled'}
                 >
-                  <SelectTrigger aria-label="Fulfillment status">
-                    <SelectValue placeholder={ord.fulfillment_status} />
+                  <SelectTrigger aria-label={t('commerce.orders.detail.fulfillmentStatus')}>
+                    <SelectValue placeholder={t(`commerce.orders.statuses.${ord.fulfillment_status}`)} />
                   </SelectTrigger>
                   <SelectContent>
                     {(['unfulfilled', 'partially_fulfilled', 'fulfilled'] as FulfillmentStatus[]).map((fs) => (
                       <SelectItem key={fs} value={fs}>
-                        {fs}
+                        {t(`commerce.orders.statuses.${fs}`)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -338,32 +347,33 @@ export function OrderDetailPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="ord-carrier">Shipping carrier</Label>
+                <Label htmlFor="ord-carrier">{t('commerce.orders.detail.shippingCarrier')}</Label>
                 <Input
                   id="ord-carrier"
                   value={carrier}
                   onChange={(e) => setCarrier(e.target.value)}
-                  placeholder={ord.shipping_carrier ?? 'e.g. UPS'}
+                  placeholder={ord.shipping_carrier ?? 'e.g. First Delivery Group'}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="ord-tracking">Tracking number</Label>
+                <Label htmlFor="ord-tracking">{t('commerce.orders.detail.trackingNumber')}</Label>
                 <Input
                   id="ord-tracking"
+                  dir="ltr"
                   value={tracking}
                   onChange={(e) => setTracking(e.target.value)}
-                  placeholder={ord.tracking_number ?? 'e.g. 1Z999AA1'}
+                  placeholder={ord.tracking_number ?? 'e.g. FDG12345'}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="ord-reason">Audit note</Label>
+                <Label htmlFor="ord-reason">{t('commerce.orders.detail.auditNote')}</Label>
                 <Input
                   id="ord-reason"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="Optional reason for audit log"
+                  placeholder={t('commerce.orders.detail.auditNotePlaceholder')}
                 />
               </div>
 
@@ -375,28 +385,30 @@ export function OrderDetailPage() {
                 }
                 onClick={() => updateMutation.mutate()}
               >
-                {updateMutation.isPending ? 'Saving…' : 'Save status update'}
+                {updateMutation.isPending ? t('common.actions.saving') : t('commerce.orders.detail.saveStatusUpdate')}
               </Button>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>Payments</CardTitle>
-              <CardDescription>Confirm COD collection only when cash is physically collected.</CardDescription>
+              <CardTitle>{t('commerce.orders.detail.paymentsTitle')}</CardTitle>
+              <CardDescription>{t('commerce.orders.detail.paymentsDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {payments.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No payment records linked to this order.</p>
+                <p className="text-xs text-muted-foreground">{t('commerce.orders.detail.noPayments')}</p>
               ) : (
                 payments.map((p) => (
                   <div key={p.id} className="rounded-md border border-border p-3 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-medium uppercase">{p.payment_method} ({p.provider})</span>
-                      <Badge variant={p.status === 'paid' ? 'success' : 'outline'}>{p.status}</Badge>
+                      <Badge variant={p.status === 'paid' ? 'success' : 'outline'}>
+                        {t(`commerce.payments.statuses.${p.status}`)}
+                      </Badge>
                     </div>
                     <div className="flex justify-between text-muted-foreground tabular-nums">
-                      <span>Amount</span>
+                      <span>{t('commerce.orders.detail.amountLabel')}</span>
                       <span className="font-semibold text-foreground">{formatMoney(p.amount, p.currency_code)}</span>
                     </div>
                     {p.payment_method === 'cod' && p.status === 'pending' && ord.order_status !== 'cancelled' && (
@@ -404,7 +416,7 @@ export function OrderDetailPage() {
                         <Input
                           value={codNote}
                           onChange={(e) => setCodNote(e.target.value)}
-                          placeholder="Collection note (optional)"
+                          placeholder={t('commerce.orders.detail.codNotePlaceholder')}
                           className="h-8 text-xs"
                         />
                         <Button
@@ -413,7 +425,7 @@ export function OrderDetailPage() {
                           disabled={codMutation.isPending}
                           onClick={() => codMutation.mutate(p.id)}
                         >
-                          {codMutation.isPending ? 'Confirming…' : 'Confirm COD collection'}
+                          {codMutation.isPending ? t('commerce.orders.detail.confirmingCod') : t('commerce.orders.detail.confirmCodBtn')}
                         </Button>
                       </div>
                     )}
@@ -438,9 +450,9 @@ export function OrderDetailPage() {
       <ConfirmActionDialog
         open={confirmCancel}
         onOpenChange={setConfirmCancel}
-        title={`Cancel ${ord.order_number}?`}
-        description="This releases reserved inventory and any consumed coupon usage counters back to the store."
-        confirmLabel="Confirm cancellation"
+        title={t('commerce.orders.detail.cancelConfirmTitle', { number: ord.order_number })}
+        description={t('commerce.orders.detail.cancelConfirmDesc')}
+        confirmLabel={t('commerce.orders.detail.confirmCancelBtn')}
         busy={cancelMutation.isPending}
         onConfirm={() => cancelMutation.mutate()}
       />

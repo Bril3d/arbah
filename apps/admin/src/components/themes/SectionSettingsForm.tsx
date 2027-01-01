@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Image as ImageIcon, Plus, Trash2, X } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { SECTION_CATALOG, validateSectionSettings } from '@/lib/theme-validation';
 import type {
   BrandStoryCallout,
@@ -31,6 +32,7 @@ export function SectionSettingsForm({
   canManage: boolean;
   onChange: (nextSettings: Record<string, unknown>) => void;
 }) {
+  const { t, dir } = useI18n();
   const [mediaTarget, setMediaTarget] = useState<'image_url' | null>(null);
   const s = section.settings ?? {};
   const issues = validateSectionSettings(section);
@@ -39,16 +41,21 @@ export function SectionSettingsForm({
     onChange({ ...s, [key]: val });
   }
 
-  const meta = SECTION_CATALOG[section.type];
+  const labelKey = `settings.themes.sectionCatalog.${section.type}.label`;
+  const descKey = `settings.themes.sectionCatalog.${section.type}.description`;
+  const localizedLabel = t(labelKey) !== labelKey ? t(labelKey) : SECTION_CATALOG[section.type]?.label ?? section.type;
+  const localizedDesc = t(descKey) !== descKey ? t(descKey) : SECTION_CATALOG[section.type]?.description;
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          Edit {meta?.label ?? section.type}{' '}
-          <span className="font-mono text-xs font-normal text-muted-foreground">({section.id})</span>
+          {t('settings.themes.editor.editTitle', { name: localizedLabel })}{' '}
+          <span className="font-mono text-xs font-normal text-muted-foreground">
+            (<bdi dir="ltr">{section.id}</bdi>)
+          </span>
         </CardTitle>
-        <CardDescription>{meta?.description}</CardDescription>
+        <CardDescription>{localizedDesc}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {issues.length > 0 && (
@@ -64,7 +71,7 @@ export function SectionSettingsForm({
         {section.type === 'hero_showcase' && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-heading`}>Heading</Label>
+              <Label htmlFor={`sec-${section.id}-heading`}>{t('settings.themes.editor.heading')}</Label>
               <Input
                 id={`sec-${section.id}-heading`}
                 disabled={!canManage}
@@ -75,7 +82,7 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-subheading`}>Subheading</Label>
+              <Label htmlFor={`sec-${section.id}-subheading`}>{t('settings.themes.editor.subheading')}</Label>
               <Textarea
                 id={`sec-${section.id}-subheading`}
                 disabled={!canManage}
@@ -87,7 +94,7 @@ export function SectionSettingsForm({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-p-label`}>Primary CTA label</Label>
+                <Label htmlFor={`sec-${section.id}-p-label`}>{t('settings.themes.editor.primaryCtaLabel')}</Label>
                 <Input
                   id={`sec-${section.id}-p-label`}
                   disabled={!canManage}
@@ -97,9 +104,10 @@ export function SectionSettingsForm({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-p-href`}>Primary CTA path</Label>
+                <Label htmlFor={`sec-${section.id}-p-href`}>{t('settings.themes.editor.primaryCtaPath')}</Label>
                 <Input
                   id={`sec-${section.id}-p-href`}
+                  dir="ltr"
                   disabled={!canManage}
                   className="font-mono text-xs"
                   maxLength={200}
@@ -112,7 +120,7 @@ export function SectionSettingsForm({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-s-label`}>Secondary CTA label (optional)</Label>
+                <Label htmlFor={`sec-${section.id}-s-label`}>{t('settings.themes.editor.secondaryCtaLabel')}</Label>
                 <Input
                   id={`sec-${section.id}-s-label`}
                   disabled={!canManage}
@@ -122,9 +130,10 @@ export function SectionSettingsForm({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-s-href`}>Secondary CTA path (optional)</Label>
+                <Label htmlFor={`sec-${section.id}-s-href`}>{t('settings.themes.editor.secondaryCtaPath')}</Label>
                 <Input
                   id={`sec-${section.id}-s-href`}
+                  dir="ltr"
                   disabled={!canManage}
                   className="font-mono text-xs"
                   maxLength={200}
@@ -136,17 +145,17 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor={`sec-${section.id}-img`}>Hero image (optional)</Label>
+              <Label htmlFor={`sec-${section.id}-img`}>{t('settings.themes.editor.heroImageOptional')}</Label>
               {typeof s.image_url === 'string' && s.image_url.trim() && (
                 <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
                   <div className="h-14 w-24 rounded border border-border bg-muted overflow-hidden shrink-0">
                     <img
                       src={s.image_url}
-                      alt={String(s.image_alt || 'Hero image preview')}
+                      alt={String(s.image_alt || t('settings.themes.editor.heroImagePreviewAlt'))}
                       className="h-full w-full object-cover"
                     />
                   </div>
-                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono">
+                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono" dir="ltr">
                     {s.image_url}
                   </div>
                 </div>
@@ -154,24 +163,25 @@ export function SectionSettingsForm({
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   id={`sec-${section.id}-img`}
+                  dir="ltr"
                   disabled={!canManage}
                   className="font-mono text-xs flex-1"
                   value={typeof s.image_url === 'string' ? s.image_url : ''}
                   onChange={(e) => setField('image_url', e.target.value ? e.target.value : null)}
-                  placeholder="https://... or choose from Media Library"
+                  placeholder={t('settings.themes.editor.imagePlaceholder')}
                 />
                 {canManage && (
                   <div className="flex gap-2 shrink-0">
                     <Button type="button" variant="outline" size="sm" onClick={() => setMediaTarget('image_url')}>
                       <ImageIcon className="h-3.5 w-3.5" />
-                      {s.image_url ? 'Replace image' : 'Media'}
+                      {s.image_url ? t('settings.themes.editor.replaceImage') : t('settings.themes.editor.mediaBtn')}
                     </Button>
                     {Boolean(s.image_url) && (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        aria-label="Clear hero image"
+                        aria-label={t('settings.themes.editor.clearHeroImageAria')}
                         onClick={() => setField('image_url', null)}
                       >
                         <X className="h-3.5 w-3.5" />
@@ -183,7 +193,7 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-alt`}>Hero image alt text</Label>
+              <Label htmlFor={`sec-${section.id}-alt`}>{t('settings.themes.editor.heroImageAlt')}</Label>
               <Input
                 id={`sec-${section.id}-alt`}
                 disabled={!canManage}
@@ -195,8 +205,8 @@ export function SectionSettingsForm({
 
             <div className="flex items-center justify-between gap-3">
               <div>
-                <Label htmlFor={`sec-${section.id}-search`}>Show inline hero search bar</Label>
-                <p className="text-xs text-muted-foreground">Allows direct SKU or keyword lookup inside the hero.</p>
+                <Label htmlFor={`sec-${section.id}-search`}>{t('settings.themes.editor.showInlineSearch')}</Label>
+                <p className="text-xs text-muted-foreground">{t('settings.themes.editor.showInlineSearchHint')}</p>
               </div>
               <Switch
                 id={`sec-${section.id}-search`}
@@ -208,7 +218,7 @@ export function SectionSettingsForm({
 
             <div className="space-y-2 pt-2 border-t border-border">
               <div className="flex items-center justify-between">
-                <Label>Highlight chips (max 4)</Label>
+                <Label>{t('settings.themes.editor.highlightsLabel')}</Label>
                 {canManage && ((Array.isArray(s.highlights) ? s.highlights.length : 0) < 4) && (
                   <Button
                     type="button"
@@ -216,18 +226,18 @@ export function SectionSettingsForm({
                     variant="outline"
                     onClick={() => {
                       const prev = Array.isArray(s.highlights) ? (s.highlights as string[]) : [];
-                      setField('highlights', [...prev, 'Verified stock']);
+                      setField('highlights', [...prev, t('settings.themes.editor.defaultHighlight')]);
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add highlight
+                    {t('settings.themes.editor.addHighlight')}
                   </Button>
                 )}
               </div>
               {(Array.isArray(s.highlights) ? (s.highlights as string[]) : []).map((h, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   <Input
-                    aria-label={`Highlight ${idx + 1}`}
+                    aria-label={t('settings.themes.editor.highlightAria', { index: idx + 1 })}
                     disabled={!canManage}
                     maxLength={60}
                     value={h}
@@ -242,7 +252,7 @@ export function SectionSettingsForm({
                       type="button"
                       size="icon"
                       variant="ghost"
-                      aria-label={`Remove highlight ${idx + 1}`}
+                      aria-label={t('settings.themes.editor.removeHighlightAria', { index: idx + 1 })}
                       onClick={() => {
                         const next = (s.highlights as string[]).filter((_, i) => i !== idx);
                         setField('highlights', next);
@@ -260,7 +270,7 @@ export function SectionSettingsForm({
         {section.type === 'category_grid' && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-heading`}>Heading</Label>
+              <Label htmlFor={`sec-${section.id}-heading`}>{t('settings.themes.editor.heading')}</Label>
               <Input
                 id={`sec-${section.id}-heading`}
                 disabled={!canManage}
@@ -271,7 +281,7 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-subheading`}>Subheading</Label>
+              <Label htmlFor={`sec-${section.id}-subheading`}>{t('settings.themes.editor.subheading')}</Label>
               <Input
                 id={`sec-${section.id}-subheading`}
                 disabled={!canManage}
@@ -283,10 +293,11 @@ export function SectionSettingsForm({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-max-items`}>Max categories (3–12)</Label>
+                <Label htmlFor={`sec-${section.id}-max-items`}>{t('settings.themes.editor.maxCategories')}</Label>
                 <Input
                   id={`sec-${section.id}-max-items`}
                   type="number"
+                  dir="ltr"
                   min={3}
                   max={12}
                   disabled={!canManage}
@@ -296,8 +307,9 @@ export function SectionSettingsForm({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-layout`}>Layout</Label>
+                <Label htmlFor={`sec-${section.id}-layout`}>{t('settings.themes.editor.layout')}</Label>
                 <Select
+                  dir={dir}
                   disabled={!canManage}
                   value={String(s.layout ?? 'grid')}
                   onValueChange={(v) => setField('layout', v)}
@@ -306,8 +318,8 @@ export function SectionSettingsForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="grid">Grid</SelectItem>
-                    <SelectItem value="rail">Horizontal rail</SelectItem>
+                    <SelectItem value="grid">{t('settings.themes.editor.layoutGrid')}</SelectItem>
+                    <SelectItem value="rail">{t('settings.themes.editor.layoutRail')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -318,7 +330,7 @@ export function SectionSettingsForm({
         {section.type === 'featured_products' && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-heading`}>Heading</Label>
+              <Label htmlFor={`sec-${section.id}-heading`}>{t('settings.themes.editor.heading')}</Label>
               <Input
                 id={`sec-${section.id}-heading`}
                 disabled={!canManage}
@@ -329,7 +341,7 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-subheading`}>Subheading</Label>
+              <Label htmlFor={`sec-${section.id}-subheading`}>{t('settings.themes.editor.subheading')}</Label>
               <Input
                 id={`sec-${section.id}-subheading`}
                 disabled={!canManage}
@@ -341,8 +353,9 @@ export function SectionSettingsForm({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-filter`}>Product source</Label>
+                <Label htmlFor={`sec-${section.id}-filter`}>{t('settings.themes.editor.productSource')}</Label>
                 <Select
+                  dir={dir}
                   disabled={!canManage}
                   value={String(s.filter ?? 'newest')}
                   onValueChange={(v) => setField('filter', v)}
@@ -351,28 +364,29 @@ export function SectionSettingsForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="newest">Newest active products</SelectItem>
-                    <SelectItem value="category">Specific category</SelectItem>
+                    <SelectItem value="newest">{t('settings.themes.editor.sourceNewest')}</SelectItem>
+                    <SelectItem value="category">{t('settings.themes.editor.sourceCategory')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               {String(s.filter ?? 'newest') === 'category' && (
                 <div className="space-y-1.5">
-                  <Label htmlFor={`sec-${section.id}-cat`}>Category</Label>
+                  <Label htmlFor={`sec-${section.id}-cat`}>{t('settings.themes.editor.category')}</Label>
                   {categories.length > 0 ? (
                     <Select
+                      dir={dir}
                       disabled={!canManage}
                       value={String(s.category_slug ?? '')}
                       onValueChange={(v) => setField('category_slug', v)}
                     >
                       <SelectTrigger id={`sec-${section.id}-cat`}>
-                        <SelectValue placeholder="Choose category…" />
+                        <SelectValue placeholder={t('settings.themes.editor.chooseCategory')} />
                       </SelectTrigger>
                       <SelectContent>
                         {categories.map((cat) => (
                           <SelectItem key={cat.id} value={cat.slug}>
-                            {cat.name} ({cat.slug})
+                            {cat.name} (<bdi dir="ltr">{cat.slug}</bdi>)
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -380,11 +394,12 @@ export function SectionSettingsForm({
                   ) : (
                     <Input
                       id={`sec-${section.id}-cat`}
+                      dir="ltr"
                       disabled={!canManage}
                       className="font-mono text-xs"
                       value={String(s.category_slug ?? '')}
                       onChange={(e) => setField('category_slug', e.target.value)}
-                      placeholder="category-slug"
+                      placeholder={t('settings.themes.editor.categorySlugPlaceholder')}
                     />
                   )}
                 </div>
@@ -393,10 +408,11 @@ export function SectionSettingsForm({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-limit`}>Max products (2–12)</Label>
+                <Label htmlFor={`sec-${section.id}-limit`}>{t('settings.themes.editor.maxProducts')}</Label>
                 <Input
                   id={`sec-${section.id}-limit`}
                   type="number"
+                  dir="ltr"
                   min={2}
                   max={12}
                   disabled={!canManage}
@@ -406,8 +422,9 @@ export function SectionSettingsForm({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-cols`}>Desktop columns</Label>
+                <Label htmlFor={`sec-${section.id}-cols`}>{t('settings.themes.editor.desktopColumns')}</Label>
                 <Select
+                  dir={dir}
                   disabled={!canManage}
                   value={String(s.columns ?? 4)}
                   onValueChange={(v) => setField('columns', Number.parseInt(v, 10))}
@@ -416,8 +433,8 @@ export function SectionSettingsForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="3">3 columns</SelectItem>
-                    <SelectItem value="4">4 columns</SelectItem>
+                    <SelectItem value="3">{t('settings.themes.editor.cols3')}</SelectItem>
+                    <SelectItem value="4">{t('settings.themes.editor.cols4')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -428,7 +445,7 @@ export function SectionSettingsForm({
         {section.type === 'feature_strip' && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-heading`}>Heading (optional)</Label>
+              <Label htmlFor={`sec-${section.id}-heading`}>{t('settings.themes.editor.headingOptional')}</Label>
               <Input
                 id={`sec-${section.id}-heading`}
                 disabled={!canManage}
@@ -440,7 +457,7 @@ export function SectionSettingsForm({
 
             <div className="space-y-3 pt-2 border-t border-border">
               <div className="flex items-center justify-between">
-                <Label>Feature items (2–4)</Label>
+                <Label>{t('settings.themes.editor.featureItems')}</Label>
                 {canManage && ((Array.isArray(s.items) ? s.items.length : 0) < 4) && (
                   <Button
                     type="button"
@@ -450,12 +467,16 @@ export function SectionSettingsForm({
                       const prev = Array.isArray(s.items) ? (s.items as FeatureStripItem[]) : [];
                       setField('items', [
                         ...prev,
-                        { title: 'Fast dispatch', description: 'Orders ship from verified stock.', icon: 'truck' },
+                        {
+                          title: t('settings.themes.editor.defaultFeatureTitle'),
+                          description: t('settings.themes.editor.defaultFeatureDesc'),
+                          icon: 'truck',
+                        },
                       ]);
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add item
+                    {t('settings.themes.editor.addItem')}
                   </Button>
                 )}
               </div>
@@ -463,13 +484,15 @@ export function SectionSettingsForm({
               {(Array.isArray(s.items) ? (s.items as FeatureStripItem[]) : []).map((item, idx) => (
                 <div key={idx} className="rounded-md border border-border p-3 space-y-2.5 bg-muted/25">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-foreground">Item #{idx + 1}</span>
+                    <span className="text-xs font-medium text-foreground">
+                      {t('settings.themes.editor.itemNumber', { index: idx + 1 })}
+                    </span>
                     {canManage && (s.items as FeatureStripItem[]).length > 2 && (
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        aria-label={`Remove feature item ${idx + 1}`}
+                        aria-label={t('settings.themes.editor.removeFeatureAria', { index: idx + 1 })}
                         onClick={() => {
                           const next = (s.items as FeatureStripItem[]).filter((_, i) => i !== idx);
                           setField('items', next);
@@ -481,10 +504,10 @@ export function SectionSettingsForm({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <Input
-                      aria-label={`Feature ${idx + 1} title`}
+                      aria-label={t('settings.themes.editor.featureTitleAria', { index: idx + 1 })}
                       disabled={!canManage}
                       maxLength={60}
-                      placeholder="Title"
+                      placeholder={t('settings.themes.editor.titlePlaceholder')}
                       value={item.title ?? ''}
                       onChange={(e) => {
                         const next = [...(s.items as FeatureStripItem[])];
@@ -493,6 +516,7 @@ export function SectionSettingsForm({
                       }}
                     />
                     <Select
+                      dir={dir}
                       disabled={!canManage}
                       value={item.icon ?? 'wrench'}
                       onValueChange={(v) => {
@@ -501,23 +525,23 @@ export function SectionSettingsForm({
                         setField('items', next);
                       }}
                     >
-                      <SelectTrigger aria-label={`Feature ${idx + 1} icon`}>
+                      <SelectTrigger aria-label={t('settings.themes.editor.featureIconAria', { index: idx + 1 })}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="wrench">Wrench</SelectItem>
-                        <SelectItem value="shield">Shield</SelectItem>
-                        <SelectItem value="truck">Truck</SelectItem>
-                        <SelectItem value="gauge">Gauge</SelectItem>
-                        <SelectItem value="check">Check</SelectItem>
+                        <SelectItem value="wrench">{t('settings.themes.editor.icons.wrench')}</SelectItem>
+                        <SelectItem value="shield">{t('settings.themes.editor.icons.shield')}</SelectItem>
+                        <SelectItem value="truck">{t('settings.themes.editor.icons.truck')}</SelectItem>
+                        <SelectItem value="gauge">{t('settings.themes.editor.icons.gauge')}</SelectItem>
+                        <SelectItem value="check">{t('settings.themes.editor.icons.check')}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <Input
-                    aria-label={`Feature ${idx + 1} description`}
+                    aria-label={t('settings.themes.editor.featureDescAria', { index: idx + 1 })}
                     disabled={!canManage}
                     maxLength={160}
-                    placeholder="Short factual description"
+                    placeholder={t('settings.themes.editor.shortDescPlaceholder')}
                     value={item.description ?? ''}
                     onChange={(e) => {
                       const next = [...(s.items as FeatureStripItem[])];
@@ -535,7 +559,7 @@ export function SectionSettingsForm({
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-label`}>Label (optional)</Label>
+                <Label htmlFor={`sec-${section.id}-label`}>{t('settings.themes.editor.labelOptional')}</Label>
                 <Input
                   id={`sec-${section.id}-label`}
                   disabled={!canManage}
@@ -546,8 +570,9 @@ export function SectionSettingsForm({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-tone`}>Surface tone</Label>
+                <Label htmlFor={`sec-${section.id}-tone`}>{t('settings.themes.editor.surfaceTone')}</Label>
                 <Select
+                  dir={dir}
                   disabled={!canManage}
                   value={String(s.tone ?? 'dark')}
                   onValueChange={(v) => setField('tone', v)}
@@ -556,16 +581,16 @@ export function SectionSettingsForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="dark">Dark paddock</SelectItem>
-                    <SelectItem value="accent">Primary accent</SelectItem>
-                    <SelectItem value="surface">Light surface</SelectItem>
+                    <SelectItem value="dark">{t('settings.themes.editor.toneDark')}</SelectItem>
+                    <SelectItem value="accent">{t('settings.themes.editor.toneAccent')}</SelectItem>
+                    <SelectItem value="surface">{t('settings.themes.editor.toneSurface')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-title`}>Title</Label>
+              <Label htmlFor={`sec-${section.id}-title`}>{t('settings.themes.editor.title')}</Label>
               <Input
                 id={`sec-${section.id}-title`}
                 disabled={!canManage}
@@ -576,7 +601,7 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-desc`}>Description</Label>
+              <Label htmlFor={`sec-${section.id}-desc`}>{t('settings.themes.editor.description')}</Label>
               <Textarea
                 id={`sec-${section.id}-desc`}
                 disabled={!canManage}
@@ -588,7 +613,7 @@ export function SectionSettingsForm({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-cta-label`}>CTA label</Label>
+                <Label htmlFor={`sec-${section.id}-cta-label`}>{t('settings.themes.editor.ctaLabel')}</Label>
                 <Input
                   id={`sec-${section.id}-cta-label`}
                   disabled={!canManage}
@@ -598,9 +623,10 @@ export function SectionSettingsForm({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor={`sec-${section.id}-cta-href`}>CTA internal path</Label>
+                <Label htmlFor={`sec-${section.id}-cta-href`}>{t('settings.themes.editor.ctaInternalPath')}</Label>
                 <Input
                   id={`sec-${section.id}-cta-href`}
+                  dir="ltr"
                   disabled={!canManage}
                   className="font-mono text-xs"
                   maxLength={200}
@@ -616,7 +642,7 @@ export function SectionSettingsForm({
         {section.type === 'brand_story' && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-heading`}>Heading</Label>
+              <Label htmlFor={`sec-${section.id}-heading`}>{t('settings.themes.editor.heading')}</Label>
               <Input
                 id={`sec-${section.id}-heading`}
                 disabled={!canManage}
@@ -627,7 +653,7 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-body`}>Story body (plain text)</Label>
+              <Label htmlFor={`sec-${section.id}-body`}>{t('settings.themes.editor.storyBody')}</Label>
               <Textarea
                 id={`sec-${section.id}-body`}
                 disabled={!canManage}
@@ -639,17 +665,17 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor={`sec-${section.id}-img`}>Story image (optional)</Label>
+              <Label htmlFor={`sec-${section.id}-img`}>{t('settings.themes.editor.storyImageOptional')}</Label>
               {typeof s.image_url === 'string' && s.image_url.trim() && (
                 <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
                   <div className="h-14 w-24 rounded border border-border bg-muted overflow-hidden shrink-0">
                     <img
                       src={s.image_url}
-                      alt={String(s.image_alt || 'Brand story image preview')}
+                      alt={String(s.image_alt || t('settings.themes.editor.storyImagePreviewAlt'))}
                       className="h-full w-full object-cover"
                     />
                   </div>
-                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono">
+                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono" dir="ltr">
                     {s.image_url}
                   </div>
                 </div>
@@ -657,24 +683,25 @@ export function SectionSettingsForm({
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   id={`sec-${section.id}-img`}
+                  dir="ltr"
                   disabled={!canManage}
                   className="font-mono text-xs flex-1"
                   value={typeof s.image_url === 'string' ? s.image_url : ''}
                   onChange={(e) => setField('image_url', e.target.value ? e.target.value : null)}
-                  placeholder="https://... or choose from Media Library"
+                  placeholder={t('settings.themes.editor.imagePlaceholder')}
                 />
                 {canManage && (
                   <div className="flex gap-2 shrink-0">
                     <Button type="button" variant="outline" size="sm" onClick={() => setMediaTarget('image_url')}>
                       <ImageIcon className="h-3.5 w-3.5" />
-                      {s.image_url ? 'Replace image' : 'Media'}
+                      {s.image_url ? t('settings.themes.editor.replaceImage') : t('settings.themes.editor.mediaBtn')}
                     </Button>
                     {Boolean(s.image_url) && (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        aria-label="Clear story image"
+                        aria-label={t('settings.themes.editor.clearStoryImageAria')}
                         onClick={() => setField('image_url', null)}
                       >
                         <X className="h-3.5 w-3.5" />
@@ -686,7 +713,7 @@ export function SectionSettingsForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-alt`}>Image alt text</Label>
+              <Label htmlFor={`sec-${section.id}-alt`}>{t('settings.themes.editor.imageAltText')}</Label>
               <Input
                 id={`sec-${section.id}-alt`}
                 disabled={!canManage}
@@ -698,7 +725,7 @@ export function SectionSettingsForm({
 
             <div className="space-y-2 pt-2 border-t border-border">
               <div className="flex items-center justify-between">
-                <Label>Callouts (0–3)</Label>
+                <Label>{t('settings.themes.editor.calloutsLabel')}</Label>
                 {canManage && ((Array.isArray(s.callouts) ? s.callouts.length : 0) < 3) && (
                   <Button
                     type="button"
@@ -706,21 +733,27 @@ export function SectionSettingsForm({
                     variant="outline"
                     onClick={() => {
                       const prev = Array.isArray(s.callouts) ? (s.callouts as BrandStoryCallout[]) : [];
-                      setField('callouts', [...prev, { label: 'Support', value: 'Mon–Sat' }]);
+                      setField('callouts', [
+                        ...prev,
+                        {
+                          label: t('settings.themes.editor.defaultCalloutLabel'),
+                          value: t('settings.themes.editor.defaultCalloutValue'),
+                        },
+                      ]);
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add callout
+                    {t('settings.themes.editor.addCallout')}
                   </Button>
                 )}
               </div>
               {(Array.isArray(s.callouts) ? (s.callouts as BrandStoryCallout[]) : []).map((c, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   <Input
-                    aria-label={`Callout ${idx + 1} label`}
+                    aria-label={t('settings.themes.editor.calloutLabelAria', { index: idx + 1 })}
                     disabled={!canManage}
                     maxLength={40}
-                    placeholder="Label"
+                    placeholder={t('settings.themes.editor.labelPlaceholder')}
                     value={c.label ?? ''}
                     onChange={(e) => {
                       const next = [...(s.callouts as BrandStoryCallout[])];
@@ -729,10 +762,10 @@ export function SectionSettingsForm({
                     }}
                   />
                   <Input
-                    aria-label={`Callout ${idx + 1} value`}
+                    aria-label={t('settings.themes.editor.calloutValueAria', { index: idx + 1 })}
                     disabled={!canManage}
                     maxLength={60}
-                    placeholder="Value"
+                    placeholder={t('settings.themes.editor.valuePlaceholder')}
                     value={c.value ?? ''}
                     onChange={(e) => {
                       const next = [...(s.callouts as BrandStoryCallout[])];
@@ -745,7 +778,7 @@ export function SectionSettingsForm({
                       type="button"
                       size="icon"
                       variant="ghost"
-                      aria-label={`Remove callout ${idx + 1}`}
+                      aria-label={t('settings.themes.editor.removeCalloutAria', { index: idx + 1 })}
                       onClick={() => {
                         const next = (s.callouts as BrandStoryCallout[]).filter((_, i) => i !== idx);
                         setField('callouts', next);
@@ -763,7 +796,7 @@ export function SectionSettingsForm({
         {section.type === 'faq_or_notices' && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor={`sec-${section.id}-heading`}>Heading</Label>
+              <Label htmlFor={`sec-${section.id}-heading`}>{t('settings.themes.editor.heading')}</Label>
               <Input
                 id={`sec-${section.id}-heading`}
                 disabled={!canManage}
@@ -775,7 +808,7 @@ export function SectionSettingsForm({
 
             <div className="space-y-3 pt-2 border-t border-border">
               <div className="flex items-center justify-between">
-                <Label>Questions & notices (1–6)</Label>
+                <Label>{t('settings.themes.editor.faqItemsLabel')}</Label>
                 {canManage && ((Array.isArray(s.items) ? s.items.length : 0) < 6) && (
                   <Button
                     type="button"
@@ -785,12 +818,15 @@ export function SectionSettingsForm({
                       const prev = Array.isArray(s.items) ? (s.items as FAQItem[]) : [];
                       setField('items', [
                         ...prev,
-                        { question: 'Shipping policy', answer: 'Shipping rates are calculated at checkout.' },
+                        {
+                          question: t('settings.themes.editor.defaultFaqQ'),
+                          answer: t('settings.themes.editor.defaultFaqA'),
+                        },
                       ]);
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add FAQ
+                    {t('settings.themes.editor.addFaq')}
                   </Button>
                 )}
               </div>
@@ -798,13 +834,15 @@ export function SectionSettingsForm({
               {(Array.isArray(s.items) ? (s.items as FAQItem[]) : []).map((item, idx) => (
                 <div key={idx} className="rounded-md border border-border p-3 space-y-2 bg-muted/25">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-foreground">Entry #{idx + 1}</span>
+                    <span className="text-xs font-medium text-foreground">
+                      {t('settings.themes.editor.entryNumber', { index: idx + 1 })}
+                    </span>
                     {canManage && (s.items as FAQItem[]).length > 1 && (
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        aria-label={`Remove FAQ ${idx + 1}`}
+                        aria-label={t('settings.themes.editor.removeFaqAria', { index: idx + 1 })}
                         onClick={() => {
                           const next = (s.items as FAQItem[]).filter((_, i) => i !== idx);
                           setField('items', next);
@@ -815,10 +853,10 @@ export function SectionSettingsForm({
                     )}
                   </div>
                   <Input
-                    aria-label={`FAQ ${idx + 1} question`}
+                    aria-label={t('settings.themes.editor.faqQuestionAria', { index: idx + 1 })}
                     disabled={!canManage}
                     maxLength={120}
-                    placeholder="Question"
+                    placeholder={t('settings.themes.editor.questionPlaceholder')}
                     value={item.question ?? ''}
                     onChange={(e) => {
                       const next = [...(s.items as FAQItem[])];
@@ -827,11 +865,11 @@ export function SectionSettingsForm({
                     }}
                   />
                   <Textarea
-                    aria-label={`FAQ ${idx + 1} answer`}
+                    aria-label={t('settings.themes.editor.faqAnswerAria', { index: idx + 1 })}
                     disabled={!canManage}
                     maxLength={400}
                     rows={2}
-                    placeholder="Answer"
+                    placeholder={t('settings.themes.editor.answerPlaceholder')}
                     value={item.answer ?? ''}
                     onChange={(e) => {
                       const next = [...(s.items as FAQItem[])];
@@ -850,7 +888,11 @@ export function SectionSettingsForm({
         open={mediaTarget !== null}
         onOpenChange={(open) => !open && setMediaTarget(null)}
         storeId={storeId}
-        title={section.type === 'hero_showcase' ? 'Choose hero image' : 'Choose story image'}
+        title={
+          section.type === 'hero_showcase'
+            ? t('settings.themes.editor.chooseHeroImageTitle')
+            : t('settings.themes.editor.chooseStoryImageTitle')
+        }
         selectedUrl={typeof s.image_url === 'string' ? s.image_url : null}
         onSelect={(asset) => {
           if (mediaTarget && asset.url) {

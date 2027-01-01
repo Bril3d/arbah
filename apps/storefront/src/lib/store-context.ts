@@ -18,7 +18,6 @@ import {
   fetchPublicCategories,
   fetchPublicTheme,
   fetchPublicThemePreview,
-  resolvePublicStore,
   unwrapThemeResolution,
 } from './api-server';
 import {
@@ -105,6 +104,7 @@ export async function loadStorefrontContext(
     if (previewResolved) {
       isPreview = true;
       previewRevision = previewResolved.revision;
+      Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
       rawLocaleConfig = previewResolved.locale ?? null;
       rawThemePayload = previewResolved;
       store = {
@@ -139,29 +139,10 @@ export async function loadStorefrontContext(
         domain: resolvedThemePayload.domain || host,
         public_settings: rawLocaleConfig ? { locale: rawLocaleConfig } : {},
       };
-    } else if (themeRes.status === 404) {
-      // Graceful fallback for legacy /public/store-resolution backends & test fixtures.
-      const storeRes = await resolvePublicStore(host);
-      if (!storeRes.ok || !storeRes.data?.store) {
-        const status = storeRes.status === 503 ? 503 : 404;
-        Astro.response.status = status;
-        return {
-          ok: false,
-          status,
-          host,
-          code: status === 503 ? 'upstream_unavailable' : 'store_not_found',
-          title: status === 503 ? 'Storefront temporarily unavailable' : 'Storefront unavailable',
-          message:
-            status === 503
-              ? 'We cannot reach the storefront service right now. Try again shortly.'
-              : 'No active, verified store is configured for this domain.',
-        };
-      }
-      store = storeRes.data.store;
-      rawLocaleConfig = store.public_settings?.['locale'] ?? null;
     } else {
       const status = themeRes.status === 503 ? 503 : 404;
       Astro.response.status = status;
+      Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
       return {
         ok: false,
         status,
@@ -171,7 +152,7 @@ export async function loadStorefrontContext(
         message:
           status === 503
             ? 'We cannot reach the storefront service right now. Try again shortly.'
-            : 'No active, verified store is configured for this domain.',
+            : 'This storefront is not published yet or no active, verified store is configured for this domain.',
       };
     }
   }

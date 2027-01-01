@@ -1,0 +1,11 @@
+---
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import HomePage from '@/components/HomePage.astro';
+import { getCopy } from '@/i18n';
+
+const copy = getCopy('fr');
+---
+
+<MarketingLayout copy={copy} basePath="/">
+  <HomePage copy={copy} />
+</MarketingLayout>

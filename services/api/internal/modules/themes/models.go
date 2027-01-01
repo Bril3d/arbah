@@ -31,8 +31,10 @@ type ThemeKey string
 const (
 	ThemeKeyMoto    ThemeKey = "moto"
 	ThemeKeyPulse   ThemeKey = "pulse"
+	ThemeKeyVolt    ThemeKey = "volt"
 	ThemeKeyAtelier ThemeKey = "atelier"
 	ThemeKeyMaison  ThemeKey = "maison"
+	ThemeKeyMotion  ThemeKey = "motion"
 )
 
 // ThemeStatus describes the availability of a registered theme.
@@ -213,6 +215,7 @@ type StoreThemeConfig struct {
 type StoreThemesOverview struct {
 	ActiveThemeKey    ThemeKey           `json:"active_theme_key"`
 	SelectionRevision int                `json:"selection_revision"`
+	HasPreviewed      bool               `json:"has_previewed"`
 	Registry          []ThemeMetadata    `json:"registry"`
 	Configs           []StoreThemeConfig `json:"configs"`
 }
@@ -292,4 +295,5 @@ type StoreThemeBundle struct {
 	LegacyPublicSettings json.RawMessage
 	Selection            *StoredThemeSelection
 	Configs              map[ThemeKey]StoredThemeConfig
+	HasPreviewed         bool
 }

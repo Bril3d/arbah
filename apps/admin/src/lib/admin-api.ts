@@ -72,8 +72,66 @@ export const adminApi = {
       skipAuthRedirect: true,
     }),
   logout: () => apiRequest<{ status: string }>('/auth/logout', { method: 'POST', skipAuthRedirect: true }),
+  verifyEmail: (token: string) =>
+    apiRequest<{ verified: boolean; user: User }>('/auth/email/verify', {
+      method: 'POST',
+      body: { token },
+      skipAuthRedirect: true,
+    }),
+  resendVerification: (locale?: string) =>
+    apiRequest<{ status: string; message: string }>('/auth/email/resend', {
+      method: 'POST',
+      body: locale ? { locale } : {},
+      skipAuthRedirect: true,
+    }),
+  forgotPassword: (email: string, locale?: string) =>
+    apiRequest<{ status: string; message: string }>('/auth/password/forgot', {
+      method: 'POST',
+      body: locale ? { email, locale } : { email },
+      skipAuthRedirect: true,
+    }),
+  validatePasswordReset: (token: string) =>
+    apiRequest<{ valid: boolean }>('/auth/password/validate', {
+      method: 'POST',
+      body: { token },
+      skipAuthRedirect: true,
+    }),
+  resetPassword: (token: string, newPassword: string, locale?: string) =>
+    apiRequest<{ status: string; message: string }>('/auth/password/reset', {
+      method: 'POST',
+      body: locale ? { token, new_password: newPassword, locale } : { token, new_password: newPassword },
+      skipAuthRedirect: true,
+    }),
 
   // Tenants & Stores
+  listPlans: () =>
+    apiRequest<{
+      plans: Array<{
+        id: 'starter' | 'growth' | 'pro' | 'business';
+        name: string;
+        description: string;
+        currency_code: string;
+        monthly_price_millimes: number;
+        annual_price_millimes: number;
+        sort_order: number;
+      }>;
+    }>('/plans'),
+  createAdditionalStore: (payload: {
+    store_name: string;
+    business_type: string;
+    phone: string;
+    plan_id: string;
+    billing_interval: 'monthly' | 'annual';
+  }) =>
+    apiRequest<{
+      tenant: { id: string; name: string; slug: string; status: string };
+      store: Store;
+      subscription: { plan_id: string; billing_interval: string; status: string; business_type: string };
+      redirect_path: string;
+    }>('/onboarding/stores', {
+      method: 'POST',
+      body: payload,
+    }),
   onboardTenant: (payload: {
     tenant_name: string;
     tenant_slug: string;
@@ -593,6 +651,19 @@ export const adminApi = {
   ) =>
     apiRequest<{ theme: StoreThemeConfig; active_theme_key: ThemeKey }>(
       `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}/publish`,
+      {
+        method: 'POST',
+        storeId,
+        body: payload,
+      },
+    ),
+  unpublishTheme: (
+    storeId: string,
+    themeKey: ThemeKey,
+    payload: { expected_revision?: number } = {},
+  ) =>
+    apiRequest<{ theme: StoreThemeConfig }>(
+      `/stores/${encodeURIComponent(storeId)}/themes/${encodeURIComponent(themeKey)}/unpublish`,
       {
         method: 'POST',
         storeId,

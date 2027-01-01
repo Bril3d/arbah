@@ -1,0 +1,52 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import type { FaqOrNoticesSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx?: StorefrontContext;
+  settings: FaqOrNoticesSettings;
+}
+
+const { ctx, settings } = Astro.props;
+const eyebrow = ctx?.locale === 'ar' ? '/ الأسئلة الشائعة' : ctx?.locale === 'fr' ? '/ FAQ' : '/ FAQ';
+---
+
+{settings.items.length > 0 && (
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20" data-atelier-reveal>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+      <div class="lg:col-span-7 space-y-6">
+        <div class="space-y-1.5">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-muted">{eyebrow}</p>
+          <h2 class="font-display text-3xl sm:text-4xl font-medium tracking-[-0.015em] text-ink">{settings.heading}</h2>
+        </div>
+
+        <div class="divide-y divide-hairline border-y border-hairline">
+          {settings.items.map((item) => (
+            <details class="group py-4 sm:py-5">
+              <summary class="flex items-center justify-between gap-4 cursor-pointer list-none">
+                <span class="text-sm sm:text-[15px] font-medium text-ink">{item.question}</span>
+                <span class="w-7 h-7 shrink-0 rounded-full bg-muted text-ink flex items-center justify-center text-base font-medium leading-none group-open:hidden">+</span>
+                <span class="w-7 h-7 shrink-0 rounded-full bg-ink text-canvas hidden group-open:flex items-center justify-center text-base font-medium leading-none">−</span>
+              </summary>
+              <p class="pt-3 text-sm text-ink-muted leading-relaxed pe-8">{item.answer}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+
+      <div class="lg:col-span-5">
+        <div class="aspect-[4/3] lg:aspect-[4/4.2] rounded-3xl overflow-hidden bg-muted border border-hairline/70">
+          <ResponsiveImage
+            src="/images/atelier/atelier-giftbag.webp"
+            alt={settings.heading}
+            width={900}
+            height={900}
+            preferredWidth={900}
+            class="w-full h-full object-cover"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+)}

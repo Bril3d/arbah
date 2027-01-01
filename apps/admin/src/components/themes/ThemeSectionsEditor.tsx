@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import {
   DEFAULT_ALLOWED_SECTIONS,
   PAGE_SECTION_LIMITS,
@@ -60,6 +61,7 @@ export function ThemeSectionsEditor({
   canManage: boolean;
   onChangePages: (next: PagesConfig) => void;
 }) {
+  const { t } = useI18n();
   const [addOpen, setAddOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<PageSection | null>(null);
 
@@ -139,10 +141,10 @@ export function ThemeSectionsEditor({
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList aria-label="Storefront page selector">
-            <TabsTrigger value="home">Home</TabsTrigger>
-            <TabsTrigger value="catalog">Catalog</TabsTrigger>
-            <TabsTrigger value="product">Product</TabsTrigger>
+          <TabsList aria-label={t('settings.themes.sections')}>
+            <TabsTrigger value="home">{t('settings.themes.homePage')}</TabsTrigger>
+            <TabsTrigger value="catalog">{t('settings.themes.catalogPage')}</TabsTrigger>
+            <TabsTrigger value="product">{t('settings.themes.productPage')}</TabsTrigger>
           </TabsList>
 
           {canManage && (
@@ -153,7 +155,7 @@ export function ThemeSectionsEditor({
               onClick={() => setAddOpen(true)}
             >
               <Plus className="h-4 w-4" />
-              Add section
+              {t('settings.themes.addSection')}
             </Button>
           )}
         </div>
@@ -162,14 +164,14 @@ export function ThemeSectionsEditor({
         <TabsContent value="catalog" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Catalog listing settings</CardTitle>
+              <CardTitle>{t('settings.themes.catalogSettingsTitle')}</CardTitle>
               <CardDescription>
-                Configure product card layout, SKU visibility, stock indicators, and category filter pills.
+                {t('settings.themes.catalogSettingsDesc')}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5 max-w-xs">
-                <Label htmlFor="catalog-grid-cols">Desktop grid columns</Label>
+                <Label htmlFor="catalog-grid-cols">{t('settings.themes.desktopGridCols')}</Label>
                 <Select
                   disabled={!canManage}
                   value={String(pages.catalog.settings.grid_columns)}
@@ -190,8 +192,8 @@ export function ThemeSectionsEditor({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="3">3 columns</SelectItem>
-                    <SelectItem value="4">4 columns</SelectItem>
+                    <SelectItem value="3">{t('settings.themes.cols3')}</SelectItem>
+                    <SelectItem value="4">{t('settings.themes.cols4')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -199,7 +201,7 @@ export function ThemeSectionsEditor({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
                 <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5">
                   <Label htmlFor="cat-show-sku" className="text-xs">
-                    Show SKU on cards
+                    {t('settings.themes.showSkuOnCards')}
                   </Label>
                   <Switch
                     id="cat-show-sku"
@@ -219,7 +221,7 @@ export function ThemeSectionsEditor({
 
                 <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5">
                   <Label htmlFor="cat-show-stock" className="text-xs">
-                    Show stock badge
+                    {t('settings.themes.showStockBadge')}
                   </Label>
                   <Switch
                     id="cat-show-stock"
@@ -239,7 +241,7 @@ export function ThemeSectionsEditor({
 
                 <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5">
                   <Label htmlFor="cat-show-pills" className="text-xs">
-                    Show category pills
+                    {t('settings.themes.showCategoryPills')}
                   </Label>
                   <Switch
                     id="cat-show-pills"
@@ -264,15 +266,15 @@ export function ThemeSectionsEditor({
         <TabsContent value="product" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Product detail settings</CardTitle>
+              <CardTitle>{t('settings.themes.productSettingsTitle')}</CardTitle>
               <CardDescription>
-                Control verified technical specification rows and optional fitment contact guidance.
+                {t('settings.themes.productSettingsDesc')}
               </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5">
                 <Label htmlFor="pdp-specs-table" className="text-xs">
-                  Show specs table
+                  {t('settings.themes.showSpecsTable')}
                 </Label>
                 <Switch
                   id="pdp-specs-table"
@@ -292,7 +294,7 @@ export function ThemeSectionsEditor({
 
               <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5">
                 <Label htmlFor="pdp-show-weight" className="text-xs">
-                  Show product weight
+                  {t('settings.themes.showProductWeight')}
                 </Label>
                 <Switch
                   id="pdp-show-weight"
@@ -312,7 +314,7 @@ export function ThemeSectionsEditor({
 
               <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5">
                 <Label htmlFor="pdp-compat-notice" className="text-xs">
-                  Compatibility notice
+                  {t('settings.themes.compatibilityNotice')}
                 </Label>
                 <Switch
                   id="pdp-compat-notice"
@@ -340,35 +342,41 @@ export function ThemeSectionsEditor({
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <div>
-            <CardTitle className="capitalize">{activePage} sections</CardTitle>
+            <CardTitle>{t('settings.themes.pageSectionsTitle', { page: t(`settings.themes.${activePage}Page`) })}</CardTitle>
             <CardDescription>
-              Use Move Up and Move Down to reorder sections ({currentSections.length} / {maxSections} used).
+              {t('settings.themes.pageSectionsDesc', { used: currentSections.length, max: maxSections })}
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent>
           {currentSections.length === 0 ? (
             <EmptyState
-              title={`No ${activePage} sections configured`}
+              title={t('settings.themes.noSectionsTitle', { page: t(`settings.themes.${activePage}Page`) })}
               description={
                 activePage === 'home'
-                  ? 'Shoppers will see a clean minimal store search and catalog link until you add homepage sections.'
-                  : `Add an allowlisted merchandising block to display on the ${activePage} page.`
+                  ? t('settings.themes.noSectionsHomeDesc')
+                  : t('settings.themes.noSectionsOtherDesc', { page: t(`settings.themes.${activePage}Page`) })
               }
               action={
                 canManage ? (
                   <Button type="button" size="sm" variant="outline" onClick={() => setAddOpen(true)}>
                     <Plus className="h-4 w-4" />
-                    Add section
+                    {t('settings.themes.addSection')}
                   </Button>
                 ) : undefined
               }
             />
           ) : (
-            <ul className="space-y-2" aria-label={`${activePage} ordered sections`}>
+            <ul
+              className="space-y-2"
+              aria-label={t('settings.themes.sectionActions.orderedListAria', {
+                page: t(`settings.themes.${activePage}PageLower`),
+              })}
+            >
               {currentSections.map((sec, idx) => {
                 const isSelected = activeSection?.id === sec.id;
-                const label = SECTION_CATALOG[sec.type]?.label ?? sec.type;
+                const lKey = `settings.themes.sectionCatalog.${sec.type}.label`;
+                const label = t(lKey) !== lKey ? t(lKey) : SECTION_CATALOG[sec.type]?.label ?? sec.type;
                 const headline = getSectionHeadline(sec);
                 return (
                   <li
@@ -384,17 +392,17 @@ export function ThemeSectionsEditor({
                         </span>
                         <span className="text-sm font-medium text-foreground">{label}</span>
                         <Badge variant={sec.enabled ? 'success' : 'secondary'}>
-                          {sec.enabled ? 'Enabled' : 'Hidden'}
+                          {sec.enabled ? t('common.states.enabled') : t('settings.themes.hiddenBadge')}
                         </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground truncate">
-                        {headline} · <span className="font-mono">{sec.id}</span>
+                        {headline} · <bdi dir="ltr" className="font-mono">{sec.id}</bdi>
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <Switch
-                        aria-label={`Toggle ${label} (${sec.id})`}
+                        aria-label={t('settings.themes.sectionActions.toggleAria', { label, id: sec.id })}
                         disabled={!canManage}
                         checked={sec.enabled}
                         onCheckedChange={(checked) => toggleSection(sec.id, checked)}
@@ -404,7 +412,7 @@ export function ThemeSectionsEditor({
                         type="button"
                         size="icon"
                         variant="outline"
-                        aria-label={`Move up ${label} (${sec.id})`}
+                        aria-label={t('settings.themes.sectionActions.moveUpAria', { label, id: sec.id })}
                         disabled={!canManage || idx === 0}
                         onClick={() => moveSection(idx, -1)}
                       >
@@ -415,7 +423,7 @@ export function ThemeSectionsEditor({
                         type="button"
                         size="icon"
                         variant="outline"
-                        aria-label={`Move down ${label} (${sec.id})`}
+                        aria-label={t('settings.themes.sectionActions.moveDownAria', { label, id: sec.id })}
                         disabled={!canManage || idx === currentSections.length - 1}
                         onClick={() => moveSection(idx, 1)}
                       >
@@ -426,11 +434,11 @@ export function ThemeSectionsEditor({
                         type="button"
                         size="sm"
                         variant={isSelected ? 'default' : 'outline'}
-                        aria-label={`Edit ${label} (${sec.id})`}
+                        aria-label={t('settings.themes.sectionActions.editAria', { label, id: sec.id })}
                         onClick={() => onSelectSectionId(sec.id)}
                       >
                         <Pencil className="h-3.5 w-3.5" />
-                        {canManage ? 'Edit' : 'View'}
+                        {canManage ? t('common.actions.edit') : t('common.actions.view')}
                       </Button>
 
                       {canManage && (
@@ -438,7 +446,7 @@ export function ThemeSectionsEditor({
                           type="button"
                           size="icon"
                           variant="ghost"
-                          aria-label={`Remove ${label} (${sec.id})`}
+                          aria-label={t('settings.themes.sectionActions.removeAria', { label, id: sec.id })}
                           onClick={() => setRemoveTarget(sec)}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -473,14 +481,16 @@ export function ThemeSectionsEditor({
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle className="capitalize">Add section to {activePage}</DialogTitle>
+            <DialogTitle>{t('settings.themes.addSectionTitle', { page: t(`settings.themes.${activePage}Page`) })}</DialogTitle>
             <DialogDescription>
-              Select an allowlisted section type supported on the {activePage} page.
+              {t('settings.themes.addSectionDesc', { page: t(`settings.themes.${activePage}Page`) })}
             </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-1 gap-2.5 max-h-[55vh] overflow-y-auto pe-1">
             {allowedForPage.map((secType) => {
               const info = SECTION_CATALOG[secType];
+              const lKey = `settings.themes.sectionCatalog.${secType}.label`;
+              const dKey = `settings.themes.sectionCatalog.${secType}.description`;
               return (
                 <button
                   key={secType}
@@ -490,18 +500,20 @@ export function ThemeSectionsEditor({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-foreground">
-                      {info?.label ?? secType}
+                      {t(lKey) !== lKey ? t(lKey) : info?.label ?? secType}
                     </span>
-                    <span className="text-[11px] font-mono text-muted-foreground">{secType}</span>
+                    <bdi dir="ltr" className="text-[11px] font-mono text-muted-foreground">{secType}</bdi>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">{info?.description}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {t(dKey) !== dKey ? t(dKey) : info?.description}
+                  </p>
                 </button>
               );
             })}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -510,9 +522,16 @@ export function ThemeSectionsEditor({
       <ConfirmActionDialog
         open={Boolean(removeTarget)}
         onOpenChange={(open) => !open && setRemoveTarget(null)}
-        title={`Remove ${removeTarget ? SECTION_CATALOG[removeTarget.type]?.label ?? removeTarget.type : 'section'}?`}
-        description="This removes the section from your draft configuration. Save draft to persist or reset draft later if needed."
-        confirmLabel="Remove section"
+        title={t('settings.themes.removeSectionTitle', {
+          name: removeTarget
+            ? t(`settings.themes.sectionCatalog.${removeTarget.type}.label`) !==
+              `settings.themes.sectionCatalog.${removeTarget.type}.label`
+              ? t(`settings.themes.sectionCatalog.${removeTarget.type}.label`)
+              : SECTION_CATALOG[removeTarget.type]?.label ?? removeTarget.type
+            : 'section',
+        })}
+        description={t('settings.themes.removeSectionDesc')}
+        confirmLabel={t('settings.themes.removeSection')}
         onConfirm={confirmRemove}
       />
     </div>

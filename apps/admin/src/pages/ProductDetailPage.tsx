@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, Image as ImageIcon, Plus, Archive, Star, Trash2 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
-import { formatBytes, formatMoney } from '@/lib/format';
+import { formatBytes } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { MediaAsset, ProductMedia, ProductVariant } from '@/lib/types';
 import { MediaPickerDialog } from '@/components/themes/MediaPickerDialog';
@@ -36,6 +37,7 @@ import {
 
 export function ProductDetailPage({ productId }: { productId: string }) {
   const { store, canManage } = useStoreSession();
+  const { t, formatMoney } = useI18n();
   const qc = useQueryClient();
 
   const productQuery = useQuery({
@@ -103,9 +105,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'product', productId] });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'products'] });
-      setFeedback({ tone: 'success', msg: 'Product changes saved.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.products.detail.savedToast') });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Save failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('commerce.catalog.products.detail.saveFailed') }),
   });
 
   const variantSaveMutation = useMutation({
@@ -117,9 +119,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'product', productId] });
       setVariantDialogOpen(false);
       setEditingVariant(null);
-      setFeedback({ tone: 'success', msg: 'Variant saved.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.products.detail.variantSaved') });
     },
-    onError: (err) => setVariantError(err instanceof Error ? err.message : 'Unable to save variant.'),
+    onError: (err) => setVariantError(err instanceof Error ? err.message : t('commerce.catalog.products.detail.variantSaveFailed')),
   });
 
   const archiveVariantMutation = useMutation({
@@ -127,11 +129,11 @@ export function ProductDetailPage({ productId }: { productId: string }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'product', productId] });
       setArchiveVariantTarget(null);
-      setFeedback({ tone: 'success', msg: 'Variant archived.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.products.detail.variantArchived') });
     },
     onError: (err) => {
       setArchiveVariantTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to archive variant.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('commerce.catalog.products.detail.variantArchiveFailed') });
     },
   });
 
@@ -141,10 +143,10 @@ export function ProductDetailPage({ productId }: { productId: string }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'product', productId] });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'products'] });
-      setFeedback({ tone: 'success', msg: 'Image attached to product.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.products.detail.imageAttached') });
     },
     onError: (err) =>
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to attach image.' }),
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('commerce.catalog.products.detail.imageAttachFailed') }),
   });
 
   const updateProductMediaMutation = useMutation({
@@ -155,7 +157,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'products'] });
     },
     onError: (err) =>
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to update product image.' }),
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('commerce.catalog.products.detail.imageUpdateFailed') }),
   });
 
   const detachMediaMutation = useMutation({
@@ -163,10 +165,10 @@ export function ProductDetailPage({ productId }: { productId: string }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'product', productId] });
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'products'] });
-      setFeedback({ tone: 'success', msg: 'Image removed from product.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.products.detail.imageRemoved') });
     },
     onError: (err) =>
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to remove image.' }),
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('commerce.catalog.products.detail.imageRemoveFailed') }),
   });
 
   function moveProductImage(images: ProductMedia[], index: number, delta: -1 | 1) {
@@ -286,7 +288,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
     }
 
     if (!vSku.trim() || !vPrice.trim()) {
-      setVariantError('Variant SKU and price are required.');
+      setVariantError(t('commerce.catalog.products.detail.variantFieldsRequired'));
       return;
     }
 
@@ -333,13 +335,13 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       <div className="space-y-4">
         <Button asChild variant="outline" size="sm">
           <Link to="/stores/$storeId/products" params={{ storeId: store.id }}>
-            <ArrowLeft className="h-4 w-4" />
-            Back to products
+            <ArrowLeft className="h-4 w-4 rtl-flip" />
+            {t('commerce.catalog.products.detail.backToProducts')}
           </Link>
         </Button>
         <InlineBanner
           tone="error"
-          message={productQuery.error instanceof Error ? productQuery.error.message : 'Product not found.'}
+          message={productQuery.error instanceof Error ? productQuery.error.message : t('commerce.catalog.products.detail.notFound')}
         />
       </div>
     );
@@ -354,15 +356,15 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       <div className="flex items-center gap-2">
         <Button asChild variant="ghost" size="sm">
           <Link to="/stores/$storeId/products" params={{ storeId: store.id }}>
-            <ArrowLeft className="h-4 w-4" />
-            Products
+            <ArrowLeft className="h-4 w-4 rtl-flip" />
+            {t('commerce.catalog.products.title')}
           </Link>
         </Button>
       </div>
 
       <PageHeader
         title={product.name}
-        description={`${product.product_type === 'variable' ? 'Variable product' : 'Simple product'} · /${product.slug}`}
+        description={`${product.product_type === 'variable' ? t('commerce.catalog.products.detail.variableProduct') : t('commerce.catalog.products.detail.simpleProduct')} · /${product.slug}`}
         actions={
           <div className="flex items-center gap-2">
             <Badge
@@ -370,11 +372,11 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 product.status === 'active' ? 'success' : product.status === 'archived' ? 'outline' : 'warning'
               }
             >
-              {product.status}
+              {t(`common.states.${product.status}`)}
             </Badge>
             <Button asChild size="sm" variant="outline">
               <Link to="/stores/$storeId/inventory" params={{ storeId: store.id }}>
-                Manage inventory
+                {t('commerce.catalog.products.detail.manageInventory')}
               </Link>
             </Button>
           </div>
@@ -385,9 +387,11 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
       <Tabs defaultValue="details">
         <TabsList>
-          <TabsTrigger value="details">Details & SEO</TabsTrigger>
+          <TabsTrigger value="details">{t('commerce.catalog.products.detail.tabDetails')}</TabsTrigger>
           {product.product_type === 'variable' && (
-            <TabsTrigger value="variants">Variants ({variants.length})</TabsTrigger>
+            <TabsTrigger value="variants">
+              {t('commerce.catalog.products.detail.tabVariants', { count: variants.length })}
+            </TabsTrigger>
           )}
         </TabsList>
 
@@ -397,13 +401,13 @@ export function ProductDetailPage({ productId }: { productId: string }) {
               <div className="lg:col-span-2 space-y-6">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Catalog details</CardTitle>
-                    <CardDescription>Public storefront title, copy, and URL slug.</CardDescription>
+                    <CardTitle>{t('commerce.catalog.products.detail.catalogDetailsTitle')}</CardTitle>
+                    <CardDescription>{t('commerce.catalog.products.detail.catalogDetailsDesc')}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <Label htmlFor="edit-name">Product name</Label>
+                        <Label htmlFor="edit-name">{t('commerce.catalog.products.productName')}</Label>
                         <Input
                           id="edit-name"
                           disabled={!canManage}
@@ -413,9 +417,10 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="edit-slug">Slug</Label>
+                        <Label htmlFor="edit-slug">{t('commerce.catalog.products.urlSlug')}</Label>
                         <Input
                           id="edit-slug"
+                          dir="ltr"
                           disabled={!canManage}
                           className="font-mono text-xs"
                           value={slug}
@@ -426,7 +431,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="edit-short">Short description</Label>
+                      <Label htmlFor="edit-short">{t('commerce.catalog.products.shortDescription')}</Label>
                       <Textarea
                         id="edit-short"
                         rows={2}
@@ -437,7 +442,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="edit-desc">Full description</Label>
+                      <Label htmlFor="edit-desc">{t('commerce.catalog.products.detail.fullDescription')}</Label>
                       <Textarea
                         id="edit-desc"
                         rows={5}
@@ -452,14 +457,17 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 {product.product_type === 'simple' && (
                   <Card>
                     <CardHeader>
-                      <CardTitle>Pricing & shipping weight</CardTitle>
-                      <CardDescription>Simple product pricing uses store currency ({store.currency_code}).</CardDescription>
+                      <CardTitle>{t('commerce.catalog.products.detail.pricingWeightTitle')}</CardTitle>
+                      <CardDescription>
+                        {t('commerce.catalog.products.detail.pricingWeightDesc', { currency: store.currency_code })}
+                      </CardDescription>
                     </CardHeader>
                     <CardContent className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                       <div className="space-y-1.5">
-                        <Label htmlFor="edit-sku">SKU</Label>
+                        <Label htmlFor="edit-sku">{t('commerce.catalog.products.columns.sku')}</Label>
                         <Input
                           id="edit-sku"
+                          dir="ltr"
                           disabled={!canManage}
                           className="font-mono text-xs"
                           value={sku}
@@ -468,9 +476,10 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="edit-price">Price</Label>
+                        <Label htmlFor="edit-price">{t('commerce.catalog.products.columns.price')}</Label>
                         <Input
                           id="edit-price"
+                          dir="ltr"
                           disabled={!canManage}
                           value={price}
                           onChange={(e) => setPrice(e.target.value)}
@@ -478,16 +487,17 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="edit-compare">Compare-at</Label>
+                        <Label htmlFor="edit-compare">{t('commerce.catalog.products.detail.compareAtShort')}</Label>
                         <Input
                           id="edit-compare"
+                          dir="ltr"
                           disabled={!canManage}
                           value={compareAtPrice}
                           onChange={(e) => setCompareAtPrice(e.target.value)}
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="edit-weight">Weight (grams)</Label>
+                        <Label htmlFor="edit-weight">{t('commerce.catalog.products.detail.weightGrams')}</Label>
                         <Input
                           id="edit-weight"
                           type="number"
@@ -503,11 +513,11 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
                 <Card>
                   <CardHeader>
-                    <CardTitle>Search engine listing</CardTitle>
+                    <CardTitle>{t('commerce.catalog.products.seo')}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="edit-seo-title">SEO title</Label>
+                      <Label htmlFor="edit-seo-title">{t('commerce.catalog.products.seoTitle')}</Label>
                       <Input
                         id="edit-seo-title"
                         disabled={!canManage}
@@ -516,7 +526,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="edit-seo-desc">SEO meta description</Label>
+                      <Label htmlFor="edit-seo-desc">{t('commerce.catalog.products.detail.seoMetaDesc')}</Label>
                       <Textarea
                         id="edit-seo-desc"
                         rows={2}
@@ -532,11 +542,11 @@ export function ProductDetailPage({ productId }: { productId: string }) {
               <div className="space-y-6">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Organization</CardTitle>
+                    <CardTitle>{t('commerce.catalog.products.detail.organizationTitle')}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="edit-status">Status</Label>
+                      <Label htmlFor="edit-status">{t('commerce.catalog.products.columns.status')}</Label>
                       <Select
                         disabled={!canManage}
                         value={status}
@@ -546,15 +556,15 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="draft">Draft</SelectItem>
-                          <SelectItem value="active">Active</SelectItem>
-                          <SelectItem value="archived">Archived</SelectItem>
+                          <SelectItem value="draft">{t('common.states.draft')}</SelectItem>
+                          <SelectItem value="active">{t('common.states.active')}</SelectItem>
+                          <SelectItem value="archived">{t('common.states.archived')}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="edit-brand">Brand</Label>
+                      <Label htmlFor="edit-brand">{t('commerce.catalog.products.brand')}</Label>
                       <Input
                         id="edit-brand"
                         disabled={!canManage}
@@ -565,7 +575,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
                     {product.product_type === 'variable' && (
                       <div className="space-y-1.5">
-                        <Label htmlFor="edit-var-weight">Default weight (grams)</Label>
+                        <Label htmlFor="edit-var-weight">{t('commerce.catalog.products.detail.defaultWeight')}</Label>
                         <Input
                           id="edit-var-weight"
                           type="number"
@@ -578,9 +588,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                     )}
 
                     <div className="space-y-2">
-                      <Label>Categories</Label>
+                      <Label>{t('commerce.catalog.products.categories')}</Label>
                       {categories.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">No categories configured yet.</p>
+                        <p className="text-xs text-muted-foreground">{t('commerce.catalog.products.detail.noCategoriesConfigured')}</p>
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
                           {categories.map((c) => {
@@ -614,10 +624,8 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 <Card>
                   <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
                     <div className="space-y-1">
-                      <CardTitle>Product images</CardTitle>
-                      <CardDescription>
-                        Attach verified Media Library assets. The primary image appears on catalog cards.
-                      </CardDescription>
+                      <CardTitle>{t('commerce.catalog.products.detail.productImagesTitle')}</CardTitle>
+                      <CardDescription>{t('commerce.catalog.products.detail.productImagesDesc')}</CardDescription>
                     </div>
                     {canManage && (
                       <Button
@@ -628,7 +636,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                         onClick={() => setMediaPickerOpen(true)}
                       >
                         <ImageIcon className="h-3.5 w-3.5" />
-                        Attach
+                        {t('commerce.catalog.products.detail.attach')}
                       </Button>
                     )}
                   </CardHeader>
@@ -637,7 +645,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                       <div className="rounded-md border border-dashed border-border p-5 text-center space-y-2">
                         <ImageIcon className="h-5 w-5 mx-auto text-muted-foreground" />
                         <p className="text-xs text-muted-foreground">
-                          No images attached yet. Attach images from this store&apos;s Media Library.
+                          {t('commerce.catalog.products.detail.noImagesAttached')}
                         </p>
                       </div>
                     ) : (
@@ -658,7 +666,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 {img.is_primary && (
                                   <Badge variant="success" className="text-[10px]">
-                                    Primary
+                                    {t('commerce.catalog.products.detail.primary')}
                                   </Badge>
                                 )}
                                 <span className="text-[11px] text-muted-foreground tabular-nums">
@@ -667,7 +675,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                                 </span>
                               </div>
                               <p className="text-[11px] text-muted-foreground truncate">
-                                {img.alt_text || 'No alt text'}
+                                {img.alt_text || t('commerce.catalog.products.detail.noAltText')}
                               </p>
                               {canManage && (
                                 <div className="flex items-center gap-1 pt-0.5">
@@ -686,7 +694,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                                       }
                                     >
                                       <Star className="h-3 w-3" />
-                                      Primary
+                                      {t('commerce.catalog.products.detail.primary')}
                                     </Button>
                                   )}
                                   <Button
@@ -736,7 +744,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
                 {canManage && (
                   <Button type="submit" className="w-full" disabled={saveMutation.isPending}>
-                    {saveMutation.isPending ? 'Saving changes…' : 'Save product'}
+                    {saveMutation.isPending ? t('commerce.catalog.products.detail.savingChanges') : t('commerce.catalog.products.detail.saveProduct')}
                   </Button>
                 )}
               </div>
@@ -748,25 +756,25 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           <TabsContent value="variants" className="space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-sm text-muted-foreground">
-                Each variant carries a store-unique SKU, exact decimal price, and unique option combination.
+                {t('commerce.catalog.products.detail.variantsIntro')}
               </p>
               {canManage && (
                 <Button size="sm" onClick={openNewVariant}>
                   <Plus className="h-4 w-4" />
-                  Add variant
+                  {t('commerce.catalog.products.detail.addVariant')}
                 </Button>
               )}
             </div>
 
             {variants.length === 0 ? (
               <EmptyState
-                title="No variants yet"
-                description="Variable products require at least one active variant before customers can select options."
+                title={t('commerce.catalog.products.detail.noVariantsTitle')}
+                description={t('commerce.catalog.products.detail.noVariantsDesc')}
                 action={
                   canManage ? (
                     <Button size="sm" onClick={openNewVariant}>
                       <Plus className="h-4 w-4" />
-                      Add first variant
+                      {t('commerce.catalog.products.detail.addFirstVariant')}
                     </Button>
                   ) : undefined
                 }
@@ -776,18 +784,18 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>SKU</TableHead>
-                      <TableHead>Options</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-end">Price</TableHead>
-                      <TableHead className="text-end">Weight</TableHead>
-                      {canManage && <TableHead className="text-end">Actions</TableHead>}
+                      <TableHead>{t('commerce.catalog.products.columns.sku')}</TableHead>
+                      <TableHead>{t('commerce.catalog.products.detail.optionsCol')}</TableHead>
+                      <TableHead>{t('commerce.catalog.products.columns.status')}</TableHead>
+                      <TableHead className="text-end">{t('commerce.catalog.products.columns.price')}</TableHead>
+                      <TableHead className="text-end">{t('commerce.catalog.products.detail.weightCol')}</TableHead>
+                      {canManage && <TableHead className="text-end">{t('commerce.payments.columns.actions')}</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {variants.map((variant) => (
                       <TableRow key={variant.id}>
-                        <TableCell className="font-mono text-xs font-medium">{variant.sku}</TableCell>
+                        <TableCell className="font-mono text-xs font-medium"><bdi dir="ltr">{variant.sku}</bdi></TableCell>
                         <TableCell>
                           <div className="flex flex-wrap gap-1.5">
                             {Object.entries(variant.options ?? {}).map(([k, val]) => (
@@ -799,7 +807,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                         </TableCell>
                         <TableCell>
                           <Badge variant={variant.status === 'active' ? 'success' : 'outline'}>
-                            {variant.status}
+                            {t(`common.states.${variant.status}`)}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-end tabular-nums">
@@ -812,13 +820,13 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                           <TableCell className="text-end">
                             <div className="inline-flex items-center gap-1">
                               <Button size="sm" variant="ghost" onClick={() => openEditVariant(variant)}>
-                                Edit
+                                {t('common.actions.edit')}
                               </Button>
                               {variant.status !== 'archived' && (
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  aria-label={`Archive variant ${variant.sku}`}
+                                  aria-label={`${t('commerce.catalog.products.detail.archiveVariantBtn')} ${variant.sku}`}
                                   onClick={() => setArchiveVariantTarget(variant)}
                                 >
                                   <Archive className="h-3.5 w-3.5 text-muted-foreground" />
@@ -840,17 +848,22 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       <Dialog open={variantDialogOpen} onOpenChange={setVariantDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingVariant ? `Edit ${editingVariant.sku}` : 'Add product variant'}</DialogTitle>
-            <DialogDescription>Specify a unique SKU, price, and key=value option pairs.</DialogDescription>
+            <DialogTitle>
+              {editingVariant
+                ? t('commerce.catalog.products.detail.editVariantTitle', { sku: editingVariant.sku })
+                : t('commerce.catalog.products.detail.addVariantTitle')}
+            </DialogTitle>
+            <DialogDescription>{t('commerce.catalog.products.detail.variantDialogDesc')}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveVariant} className="space-y-4">
             {variantError && <InlineBanner tone="error" message={variantError} />}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="var-sku">SKU</Label>
+                <Label htmlFor="var-sku">{t('commerce.catalog.products.columns.sku')}</Label>
                 <Input
                   id="var-sku"
+                  dir="ltr"
                   className="font-mono text-xs"
                   value={vSku}
                   onChange={(e) => setVSku(e.target.value)}
@@ -858,14 +871,14 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="var-status">Status</Label>
+                <Label htmlFor="var-status">{t('commerce.catalog.products.columns.status')}</Label>
                 <Select value={vStatus} onValueChange={(v) => setVStatus(v as 'active' | 'archived')}>
                   <SelectTrigger id="var-status">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="archived">Archived</SelectItem>
+                    <SelectItem value="active">{t('common.states.active')}</SelectItem>
+                    <SelectItem value="archived">{t('common.states.archived')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -873,15 +886,15 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="var-price">Price</Label>
-                <Input id="var-price" value={vPrice} onChange={(e) => setVPrice(e.target.value)} required />
+                <Label htmlFor="var-price">{t('commerce.catalog.products.columns.price')}</Label>
+                <Input id="var-price" dir="ltr" value={vPrice} onChange={(e) => setVPrice(e.target.value)} required />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="var-compare">Compare-at</Label>
-                <Input id="var-compare" value={vCompareAt} onChange={(e) => setVCompareAt(e.target.value)} />
+                <Label htmlFor="var-compare">{t('commerce.catalog.products.detail.compareAtShort')}</Label>
+                <Input id="var-compare" dir="ltr" value={vCompareAt} onChange={(e) => setVCompareAt(e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="var-weight">Weight (g)</Label>
+                <Label htmlFor="var-weight">{t('commerce.catalog.products.detail.weightShort')}</Label>
                 <Input
                   id="var-weight"
                   type="number"
@@ -893,9 +906,10 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="var-options">Options (one key=value per line)</Label>
+              <Label htmlFor="var-options">{t('commerce.catalog.products.detail.optionsLabel')}</Label>
               <Textarea
                 id="var-options"
+                dir="ltr"
                 rows={3}
                 className="font-mono text-xs"
                 value={vOptionsText}
@@ -907,7 +921,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             {!editingVariant && (
               <div className="rounded-md border border-border bg-muted/40 p-3 space-y-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="var-stock">Initial stock</Label>
+                  <Label htmlFor="var-stock">{t('commerce.catalog.products.initialStock')}</Label>
                   <Input
                     id="var-stock"
                     type="number"
@@ -919,11 +933,11 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 <div className="flex items-center gap-4 text-xs">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <Switch checked={vTrackInv} onCheckedChange={setVTrackInv} />
-                    Track inventory
+                    {t('commerce.catalog.products.detail.trackInventory')}
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <Switch checked={vAllowNeg} onCheckedChange={setVAllowNeg} />
-                    Allow backorder
+                    {t('commerce.catalog.products.allowBackorder')}
                   </label>
                 </div>
               </div>
@@ -931,10 +945,14 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setVariantDialogOpen(false)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={variantSaveMutation.isPending}>
-                {variantSaveMutation.isPending ? 'Saving…' : editingVariant ? 'Save variant' : 'Add variant'}
+                {variantSaveMutation.isPending
+                  ? t('common.actions.saving')
+                  : editingVariant
+                    ? t('commerce.catalog.products.detail.saveVariant')
+                    : t('commerce.catalog.products.detail.addVariant')}
               </Button>
             </DialogFooter>
           </form>
@@ -944,9 +962,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       <ConfirmActionDialog
         open={Boolean(archiveVariantTarget)}
         onOpenChange={(open) => !open && setArchiveVariantTarget(null)}
-        title={`Archive variant ${archiveVariantTarget?.sku ?? ''}?`}
-        description="Customers will no longer be able to purchase this variant on the storefront."
-        confirmLabel="Archive variant"
+        title={t('commerce.catalog.products.detail.archiveVariantTitle', { sku: archiveVariantTarget?.sku ?? '' })}
+        description={t('commerce.catalog.products.detail.archiveVariantDesc')}
+        confirmLabel={t('commerce.catalog.products.detail.archiveVariantBtn')}
         busy={archiveVariantMutation.isPending}
         onConfirm={() => archiveVariantTarget && archiveVariantMutation.mutate(archiveVariantTarget.id)}
       />
@@ -955,8 +973,8 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         open={mediaPickerOpen}
         onOpenChange={setMediaPickerOpen}
         storeId={store.id}
-        title="Attach image to product"
-        description="Choose a verified ready image from this store’s Media Library."
+        title={t('commerce.catalog.products.detail.attachPickerTitle')}
+        description={t('commerce.catalog.products.detail.attachPickerDesc')}
         disabledMediaIds={productImages.map((img) => img.media_id)}
         onSelect={(asset: MediaAsset) => attachMediaMutation.mutate(asset.id)}
       />

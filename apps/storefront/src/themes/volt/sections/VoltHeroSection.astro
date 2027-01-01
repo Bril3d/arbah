@@ -1,0 +1,121 @@
+---
+import ResponsiveImage from '@/components/ResponsiveImage.astro';
+import type { HeroShowcaseSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+import type { PublicProduct } from '@/lib/types';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: HeroShowcaseSettings;
+  leadProduct?: PublicProduct | null;
+}
+
+const { ctx, settings, leadProduct = null } = Astro.props;
+const heroSrc = settings.image_url || leadProduct?.image_url || '/images/starter/volt-hero.webp';
+const heroAlt = settings.image_alt || leadProduct?.name || ctx.theme.brandName;
+const eyebrow =
+  ctx.locale === 'ar' ? 'إطلاق جديد' : ctx.locale === 'fr' ? 'Nouveauté' : 'New Launch';
+const highlights = settings.highlights.length > 0 ? settings.highlights.slice(0, 3) : [];
+---
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-4" data-volt-reveal>
+  <div class="relative rounded-[20px] sm:rounded-[28px] overflow-hidden bg-highlight text-white min-h-[380px] sm:min-h-[440px] lg:min-h-[490px] flex flex-col justify-between shadow-lg">
+    <!-- Full-bleed studio electronics hero image -->
+    <div class="absolute inset-0">
+      <ResponsiveImage
+        src={heroSrc}
+        alt={heroAlt}
+        width={1344}
+        height={756}
+        sizes="(max-width: 1280px) 100vw, 1280px"
+        preferredWidth={1600}
+        loading="eager"
+        fetchpriority="high"
+        class="w-full h-full object-cover object-[72%_center] rtl:scale-x-[-1]"
+      />
+      <!-- Soft vignette guaranteeing >= 10:1 headline contrast in LTR and RTL -->
+      <div
+        class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-highlight via-highlight/80 to-highlight/15"
+        aria-hidden="true"
+      ></div>
+      <div
+        class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-highlight/95 to-transparent"
+        aria-hidden="true"
+      ></div>
+    </div>
+
+    <!-- Main hero copy -->
+    <div class="relative z-10 px-6 sm:px-10 lg:px-14 pt-10 sm:pt-14 lg:pt-16 pb-6 max-w-2xl space-y-5 my-auto">
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-accent text-accent-ink px-3 py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em]">
+        {eyebrow}
+      </span>
+
+      <h1 class="font-display text-4xl sm:text-5xl lg:text-[58px] font-extrabold leading-[1.02] tracking-[-0.025em] text-white">
+        {settings.heading}
+      </h1>
+
+      <p class="text-sm sm:text-base text-white/80 leading-relaxed max-w-[42ch]">
+        {settings.subheading}
+      </p>
+
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <a
+          href={ctx.localeHref(settings.primary_cta_href)}
+          class="group inline-flex items-center gap-2.5 rounded-full bg-accent text-accent-ink px-6 py-3 text-sm font-bold hover:opacity-90 transition-opacity shadow-md"
+        >
+          <span>{settings.primary_cta_label}</span>
+          <svg class="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 rtl-flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+          </svg>
+        </a>
+
+        {settings.secondary_cta_label && settings.secondary_cta_href && (
+          <a
+            href={ctx.localeHref(settings.secondary_cta_href)}
+            class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/5 backdrop-blur-xs px-5 py-3 text-sm font-semibold text-white hover:bg-white/15 transition-colors"
+          >
+            <span>{settings.secondary_cta_label}</span>
+          </a>
+        )}
+      </div>
+    </div>
+
+    <!-- Bottom integrated trust pills -->
+    {highlights.length > 0 && (
+      <div class="relative z-10 px-6 sm:px-10 lg:px-14 pb-5 pt-3 flex flex-wrap items-center justify-between gap-4 border-t border-white/10">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {highlights.map((item, idx) => (
+            <span class="inline-flex items-center gap-2 text-xs font-medium text-white/85">
+              <span class="w-6 h-6 rounded-full bg-white/10 text-white/90 flex items-center justify-center shrink-0" aria-hidden="true">
+                {idx === 0 ? (
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 4h14v12H1zM15 9h5l3 3v4h-8z" />
+                    <circle cx="5.5" cy="18.5" r="2" />
+                    <circle cx="18.5" cy="18.5" r="2" />
+                  </svg>
+                ) : idx === 1 ? (
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+                  </svg>
+                ) : (
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                )}
+              </span>
+              <span>{item}</span>
+            </span>
+          ))}
+        </div>
+
+        <span class="hidden sm:inline-flex items-center gap-2 text-[11px] font-bold tracking-widest text-white/60 tabular-nums" aria-hidden="true">
+          <span class="text-white">01</span>
+          <span class="w-10 h-0.5 rounded-full bg-white/25 overflow-hidden">
+            <span class="block w-1/2 h-full bg-accent"></span>
+          </span>
+          <span>03</span>
+        </span>
+      </div>
+    )}
+  </div>
+</section>

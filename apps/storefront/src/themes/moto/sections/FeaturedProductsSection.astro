@@ -1,9 +1,11 @@
 ---
 import type { FeaturedProductsSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
 import type { PublicProduct } from '@/lib/types';
 import MotoProductCard from '../MotoProductCard.astro';
 
 interface Props {
+  ctx: StorefrontContext;
   settings: FeaturedProductsSettings;
   products: PublicProduct[];
   storeHasAnyProducts: boolean;
@@ -13,6 +15,7 @@ interface Props {
 }
 
 const {
+  ctx,
   settings,
   products,
   storeHasAnyProducts,
@@ -22,7 +25,6 @@ const {
 } = Astro.props;
 
 const visibleProducts = products.slice(0, settings.limit);
-// Hide empty category-filtered sections cleanly when the store carries other active products.
 const shouldHide =
   visibleProducts.length === 0 &&
   settings.filter === 'category' &&
@@ -31,39 +33,41 @@ const shouldHide =
 const gridClass =
   settings.columns === 3
     ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
-    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5';
+    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5';
 
 const viewAllHref =
   settings.filter === 'category' && settings.category_slug
     ? `/categories/${encodeURIComponent(settings.category_slug)}`
     : '/products';
+const viewAllLabel = ctx.locale === 'ar' ? 'عرض كل المنتجات' : ctx.locale === 'fr' ? 'Voir tous les produits' : 'View All Products';
+const emptyTitle = ctx.locale === 'ar' ? 'لا توجد منتجات نشطة بعد' : ctx.locale === 'fr' ? 'Aucun produit actif publié' : 'No active products published yet';
+const emptyDesc = ctx.locale === 'ar' ? 'ستظهر المنتجات هنا فور نشرها في المتجر.' : ctx.locale === 'fr' ? 'Les produits apparaîtront ici dès leur publication.' : 'Active items will appear here once published in the merchant catalog.';
 ---
 
 {!shouldHide && (
-  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 sm:gap-4">
+  <section id="catalog" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-6">
+    <div class="flex items-end justify-between gap-4">
       <div class="space-y-1 min-w-0">
-        <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
           {settings.heading}
         </h2>
         <p class="text-sm text-ink-muted max-w-[65ch]">
-          {settings.subheading || `Live inventory and pricing in ${currencyCode}.`}
+          {settings.subheading || `${currencyCode}`}
         </p>
       </div>
       <a
-        href={viewAllHref}
-        class="text-sm font-semibold text-ink hover:text-accent underline underline-offset-4 shrink-0 self-start sm:self-auto"
+        href={ctx.localeHref(viewAllHref)}
+        class="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-accent hover:underline whitespace-nowrap shrink-0"
       >
-        Browse catalog
+        <span>{viewAllLabel}</span>
+        <span class="rtl-flip" aria-hidden="true">→</span>
       </a>
     </div>
 
     {visibleProducts.length === 0 ? (
-      <div class="border border-hairline bg-surface p-8 sm:p-10 text-center space-y-2 card-radius">
-        <h3 class="font-display text-xl font-semibold text-ink">No active products published yet</h3>
-        <p class="text-sm text-ink-muted max-w-md mx-auto">
-          Active items will appear here once published in the merchant catalog.
-        </p>
+      <div class="rounded-2xl border border-hairline bg-surface p-10 text-center space-y-2">
+        <h3 class="font-display text-xl font-bold text-ink">{emptyTitle}</h3>
+        <p class="text-sm text-ink-muted max-w-md mx-auto">{emptyDesc}</p>
       </div>
     ) : (
       <div class={gridClass}>
@@ -73,6 +77,8 @@ const viewAllHref =
             index={index}
             showSku={showSku}
             showStockBadge={showStockBadge}
+            locale={ctx.locale}
+            defaultLocale={ctx.localeConfig.default_locale}
           />
         ))}
       </div>

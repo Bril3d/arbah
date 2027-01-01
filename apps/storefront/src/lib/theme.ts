@@ -89,6 +89,22 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const MONO_FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 const FONT_PRESETS: Record<string, { display: string; body: string }> = {
+  motion_athletic: {
+    display: '"Barlow Condensed", "Space Grotesk", "Inter", system-ui, sans-serif',
+    body: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
+  },
+  maison_sans: {
+    display: '"DM Sans", "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif',
+    body: '"DM Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
+  },
+  atelier_serif: {
+    display: '"Playfair Display", "Newsreader", Georgia, "Times New Roman", serif',
+    body: '"Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
+  },
+  volt_geometric: {
+    display: '"Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif',
+    body: '"Inter", "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif',
+  },
   pulse_condensed: {
     display: '"Barlow Condensed", "Space Grotesk", "Inter", system-ui, sans-serif',
     body: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
@@ -119,8 +135,8 @@ const RADIUS_PRESETS: Record<string, { control: string; card: string }> = {
   flat: { control: '0px', card: '0px' },
   machined: { control: '2px', card: '2px' },
   sharp: { control: '2px', card: '0px' },
-  soft: { control: '6px', card: '4px' },
-  rounded: { control: '10px', card: '8px' },
+  soft: { control: '8px', card: '10px' },
+  rounded: { control: '12px', card: '16px' },
 };
 
 function sanitizeHex(val: unknown, fallback: string): string {
@@ -333,6 +349,30 @@ function applySectionCopyTranslations(
     return null;
   };
 
+  const pickCallouts = (sectionId: string): Array<{ label?: string; value?: string }> | null => {
+    const order: Array<SupportedLocale | undefined> = [locale, defaultLocale];
+    for (const loc of order) {
+      if (!loc) continue;
+      const arr = translations[loc]?.sections?.[sectionId]?.callouts;
+      if (Array.isArray(arr) && arr.length > 0) {
+        return arr.slice(0, 3);
+      }
+    }
+    return null;
+  };
+
+  const pickFeatureItems = (sectionId: string): Array<{ title?: string; description?: string }> | null => {
+    const order: Array<SupportedLocale | undefined> = [locale, defaultLocale];
+    for (const loc of order) {
+      if (!loc) continue;
+      const arr = translations[loc]?.sections?.[sectionId]?.items;
+      if (Array.isArray(arr) && arr.length > 0) {
+        return arr.slice(0, 4);
+      }
+    }
+    return null;
+  };
+
   return sections.map((sec) => {
     const id = sec.id;
     switch (sec.type) {
@@ -406,6 +446,23 @@ function applySectionCopyTranslations(
         const heading = pickField(id, 'heading');
         const body = pickField(id, 'body');
         const imageAlt = pickField(id, 'image_alt');
+        const calloutPatches = pickCallouts(id);
+        const callouts = calloutPatches
+          ? sec.settings.callouts.map((c, idx) => {
+              const patch = calloutPatches[idx];
+              if (!patch) return c;
+              return {
+                label:
+                  typeof patch.label === 'string' && patch.label.trim()
+                    ? sanitizeText(patch.label, c.label, 40)
+                    : c.label,
+                value:
+                  typeof patch.value === 'string' && patch.value.trim()
+                    ? sanitizeText(patch.value, c.value, 60)
+                    : c.value,
+              };
+            })
+          : sec.settings.callouts;
         return {
           ...sec,
           settings: {
@@ -413,16 +470,36 @@ function applySectionCopyTranslations(
             heading: heading ? sanitizeText(heading, sec.settings.heading, 120) : sec.settings.heading,
             body: body ? sanitizeMultiLineText(body, sec.settings.body, 1200) : sec.settings.body,
             image_alt: imageAlt ? sanitizeText(imageAlt, sec.settings.image_alt, 160) : sec.settings.image_alt,
+            callouts,
           },
         };
       }
       case 'feature_strip': {
         const heading = pickField(id, 'heading');
+        const itemPatches = pickFeatureItems(id);
+        const items = itemPatches
+          ? sec.settings.items.map((it, idx) => {
+              const patch = itemPatches[idx];
+              if (!patch) return it;
+              return {
+                ...it,
+                title:
+                  typeof patch.title === 'string' && patch.title.trim()
+                    ? sanitizeText(patch.title, it.title, 60)
+                    : it.title,
+                description:
+                  typeof patch.description === 'string' && patch.description.trim()
+                    ? sanitizeText(patch.description, it.description, 160)
+                    : it.description,
+              };
+            })
+          : sec.settings.items;
         return {
           ...sec,
           settings: {
             ...sec.settings,
             heading: heading ? sanitizeText(heading, sec.settings.heading ?? '', 120) : sec.settings.heading,
+            items,
           },
         };
       }
@@ -477,34 +554,42 @@ export function resolveConfiguredTheme(
   const trAnnouncement = pickGlobalCopy(translations, 'announcement', locale, defaultLocale);
   const announcement = trAnnouncement ? sanitizeOptionalText(trAnnouncement, 140) : baseAnnouncement;
 
-  const isPulse = reg.resolvedKey === 'pulse';
-  const bgCanvas = sanitizeHex(rawTokens?.bg_canvas, isPulse ? '#FFFFFF' : '#F4F5F6');
+  const THEME_TOKEN_DEFAULTS: Record<string, {
+    bgCanvas: string; bgMuted: string; headerBg: string; textInk: string;
+    textMuted: string; borderHairline: string; accentPrimary: string; accentSecondary: string;
+    font: string; radius: string;
+  }> = {
+    moto: { bgCanvas: '#F4F5F6', bgMuted: '#E8EBEE', headerBg: '#14181F', textInk: '#14181F', textMuted: '#4A5568', borderHairline: '#D2D7DF', accentPrimary: '#C83E1D', accentSecondary: '#1E3A5F', font: 'moto_industrial', radius: 'machined' },
+    pulse: { bgCanvas: '#FFFFFF', bgMuted: '#F4F4F5', headerBg: '#000000', textInk: '#000000', textMuted: '#52525B', borderHairline: '#E4E4E7', accentPrimary: '#D4F500', accentSecondary: '#000000', font: 'pulse_condensed', radius: 'flat' },
+    volt: { bgCanvas: '#FFFFFF', bgMuted: '#F5F4FA', headerBg: '#FFFFFF', textInk: '#0A0A14', textMuted: '#5B5B73', borderHairline: '#E6E6F0', accentPrimary: '#5B2EFF', accentSecondary: '#0A0A14', font: 'volt_geometric', radius: 'rounded' },
+    atelier: { bgCanvas: '#FDF8F9', bgMuted: '#FCECF1', headerBg: '#FFFFFF', textInk: '#2D1C22', textMuted: '#6E5860', borderHairline: '#F2DEE4', accentPrimary: '#D94B72', accentSecondary: '#58323E', font: 'atelier_serif', radius: 'rounded' },
+    maison: { bgCanvas: '#FAF8F4', bgMuted: '#EFE9DF', headerBg: '#FFFFFF', textInk: '#24201B', textMuted: '#6E655A', borderHairline: '#E6DDD0', accentPrimary: '#7C5A3E', accentSecondary: '#3E463B', font: 'maison_sans', radius: 'soft' },
+    motion: { bgCanvas: '#FFFFFF', bgMuted: '#F3F5F7', headerBg: '#0D1014', textInk: '#0D1014', textMuted: '#4B5563', borderHairline: '#E2E8F0', accentPrimary: '#C7F000', accentSecondary: '#0D1014', font: 'motion_athletic', radius: 'sharp' },
+  };
+  const dflt = THEME_TOKEN_DEFAULTS[reg.resolvedKey] ?? THEME_TOKEN_DEFAULTS['moto']!;
+  const bgCanvas = sanitizeHex(rawTokens?.bg_canvas, dflt.bgCanvas);
   const bgSurface = sanitizeHex(rawTokens?.bg_surface, '#FFFFFF');
-  const bgMuted = sanitizeHex(rawTokens?.bg_muted, isPulse ? '#F4F4F5' : '#E8EBEE');
-  const headerBg = sanitizeHex(rawTokens?.header_bg, isPulse ? '#000000' : '#14181F');
+  const bgMuted = sanitizeHex(rawTokens?.bg_muted, dflt.bgMuted);
+  const headerBg = sanitizeHex(rawTokens?.header_bg, dflt.headerBg);
   const headerInk = computeAccessibleInk(headerBg);
-  const textInk = sanitizeHex(rawTokens?.text_ink, isPulse ? '#000000' : '#14181F');
-  const textMuted = sanitizeHex(rawTokens?.text_muted, isPulse ? '#52525B' : '#4A5568');
-  const borderHairline = sanitizeHex(rawTokens?.border_hairline, isPulse ? '#E4E4E7' : '#D2D7DF');
-  const accentPrimary = sanitizeHex(rawTokens?.accent_primary, isPulse ? '#D4F500' : '#C83E1D');
+  const textInk = sanitizeHex(rawTokens?.text_ink, dflt.textInk);
+  const textMuted = sanitizeHex(rawTokens?.text_muted, dflt.textMuted);
+  const borderHairline = sanitizeHex(rawTokens?.border_hairline, dflt.borderHairline);
+  const accentPrimary = sanitizeHex(rawTokens?.accent_primary, dflt.accentPrimary);
   const accentPrimaryInk = computeAccessibleInk(accentPrimary);
-  const accentSecondary = sanitizeHex(rawTokens?.accent_secondary, isPulse ? '#000000' : '#1E3A5F');
+  const accentSecondary = sanitizeHex(rawTokens?.accent_secondary, dflt.accentSecondary);
 
   const fontKey =
     typeof rawTokens?.font_preset === 'string'
       ? rawTokens.font_preset.trim().toLowerCase()
-      : isPulse
-        ? 'pulse_condensed'
-        : 'moto_industrial';
-  const fonts = FONT_PRESETS[fontKey] ?? FONT_PRESETS[isPulse ? 'pulse_condensed' : 'moto_industrial']!;
+      : dflt.font;
+  const fonts = FONT_PRESETS[fontKey] ?? FONT_PRESETS[dflt.font]!;
 
   const radiusKey =
     typeof rawTokens?.radius_preset === 'string'
       ? rawTokens.radius_preset.trim().toLowerCase()
-      : isPulse
-        ? 'flat'
-        : 'machined';
-  const radii = RADIUS_PRESETS[radiusKey] ?? RADIUS_PRESETS[isPulse ? 'flat' : 'machined']!;
+      : dflt.radius;
+  const radii = RADIUS_PRESETS[radiusKey] ?? RADIUS_PRESETS[dflt.radius]!;
 
   const tokens: StoreThemeTokens = {
     bgCanvas,

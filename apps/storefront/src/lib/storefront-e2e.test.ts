@@ -214,7 +214,44 @@ describe.runIf(hasBuild)('Storefront SSR & BFF Multi-Tenant Isolation E2E', () =
 
       if (url.pathname === '/api/v1/public/theme') {
         if (legacyStore) {
-          return sendJson(404, { error: { code: 'not_found', message: 'legacy store' } });
+          const branding = (legacyStore.public_settings['branding'] as Record<string, string> | undefined) ?? {};
+          const seo = (legacyStore.public_settings['seo'] as Record<string, string> | undefined) ?? {};
+          const palette = (legacyStore.public_settings['palette'] as Record<string, string> | undefined) ?? {};
+          return sendJson(
+            200,
+            makeMotoThemePayload({
+              store_id: legacyStore.store_id,
+              store_name: branding['name'] ?? legacyStore.store_name,
+              store_slug: legacyStore.store_slug,
+              currency_code: legacyStore.currency_code,
+              domain: legacyStore.domain,
+              accent_primary: palette['primary'] ?? '#1B4332',
+              home_sections: [
+                {
+                  id: 'hero-main',
+                  type: 'hero_showcase',
+                  enabled: true,
+                  settings: {
+                    heading: seo['title'] ?? legacyStore.store_name,
+                    subheading: branding['tagline'] ?? '',
+                    primary_cta_label: 'Browse catalog',
+                    primary_cta_href: '/products',
+                  },
+                },
+                {
+                  id: 'featured-newest',
+                  type: 'featured_products',
+                  enabled: true,
+                  settings: {
+                    heading: 'Featured products',
+                    filter: 'newest',
+                    limit: 6,
+                    columns: 4,
+                  },
+                },
+              ],
+            }),
+          );
         }
         if (host === 'moto-a.localhost') {
           return sendJson(
@@ -273,7 +310,7 @@ describe.runIf(hasBuild)('Storefront SSR & BFF Multi-Tenant Isolation E2E', () =
               store_slug: 'spares-depot',
               currency_code: 'EUR',
               domain: 'moto-b.localhost',
-              theme_key: 'atelier', // Stub theme should fall back cleanly to Moto
+              theme_key: 'legacy_stub', // Unknown/stub theme should fall back cleanly to Moto
               header_bg: '#F4F5F6',
               home_sections: [
                 {
@@ -862,7 +899,7 @@ describe.runIf(hasBuild)('Storefront SSR & BFF Multi-Tenant Isolation E2E', () =
     });
     expect(previewRes.status).toBe(200);
     expect(previewRes.text).toContain('Draft Preview Mode');
-    expect(previewRes.text).toContain('Draft Winter Brake Promo');
+    expect(previewRes.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('Draft Winter Brake Promo');
 
     // 4. Cross-origin exit attempt is rejected with 403
     const evilExit = await reqStorefront('moto-a.localhost:4321', '/api/storefront/preview/exit', {
@@ -892,8 +929,9 @@ describe.runIf(hasBuild)('Storefront SSR & BFF Multi-Tenant Isolation E2E', () =
       headers: { Cookie: cookiePair },
     });
     expect(staleRes.status).toBe(200);
-    expect(staleRes.text).toContain('Published Apex Moto');
-    expect(staleRes.text).not.toContain('Draft Winter Brake Promo');
+    const stalePlain = staleRes.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(stalePlain).toContain('Published Apex Moto');
+    expect(stalePlain).not.toContain('Draft Winter Brake Promo');
     expect(staleRes.setCookies.some((c) => c.startsWith('arbah_theme_preview=') && c.includes('Max-Age=0'))).toBe(true);
   });
 

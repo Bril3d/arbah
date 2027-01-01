@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
 import type { AnalyticsGranularity } from '@/lib/analytics-types';
-import { formatDateTime, formatMoney } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import {
   useAnalyticsCashFlow,
   useAnalyticsInventory,
@@ -34,6 +34,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, InlineBanner, LoadingRows, PageHeader } from '@/components/shared/ui-states';
+import { OnboardingChecklist } from '@/components/onboarding/OnboardingChecklist';
 
 type RangePreset = '7d' | '30d' | '90d' | 'ytd' | 'custom';
 
@@ -67,11 +68,14 @@ function DeltaLabel({
   previousText?: string;
   invertTone?: boolean;
 }) {
+  const { t } = useI18n();
   if (percent === undefined) return null;
   if (percent === null) {
     return (
       <span className="text-xs text-muted-foreground">
-        No prior-period baseline{previousText ? ` (prev: ${previousText})` : ''}
+        {previousText
+          ? t('commerce.overview.extra.noBaselinePrev', { prev: previousText })
+          : t('commerce.overview.extra.noBaseline')}
       </span>
     );
   }
@@ -89,15 +93,16 @@ function DeltaLabel({
 
   return (
     <span className={`text-xs font-medium tabular-nums ${colorClass}`}>
-      {sign}
-      {percent}% vs prev{deltaText ? ` (${deltaText})` : ''}
+      {deltaText
+        ? t('commerce.overview.extra.vsPrevDelta', { sign, pct: percent, delta: deltaText })
+        : t('commerce.overview.extra.vsPrev', { sign, pct: percent })}
     </span>
   );
 }
 
 export function OverviewPage() {
   const { store, canManage } = useStoreSession();
-  const { t } = useI18n();
+  const { t, formatMoney, formatDateTime, dir } = useI18n();
   const qc = useQueryClient();
 
   const initial30d = useMemo(() => computePresetRange('30d'), []);
@@ -218,7 +223,7 @@ export function OverviewPage() {
             {canManage && (
               <Button asChild size="sm">
                 <Link to="/stores/$storeId/products" params={{ storeId: store.id }}>
-                  Manage catalog
+                  {t('commerce.overview.manageCatalog')}
                 </Link>
               </Button>
             )}
@@ -226,11 +231,13 @@ export function OverviewPage() {
         }
       />
 
+      <OnboardingChecklist storeId={store.id} storeName={store.name} canManage={canManage} />
+
       {!canManage ? (
         <InlineBanner
           tone="info"
-          title="Financial analytics restricted"
-          message="Store-wide revenue, payment, and inventory analytics require owner or admin permissions. Recent orders remain available below."
+          title={t('commerce.overview.extra.restrictedTitle')}
+          message={t('commerce.overview.extra.restrictedDesc')}
         />
       ) : (
         <>
@@ -247,14 +254,14 @@ export function OverviewPage() {
                     onClick={() => handlePresetChange(p)}
                   >
                     {p === '7d'
-                      ? '7 days'
+                      ? t('commerce.overview.presets.d7')
                       : p === '30d'
-                        ? '30 days'
+                        ? t('commerce.overview.presets.d30')
                         : p === '90d'
-                          ? '90 days'
+                          ? t('commerce.overview.presets.d90')
                           : p === 'ytd'
-                            ? 'YTD'
-                            : 'Custom'}
+                            ? t('commerce.overview.ytd')
+                            : t('commerce.overview.presets.custom')}
                   </Button>
                 ))}
               </div>
@@ -262,7 +269,7 @@ export function OverviewPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-1.5">
                   <label htmlFor="analytics-from" className="text-xs text-muted-foreground">
-                    From
+                    {t('commerce.overview.fromLabel')}
                   </label>
                   <Input
                     id="analytics-from"
@@ -277,7 +284,7 @@ export function OverviewPage() {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <label htmlFor="analytics-to" className="text-xs text-muted-foreground">
-                    To
+                    {t('commerce.overview.toLabel')}
                   </label>
                   <Input
                     id="analytics-to"
@@ -292,23 +299,24 @@ export function OverviewPage() {
                 </div>
 
                 <Select
+                  dir={dir}
                   value={granularity}
                   onValueChange={(v) => setGranularity(v as AnalyticsGranularity)}
                 >
-                  <SelectTrigger className="h-8 w-[110px] text-xs" aria-label="Time granularity">
+                  <SelectTrigger className="h-8 w-[110px] text-xs" aria-label={t('commerce.overview.extra.granularityAria')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="day">Daily</SelectItem>
-                    <SelectItem value="week">Weekly</SelectItem>
-                    <SelectItem value="month">Monthly</SelectItem>
-                    <SelectItem value="hour">Hourly</SelectItem>
+                    <SelectItem value="day">{t('commerce.overview.granularity.daily')}</SelectItem>
+                    <SelectItem value="week">{t('commerce.overview.granularity.weekly')}</SelectItem>
+                    <SelectItem value="month">{t('commerce.overview.granularity.monthly')}</SelectItem>
+                    <SelectItem value="hour">{t('commerce.overview.granularity.hourly')}</SelectItem>
                   </SelectContent>
                 </Select>
 
                 <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                  <Switch checked={compare} onCheckedChange={setCompare} aria-label="Compare previous period" />
-                  <span>Compare prev</span>
+                  <Switch checked={compare} onCheckedChange={setCompare} aria-label={t('commerce.overview.comparePrev')} />
+                  <span>{t('commerce.overview.comparePrev')}</span>
                 </label>
               </div>
             </CardContent>
@@ -317,16 +325,16 @@ export function OverviewPage() {
           {!rangeValid && (
             <InlineBanner
               tone="error"
-              title="Invalid date range"
-              message="The start date must be on or before the end date."
+              title={t('commerce.overview.extra.invalidRangeTitle')}
+              message={t('commerce.overview.extra.invalidRangeDesc')}
             />
           )}
 
           {overviewQuery.isError && (
             <InlineBanner
               tone="error"
-              title="Unable to load store analytics"
-              message={overviewQuery.error instanceof Error ? overviewQuery.error.message : 'Request failed.'}
+              title={t('commerce.overview.extra.loadErrorTitle')}
+              message={localizeApiError(overviewQuery.error, t, 'common.errors.generic')}
             />
           )}
 
@@ -334,20 +342,23 @@ export function OverviewPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Net cash retained (cohort)</CardDescription>
+                <CardDescription>{t('commerce.overview.kpis.netCashRetained')}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading
-                    ? '—'
+                    ? t('commerce.overview.loadingPlaceholder')
                     : overviewQuery.isError || !metrics
-                      ? 'Unavailable'
+                      ? t('commerce.overview.unavailable')
                       : formatMoney(metrics.net_cash_retained ?? metrics.collected_revenue, currency)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1">
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {metrics
-                    ? `Paid: ${formatMoney(metrics.amount_paid ?? metrics.collected_revenue, currency)} · Refunded: ${formatMoney(metrics.amount_refunded ?? metrics.refunded_amount, currency)}`
-                    : 'Paid cash less refunds (excludes unpaid COD)'}
+                    ? t('commerce.overview.extra.paidRefundedLine', {
+                        paid: formatMoney(metrics.amount_paid ?? metrics.collected_revenue, currency),
+                        refunded: formatMoney(metrics.amount_refunded ?? metrics.refunded_amount, currency),
+                      })
+                    : t('commerce.overview.extra.paidLessRefunds')}
                 </p>
                 {compare && cmp && (
                   <DeltaLabel
@@ -360,18 +371,20 @@ export function OverviewPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Confirmed sales</CardDescription>
+                <CardDescription>{t('commerce.overview.kpis.confirmedSales')}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading
-                    ? '—'
+                    ? t('commerce.overview.loadingPlaceholder')
                     : overviewQuery.isError || !metrics
-                      ? 'Unavailable'
+                      ? t('commerce.overview.unavailable')
                       : formatMoney(metrics.confirmed_sales, currency)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1">
                 <p className="text-xs text-muted-foreground">
-                  {metrics ? `${metrics.confirmed_orders} confirmed–delivered orders` : 'Excludes pending & cancelled'}
+                  {metrics
+                    ? t('commerce.overview.extra.confirmedOrdersCount', { count: metrics.confirmed_orders })
+                    : t('commerce.overview.extra.excludesPendingCancelled')}
                 </p>
                 {compare && cmp && (
                   <DeltaLabel
@@ -384,17 +397,17 @@ export function OverviewPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Pending COD awaiting collection</CardDescription>
+                <CardDescription>{t('commerce.overview.kpis.pendingCod')}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums text-amber-700">
                   {overviewQuery.isLoading
-                    ? '—'
+                    ? t('commerce.overview.loadingPlaceholder')
                     : overviewQuery.isError || !metrics
-                      ? 'Unavailable'
+                      ? t('commerce.overview.unavailable')
                       : formatMoney(metrics.pending_cod_amount, currency)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1">
-                <p className="text-xs text-muted-foreground">Not counted as collected revenue</p>
+                <p className="text-xs text-muted-foreground">{t('commerce.overview.pendingCodSub')}</p>
                 {compare && cmp && (
                   <DeltaLabel
                     percent={cmp.pending_cod_amount.change_percent}
@@ -407,20 +420,24 @@ export function OverviewPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Orders</CardDescription>
+                <CardDescription>{t('commerce.overview.kpis.ordersCount')}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading
-                    ? '—'
+                    ? t('commerce.overview.loadingPlaceholder')
                     : overviewQuery.isError || !metrics
-                      ? 'Unavailable'
+                      ? t('commerce.overview.unavailable')
                       : metrics.total_orders}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1">
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {metrics
-                    ? `${metrics.pending_orders} pending · ${metrics.cancelled_orders} cancelled · ${metrics.units_sold} units`
-                    : 'All statuses in selected window'}
+                    ? t('commerce.overview.extra.ordersBreakdownLine', {
+                        pending: metrics.pending_orders,
+                        cancelled: metrics.cancelled_orders,
+                        units: metrics.units_sold,
+                      })
+                    : t('commerce.overview.extra.allStatusesWindow')}
                 </p>
                 {compare && cmp && (
                   <DeltaLabel
@@ -433,17 +450,17 @@ export function OverviewPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Average order value</CardDescription>
+                <CardDescription>{t('commerce.overview.kpis.averageOrderValue')}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading
-                    ? '—'
+                    ? t('commerce.overview.loadingPlaceholder')
                     : overviewQuery.isError || !metrics
-                      ? 'Unavailable'
+                      ? t('commerce.overview.unavailable')
                       : formatMoney(metrics.average_order_value, currency)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1">
-                <p className="text-xs text-muted-foreground">Across non-cancelled orders</p>
+                <p className="text-xs text-muted-foreground">{t('commerce.overview.aovSub')}</p>
                 {compare && cmp && (
                   <DeltaLabel
                     percent={cmp.average_order_value.change_percent}
@@ -455,60 +472,69 @@ export function OverviewPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Net merchandise sales</CardDescription>
+                <CardDescription>{t('commerce.overview.netMerchandiseSales')}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading
-                    ? '—'
+                    ? t('commerce.overview.loadingPlaceholder')
                     : overviewQuery.isError || !metrics
-                      ? 'Unavailable'
+                      ? t('commerce.overview.unavailable')
                       : formatMoney(metrics.net_sales, currency)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1">
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {metrics
-                    ? `Discounts: ${formatMoney(metrics.discounts, currency)} · Ship: ${formatMoney(metrics.shipping_charges, currency)}`
-                    : 'Subtotal less discounts'}
+                    ? t('commerce.overview.extra.discountsShippingLine', {
+                        discounts: formatMoney(metrics.discounts, currency),
+                        shipping: formatMoney(metrics.shipping_charges, currency),
+                      })
+                    : t('commerce.overview.extra.subtotalLessDiscounts')}
                 </p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Low-stock alerts</CardDescription>
+                <CardDescription>{t('commerce.overview.kpis.lowStock')}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading && !invSummary
-                    ? '—'
+                    ? t('commerce.overview.loadingPlaceholder')
                     : overviewQuery.isError && !invSummary
-                      ? 'Unavailable'
+                      ? t('commerce.overview.unavailable')
                       : (invSummary?.low_stock_count ?? 0) + (invSummary?.out_of_stock_count ?? 0)}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {invSummary
-                    ? `${invSummary.out_of_stock_count} out of stock · ${invSummary.low_stock_count} low (≤${invSummary.low_stock_threshold})`
-                    : 'Store-wide tracked variants & products'}
+                    ? t('commerce.overview.extra.stockCountsLine', {
+                        out: invSummary.out_of_stock_count,
+                        low: invSummary.low_stock_count,
+                        threshold: invSummary.low_stock_threshold,
+                      })
+                    : t('commerce.overview.lowStockSub')}
                 </p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Cancelled / refund owed</CardDescription>
+                <CardDescription>{t('commerce.overview.refundOwedLabel')}</CardDescription>
                 <CardTitle className="text-2xl font-semibold tabular-nums">
                   {overviewQuery.isLoading
-                    ? '—'
+                    ? t('commerce.overview.loadingPlaceholder')
                     : overviewQuery.isError || !metrics
-                      ? 'Unavailable'
+                      ? t('commerce.overview.unavailable')
                       : formatMoney(metrics.cancelled_value, currency)}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {metrics
-                    ? `Refund owed: ${formatMoney(metrics.outstanding_refund_amount ?? '0.00', currency)}`
-                    : 'Excluded from gross sales'}
+                    ? t('commerce.overview.extra.refundOwedLine', {
+                        amount: formatMoney(metrics.outstanding_refund_amount ?? '0.00', currency),
+                      })
+                    : t('commerce.overview.extra.excludedFromGross')}
                 </p>
               </CardContent>
             </Card>
@@ -542,13 +568,13 @@ export function OverviewPage() {
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
               <div>
-                <h2 className="text-lg font-semibold tracking-tight">Cash flow (by transaction date)</h2>
+                <h2 className="text-lg font-semibold tracking-tight">{t('commerce.overview.cashFlowHeader')}</h2>
                 <p className="text-xs text-muted-foreground">
-                  Actual money movements from the immutable financial ledger, independent of order creation dates above.
+                  {t('commerce.overview.cashFlowNote')}
                 </p>
                 {granularity === 'hour' && (
                   <p className="mt-1 text-xs font-medium text-amber-700" role="status">
-                    Showing daily buckets (hourly granularity is not supported for cash-flow ledger series).
+                    {t('commerce.overview.granularity.cashFlowDailyNote')}
                   </p>
                 )}
               </div>
@@ -558,7 +584,7 @@ export function OverviewPage() {
                   params={{ storeId: store.id }}
                   className="text-xs font-medium text-primary hover:underline"
                 >
-                  Open ledger &amp; reconciliation
+                  {t('commerce.overview.openLedger')}
                 </Link>
               )}
             </div>
@@ -566,129 +592,143 @@ export function OverviewPage() {
             {cashFlowQuery.data?.summary.has_pre_ledger_payments && (
               <InlineBanner
                 tone="info"
-                title="Historical pre-ledger payments detected"
-                message={`${cashFlowQuery.data.summary.legacy_paid_payments_without_ledger} paid/refunded payment(s) predate the financial ledger and are excluded from dated cash-flow buckets rather than assigned fabricated dates.`}
+                title={t('commerce.overview.extra.preLedgerTitle')}
+                message={t('commerce.overview.extra.preLedgerDesc', {
+                  count: cashFlowQuery.data.summary.legacy_paid_payments_without_ledger,
+                })}
               />
             )}
 
             {cashFlowQuery.isError && (
               <InlineBanner
                 tone="error"
-                title="Unable to load cash-flow ledger"
-                message={cashFlowQuery.error instanceof Error ? cashFlowQuery.error.message : 'Request failed.'}
+                title={t('commerce.overview.extra.cashFlowLoadErrorTitle')}
+                message={localizeApiError(cashFlowQuery.error, t, 'common.errors.generic')}
               />
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Money collected</CardDescription>
+                  <CardDescription>{t('commerce.overview.extra.moneyCollected')}</CardDescription>
                   <CardTitle className="text-xl font-semibold tabular-nums text-emerald-700">
                     {cashFlowQuery.isLoading
-                      ? '—'
+                      ? t('commerce.overview.loadingPlaceholder')
                       : cashFlowQuery.isError || !cashFlowQuery.data
-                        ? 'Unavailable'
+                        ? t('commerce.overview.unavailable')
                         : formatMoney(cashFlowQuery.data.summary.collections_total, currency)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {cashFlowQuery.data
-                      ? `${cashFlowQuery.data.summary.collection_count} succeeded · ${cashFlowQuery.data.summary.failed_collection_count} failed`
-                      : 'Succeeded collection transactions'}
+                      ? t('commerce.overview.extra.collectionsMeta', {
+                          ok: cashFlowQuery.data.summary.collection_count,
+                          fail: cashFlowQuery.data.summary.failed_collection_count,
+                        })
+                      : t('commerce.overview.extra.collectionsFallback')}
                   </p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Money refunded</CardDescription>
+                  <CardDescription>{t('commerce.overview.extra.moneyRefunded')}</CardDescription>
                   <CardTitle className="text-xl font-semibold tabular-nums text-rose-700">
                     {cashFlowQuery.isLoading
-                      ? '—'
+                      ? t('commerce.overview.loadingPlaceholder')
                       : cashFlowQuery.isError || !cashFlowQuery.data
-                        ? 'Unavailable'
+                        ? t('commerce.overview.unavailable')
                         : formatMoney(cashFlowQuery.data.summary.refunds_total, currency)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {cashFlowQuery.data
-                      ? `${cashFlowQuery.data.summary.refund_count} executed · Pending: ${formatMoney(cashFlowQuery.data.summary.pending_refunds_total, currency)}`
-                      : 'Succeeded refund transactions'}
+                      ? t('commerce.overview.extra.refundsMeta', {
+                          ok: cashFlowQuery.data.summary.refund_count,
+                          pending: formatMoney(cashFlowQuery.data.summary.pending_refunds_total, currency),
+                        })
+                      : t('commerce.overview.extra.refundsFallback')}
                   </p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Provider fees</CardDescription>
+                  <CardDescription>{t('commerce.overview.extra.providerFees')}</CardDescription>
                   <CardTitle className="text-xl font-semibold tabular-nums">
                     {cashFlowQuery.isLoading
-                      ? '—'
+                      ? t('commerce.overview.loadingPlaceholder')
                       : cashFlowQuery.isError || !cashFlowQuery.data
-                        ? 'Unavailable'
+                        ? t('commerce.overview.unavailable')
                         : formatMoney(cashFlowQuery.data.summary.fees_total, currency)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {cashFlowQuery.data
-                      ? `${cashFlowQuery.data.summary.fee_count} fee record(s) · Reversals: ${formatMoney(cashFlowQuery.data.summary.reversals_total, currency)} (pending: ${formatMoney(cashFlowQuery.data.summary.pending_reversals_total ?? '0.00', currency)})`
-                      : 'Recorded only when real fee data exists'}
+                      ? t('commerce.overview.extra.feesMeta', {
+                          count: cashFlowQuery.data.summary.fee_count,
+                          reversals: formatMoney(cashFlowQuery.data.summary.reversals_total, currency),
+                          pending: formatMoney(cashFlowQuery.data.summary.pending_reversals_total ?? '0.00', currency),
+                        })
+                      : t('commerce.overview.extra.feesFallback')}
                   </p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Net cash retained (ledger)</CardDescription>
+                  <CardDescription>{t('commerce.overview.extra.netCashLedger')}</CardDescription>
                   <CardTitle className="text-xl font-semibold tabular-nums">
                     {cashFlowQuery.isLoading
-                      ? '—'
+                      ? t('commerce.overview.loadingPlaceholder')
                       : cashFlowQuery.isError || !cashFlowQuery.data
-                        ? 'Unavailable'
+                        ? t('commerce.overview.unavailable')
                         : formatMoney(cashFlowQuery.data.summary.net_cash_retained, currency)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {cashFlowQuery.data
-                      ? `Adjustments net: ${formatMoney(cashFlowQuery.data.summary.adjustments_net, currency)}`
-                      : 'Collections − refunds − reversals − fees + adjustments'}
+                      ? t('commerce.overview.extra.adjustmentsNet', {
+                          amount: formatMoney(cashFlowQuery.data.summary.adjustments_net, currency),
+                        })
+                      : t('commerce.overview.extra.netCashFormula')}
                   </p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Pending COD collection</CardDescription>
+                  <CardDescription>{t('commerce.overview.extra.pendingCodCollection')}</CardDescription>
                   <CardTitle className="text-xl font-semibold tabular-nums text-amber-700">
                     {cashFlowQuery.isLoading
-                      ? '—'
+                      ? t('commerce.overview.loadingPlaceholder')
                       : cashFlowQuery.isError || !cashFlowQuery.data
-                        ? 'Unavailable'
+                        ? t('commerce.overview.unavailable')
                         : formatMoney(cashFlowQuery.data.summary.pending_cod_total, currency)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-xs text-muted-foreground">Current uncollected COD balance</p>
+                  <p className="text-xs text-muted-foreground">{t('commerce.overview.extra.pendingCodBalanceDesc')}</p>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Outstanding refunds</CardDescription>
+                  <CardDescription>{t('commerce.overview.extra.outstandingRefunds')}</CardDescription>
                   <CardTitle className="text-xl font-semibold tabular-nums">
                     {cashFlowQuery.isLoading
-                      ? '—'
+                      ? t('commerce.overview.loadingPlaceholder')
                       : cashFlowQuery.isError || !cashFlowQuery.data
-                        ? 'Unavailable'
+                        ? t('commerce.overview.unavailable')
                         : formatMoney(cashFlowQuery.data.summary.outstanding_refund_obligations, currency)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-xs text-muted-foreground">Cancelled/flagged paid balances awaiting refund</p>
+                  <p className="text-xs text-muted-foreground">{t('commerce.overview.extra.outstandingRefundsDesc')}</p>
                 </CardContent>
               </Card>
             </div>
@@ -708,8 +748,10 @@ export function OverviewPage() {
           {/* Status & Payment Breakdowns */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <StatusBreakdownCard
-              title="Order status breakdown"
-              description={`Cancellation rate: ${ordersAnalyticsQuery.data?.cancellation_rate ?? '0.00'}%`}
+              title={t('commerce.overview.extra.orderStatusBreakdown')}
+              description={t('commerce.overview.extra.cancellationRate', {
+                rate: ordersAnalyticsQuery.data?.cancellation_rate ?? '0.00',
+              })}
               buckets={ordersAnalyticsQuery.data?.by_order_status ?? []}
               currency={currency}
               total={ordersAnalyticsQuery.data?.total_orders ?? 0}
@@ -717,8 +759,8 @@ export function OverviewPage() {
               isError={ordersAnalyticsQuery.isError}
             />
             <StatusBreakdownCard
-              title="Payment status breakdown"
-              description="Tracked separately from fulfillment state"
+              title={t('commerce.overview.extra.paymentStatusBreakdown')}
+              description={t('commerce.overview.extra.paymentBreakdownDesc')}
               buckets={ordersAnalyticsQuery.data?.by_payment_status ?? []}
               currency={currency}
               total={ordersAnalyticsQuery.data?.total_orders ?? 0}
@@ -727,23 +769,28 @@ export function OverviewPage() {
             />
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle>Payment methods</CardTitle>
-                <CardDescription>COD vs prepaid across non-cancelled orders</CardDescription>
+                <CardTitle>{t('commerce.overview.extra.paymentMethodsTitle')}</CardTitle>
+                <CardDescription>{t('commerce.overview.extra.paymentMethodsDesc')}</CardDescription>
               </CardHeader>
               <CardContent>
                 {ordersAnalyticsQuery.isLoading ? (
                   <LoadingRows rows={3} />
                 ) : ordersAnalyticsQuery.isError ? (
-                  <InlineBanner tone="error" message="Unable to load payment methods." />
+                  <InlineBanner tone="error" message={t('commerce.overview.extra.paymentMethodsError')} />
                 ) : (ordersAnalyticsQuery.data?.by_payment_method ?? []).length === 0 ? (
-                  <EmptyState title="No payments yet" description="Payment records appear as orders are placed." />
+                  <EmptyState
+                    title={t('commerce.overview.extra.noPaymentsYet')}
+                    description={t('commerce.overview.extra.noPaymentsDesc')}
+                  />
                 ) : (
                   <div className="space-y-3">
                     {(ordersAnalyticsQuery.data?.by_payment_method ?? []).map((pm) => (
                       <div key={pm.payment_method} className="flex items-center justify-between border-b border-border pb-2 last:border-0">
                         <div>
-                          <div className="text-sm font-medium uppercase">{pm.payment_method}</div>
-                          <div className="text-xs text-muted-foreground tabular-nums">{pm.count} orders</div>
+                          <div className="text-sm font-medium uppercase"><bdi dir="ltr">{pm.payment_method}</bdi></div>
+                          <div className="text-xs text-muted-foreground tabular-nums">
+                            {t('commerce.overview.extra.methodOrdersCount', { count: pm.count })}
+                          </div>
                         </div>
                         <div className="text-sm font-semibold tabular-nums">
                           {formatMoney(pm.amount, currency)}
@@ -761,8 +808,8 @@ export function OverviewPage() {
             <Card className="lg:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
                 <div>
-                  <CardTitle>Top-selling products</CardTitle>
-                  <CardDescription>Historical order item snapshots across all qualifying orders</CardDescription>
+                  <CardTitle>{t('commerce.overview.topProductsTitle')}</CardTitle>
+                  <CardDescription>{t('commerce.overview.topProductsDesc')}</CardDescription>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Button
@@ -771,7 +818,7 @@ export function OverviewPage() {
                     variant={productSort === 'revenue' ? 'default' : 'outline'}
                     onClick={() => setProductSort('revenue')}
                   >
-                    Revenue
+                    {t('commerce.overview.revenueTab')}
                   </Button>
                   <Button
                     type="button"
@@ -779,7 +826,7 @@ export function OverviewPage() {
                     variant={productSort === 'units' ? 'default' : 'outline'}
                     onClick={() => setProductSort('units')}
                   >
-                    Units
+                    {t('commerce.overview.unitsTab')}
                   </Button>
                 </div>
               </CardHeader>
@@ -787,18 +834,21 @@ export function OverviewPage() {
                 {productsQuery.isLoading ? (
                   <LoadingRows rows={5} />
                 ) : productsQuery.isError ? (
-                  <InlineBanner tone="error" message="Unable to load top products." />
+                  <InlineBanner tone="error" message={t('commerce.overview.extra.topProductsError')} />
                 ) : (productsQuery.data?.items ?? []).length === 0 ? (
-                  <EmptyState title="No sales in this window" description="Top products populate once qualifying orders exist." />
+                  <EmptyState
+                    title={t('commerce.overview.extra.noSalesWindow')}
+                    description={t('commerce.overview.extra.noSalesWindowDesc')}
+                  />
                 ) : (
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Product</TableHead>
-                        <TableHead>SKU</TableHead>
-                        <TableHead className="text-end">Units</TableHead>
-                        <TableHead className="text-end">Orders</TableHead>
-                        <TableHead className="text-end">Net sales</TableHead>
+                        <TableHead>{t('commerce.overview.extra.colProduct')}</TableHead>
+                        <TableHead>{t('commerce.overview.extra.colSku')}</TableHead>
+                        <TableHead className="text-end">{t('commerce.overview.extra.colUnits')}</TableHead>
+                        <TableHead className="text-end">{t('commerce.overview.extra.colOrders')}</TableHead>
+                        <TableHead className="text-end">{t('commerce.overview.extra.colNetSales')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -807,13 +857,13 @@ export function OverviewPage() {
                           <TableCell>
                             <div className="font-medium text-sm">{item.product_name}</div>
                             {item.product_deleted && (
-                              <Badge variant="outline" className="mt-1 text-[10px]">Deleted</Badge>
+                              <Badge variant="outline" className="mt-1 text-[10px]">{t('commerce.overview.extra.deletedBadge')}</Badge>
                             )}
                             {!item.product_deleted && item.product_archived && (
-                              <Badge variant="secondary" className="mt-1 text-[10px]">Archived</Badge>
+                              <Badge variant="secondary" className="mt-1 text-[10px]">{t('commerce.overview.extra.archivedBadge')}</Badge>
                             )}
                           </TableCell>
-                          <TableCell className="font-mono text-xs text-muted-foreground">{item.sku}</TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground"><bdi dir="ltr">{item.sku}</bdi></TableCell>
                           <TableCell className="text-end tabular-nums">{item.units_sold}</TableCell>
                           <TableCell className="text-end tabular-nums">{item.order_count}</TableCell>
                           <TableCell className="text-end font-medium tabular-nums">
@@ -829,16 +879,19 @@ export function OverviewPage() {
 
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle>Recent activity</CardTitle>
-                <CardDescription>Persisted order, payment & stock events</CardDescription>
+                <CardTitle>{t('commerce.overview.recentActivityTitle')}</CardTitle>
+                <CardDescription>{t('commerce.overview.recentActivityDesc')}</CardDescription>
               </CardHeader>
               <CardContent>
                 {activityQuery.isLoading ? (
                   <LoadingRows rows={5} />
                 ) : activityQuery.isError ? (
-                  <InlineBanner tone="error" message="Unable to load recent activity." />
+                  <InlineBanner tone="error" message={t('commerce.overview.extra.recentActivityError')} />
                 ) : (activityQuery.data?.items ?? []).length === 0 ? (
-                  <EmptyState title="No recent activity" description="New orders and stock alerts appear here." />
+                  <EmptyState
+                    title={t('commerce.overview.extra.noRecentActivity')}
+                    description={t('commerce.overview.extra.noRecentActivityDesc')}
+                  />
                 ) : (
                   <ul className="space-y-3">
                     {(activityQuery.data?.items ?? []).map((ev) => (
@@ -868,9 +921,9 @@ export function OverviewPage() {
           <Card>
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
               <div>
-                <CardTitle>Low-stock & out-of-stock alerts</CardTitle>
+                <CardTitle>{t('commerce.overview.lowStockAlertsTitle')}</CardTitle>
                 <CardDescription>
-                  Store-wide tracked products & variants with available stock ≤ {lowStockThreshold}
+                  {t('commerce.overview.extra.lowStockThresholdDesc', { threshold: lowStockThreshold })}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-1.5">
@@ -885,7 +938,7 @@ export function OverviewPage() {
                       setInventoryPage(1);
                     }}
                   >
-                    {f === 'all' ? 'All alerts' : f === 'out_of_stock' ? 'Out of stock' : 'Low stock'}
+                    {f === 'all' ? t('commerce.overview.allAlerts') : f === 'out_of_stock' ? t('commerce.overview.outOfStockFilter') : t('commerce.overview.lowStockFilter')}
                   </Button>
                 ))}
               </div>
@@ -894,23 +947,23 @@ export function OverviewPage() {
               {inventoryQuery.isLoading ? (
                 <LoadingRows rows={4} />
               ) : inventoryQuery.isError ? (
-                <InlineBanner tone="error" message="Unable to load inventory alerts." />
+                <InlineBanner tone="error" message={t('commerce.overview.extra.inventoryAlertsError')} />
               ) : (inventoryQuery.data?.items ?? []).length === 0 ? (
                 <EmptyState
-                  title="Stock levels look healthy"
-                  description="No tracked active products or variants are currently at or below the low-stock threshold."
+                  title={t('commerce.overview.extra.stockHealthyTitle')}
+                  description={t('commerce.overview.extra.stockHealthyDesc')}
                 />
               ) : (
                 <>
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Product / Variant</TableHead>
-                        <TableHead>SKU</TableHead>
-                        <TableHead>State</TableHead>
-                        <TableHead className="text-end">Stock</TableHead>
-                        <TableHead className="text-end">Reserved</TableHead>
-                        <TableHead className="text-end">Available</TableHead>
+                        <TableHead>{t('commerce.overview.extra.colProductVariant')}</TableHead>
+                        <TableHead>{t('commerce.overview.extra.colSku')}</TableHead>
+                        <TableHead>{t('commerce.overview.extra.colState')}</TableHead>
+                        <TableHead className="text-end">{t('commerce.overview.extra.colStock')}</TableHead>
+                        <TableHead className="text-end">{t('commerce.overview.extra.colReserved')}</TableHead>
+                        <TableHead className="text-end">{t('commerce.overview.extra.colAvailable')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -928,10 +981,12 @@ export function OverviewPage() {
                               <div className="text-xs text-muted-foreground">{item.variant_options}</div>
                             )}
                           </TableCell>
-                          <TableCell className="font-mono text-xs text-muted-foreground">{item.sku}</TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground"><bdi dir="ltr">{item.sku}</bdi></TableCell>
                           <TableCell>
                             <Badge variant={item.stock_state === 'out_of_stock' ? 'destructive' : 'outline'}>
-                              {item.stock_state === 'out_of_stock' ? 'Out of stock' : 'Low stock'}
+                              {item.stock_state === 'out_of_stock'
+                                ? t('commerce.overview.extra.outOfStockBadge')
+                                : t('commerce.overview.extra.lowStockBadge')}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-end tabular-nums">{item.stock_quantity}</TableCell>
@@ -945,7 +1000,11 @@ export function OverviewPage() {
                   {invTotalPages > 1 && (
                     <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
                       <span className="tabular-nums">
-                        Page {inventoryPage} of {invTotalPages} ({invTotal} alerts)
+                        {t('commerce.overview.extra.alertsPageOf', {
+                          page: inventoryPage,
+                          totalPages: invTotalPages,
+                          total: invTotal,
+                        })}
                       </span>
                       <div className="flex gap-2">
                         <Button
@@ -955,7 +1014,7 @@ export function OverviewPage() {
                           disabled={inventoryPage <= 1}
                           onClick={() => setInventoryPage((p) => Math.max(1, p - 1))}
                         >
-                          Previous
+                          {t('common.actions.previous')}
                         </Button>
                         <Button
                           type="button"
@@ -964,7 +1023,7 @@ export function OverviewPage() {
                           disabled={inventoryPage >= invTotalPages}
                           onClick={() => setInventoryPage((p) => Math.min(invTotalPages, p + 1))}
                         >
-                          Next
+                          {t('common.actions.next')}
                         </Button>
                       </div>
                     </div>
@@ -977,39 +1036,39 @@ export function OverviewPage() {
       )}
 
       {/* Recent Orders (accessible to staff & owner/admin) */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Recent orders</CardTitle>
-            <CardDescription>Latest customer orders scoped to {store.name}</CardDescription>
-          </div>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/stores/$storeId/orders" params={{ storeId: store.id }}>
-              All orders
-            </Link>
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {recentOrdersQuery.isLoading ? (
-            <LoadingRows rows={4} />
-          ) : recentOrdersQuery.isError ? (
-            <InlineBanner tone="error" message="Unable to load recent orders." />
-          ) : orders.length === 0 ? (
-            <EmptyState
-              title="No orders yet"
-              description="Customer orders placed through the storefront will appear here with payment and fulfillment state."
-            />
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>{t('commerce.overview.recentOrdersTitle')}</CardTitle>
+                <CardDescription>{t('commerce.overview.recentOrdersSubtitle', { store: store.name })}</CardDescription>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/stores/$storeId/orders" params={{ storeId: store.id }}>
+                  {t('commerce.overview.allOrders')}
+                </Link>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {recentOrdersQuery.isLoading ? (
+                <LoadingRows rows={4} />
+              ) : recentOrdersQuery.isError ? (
+                <InlineBanner tone="error" message={t('commerce.overview.alerts.loadError')} />
+              ) : orders.length === 0 ? (
+                <EmptyState
+                  title={t('commerce.overview.noOrdersYet')}
+                  description={t('commerce.overview.noOrdersDesc')}
+                />
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Order status</TableHead>
-                  <TableHead>Payment</TableHead>
-                  <TableHead>Fulfillment</TableHead>
-                  <TableHead className="text-end">Total</TableHead>
-                  <TableHead className="text-end">Placed</TableHead>
+                  <TableHead>{t('commerce.overview.extra.colOrder')}</TableHead>
+                  <TableHead>{t('commerce.overview.extra.colCustomer')}</TableHead>
+                  <TableHead>{t('commerce.overview.extra.colOrderStatus')}</TableHead>
+                  <TableHead>{t('commerce.overview.extra.colPayment')}</TableHead>
+                  <TableHead>{t('commerce.overview.extra.colFulfillment')}</TableHead>
+                  <TableHead className="text-end">{t('commerce.overview.extra.colTotal')}</TableHead>
+                  <TableHead className="text-end">{t('commerce.overview.extra.colPlaced')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1021,24 +1080,32 @@ export function OverviewPage() {
                         params={{ storeId: store.id, orderId: ord.id }}
                         className="text-primary hover:underline"
                       >
-                        {ord.order_number}
+                        <bdi dir="ltr">{ord.order_number}</bdi>
                       </Link>
                     </TableCell>
                     <TableCell>
                       <div className="text-sm font-medium">{ord.customer_name}</div>
-                      <div className="text-xs text-muted-foreground">{ord.customer_email}</div>
+                      <div className="text-xs text-muted-foreground"><bdi dir="ltr">{ord.customer_email}</bdi></div>
                     </TableCell>
                     <TableCell>
                       <Badge variant={ord.order_status === 'cancelled' ? 'destructive' : 'secondary'}>
-                        {ord.order_status}
+                        {t(`commerce.orders.statuses.${ord.order_status}`) !== `commerce.orders.statuses.${ord.order_status}`
+                          ? t(`commerce.orders.statuses.${ord.order_status}`)
+                          : ord.order_status}
                       </Badge>
                     </TableCell>
                     <TableCell>
                       <Badge variant={ord.payment_status === 'paid' ? 'success' : 'outline'}>
-                        {ord.payment_status}
+                        {t(`commerce.orders.statuses.${ord.payment_status}`) !== `commerce.orders.statuses.${ord.payment_status}`
+                          ? t(`commerce.orders.statuses.${ord.payment_status}`)
+                          : ord.payment_status}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{ord.fulfillment_status}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {t(`commerce.orders.statuses.${ord.fulfillment_status}`) !== `commerce.orders.statuses.${ord.fulfillment_status}`
+                        ? t(`commerce.orders.statuses.${ord.fulfillment_status}`)
+                        : ord.fulfillment_status}
+                    </TableCell>
                     <TableCell className="text-end font-medium tabular-nums">
                       {formatMoney(ord.grand_total, ord.currency_code)}
                     </TableCell>
@@ -1055,7 +1122,7 @@ export function OverviewPage() {
 
       {canManage && overviewQuery.data?.metric_cohort_note && (
         <p className="text-[11px] text-muted-foreground leading-relaxed">
-          {overviewQuery.data.metric_cohort_note} Visitor counts and session conversion rates are intentionally hidden because privacy-safe storefront event tracking is not yet implemented.
+          {overviewQuery.data.metric_cohort_note} {t('commerce.overview.extra.privacyTrackingNote')}
         </p>
       )}
     </div>

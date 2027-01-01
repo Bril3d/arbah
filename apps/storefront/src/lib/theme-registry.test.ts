@@ -7,20 +7,16 @@ import {
 } from './theme-registry';
 
 describe('theme-registry', () => {
-  it('registers moto and pulse (implemented) alongside atelier and maison stubs', () => {
+  it('registers all six implemented and selectable themes in canonical order', () => {
     const list = getRegisteredThemes();
-    expect(list.map((t) => t.key)).toEqual(['moto', 'pulse', 'atelier', 'maison']);
-    expect(THEME_REGISTRY.moto.status).toBe('implemented');
-    expect(THEME_REGISTRY.moto.selectable).toBe(true);
-    expect(THEME_REGISTRY.pulse.status).toBe('implemented');
-    expect(THEME_REGISTRY.pulse.selectable).toBe(true);
-    expect(THEME_REGISTRY.atelier.status).toBe('registered_stub');
-    expect(THEME_REGISTRY.atelier.selectable).toBe(false);
-    expect(THEME_REGISTRY.maison.status).toBe('registered_stub');
-    expect(THEME_REGISTRY.maison.selectable).toBe(false);
+    expect(list.map((t) => t.key)).toEqual(['moto', 'pulse', 'volt', 'atelier', 'maison', 'motion']);
+    for (const key of ['moto', 'pulse', 'volt', 'atelier', 'maison', 'motion'] as const) {
+      expect(THEME_REGISTRY[key].status).toBe('implemented');
+      expect(THEME_REGISTRY[key].selectable).toBe(true);
+    }
   });
 
-  it('resolves moto and pulse directly and falls back deterministically for stubs or unknown keys', () => {
+  it('resolves implemented themes directly and falls back deterministically for unknown keys', () => {
     const moto = resolveThemeDefinition('moto');
     expect(moto.resolvedKey).toBe('moto');
     expect(moto.fellBack).toBe(false);
@@ -31,13 +27,21 @@ describe('theme-registry', () => {
 
     const atelier = resolveThemeDefinition('atelier');
     expect(atelier.requestedKey).toBe('atelier');
-    expect(atelier.resolvedKey).toBe('moto');
-    expect(atelier.fellBack).toBe(true);
+    expect(atelier.resolvedKey).toBe('atelier');
+    expect(atelier.fellBack).toBe(false);
 
     const maison = resolveThemeDefinition('MAISON');
     expect(maison.requestedKey).toBe('maison');
-    expect(maison.resolvedKey).toBe('moto');
-    expect(maison.fellBack).toBe(true);
+    expect(maison.resolvedKey).toBe('maison');
+    expect(maison.fellBack).toBe(false);
+
+    const volt = resolveThemeDefinition('volt');
+    expect(volt.resolvedKey).toBe('volt');
+    expect(volt.fellBack).toBe(false);
+
+    const motion = resolveThemeDefinition('motion');
+    expect(motion.resolvedKey).toBe('motion');
+    expect(motion.fellBack).toBe(false);
 
     const unknown = resolveThemeDefinition('../../evil-theme');
     expect(unknown.resolvedKey).toBe('moto');
@@ -49,7 +53,10 @@ describe('theme-registry', () => {
 
     expect(isImplementedThemeKey('moto')).toBe(true);
     expect(isImplementedThemeKey('pulse')).toBe(true);
-    expect(isImplementedThemeKey('atelier')).toBe(false);
+    expect(isImplementedThemeKey('atelier')).toBe(true);
+    expect(isImplementedThemeKey('maison')).toBe(true);
+    expect(isImplementedThemeKey('volt')).toBe(true);
+    expect(isImplementedThemeKey('motion')).toBe(true);
     expect(isImplementedThemeKey('unknown')).toBe(false);
   });
 });

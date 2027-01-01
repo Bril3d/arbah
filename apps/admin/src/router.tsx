@@ -12,12 +12,14 @@ import {
 } from '@tanstack/react-router';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Button } from '@/components/ui/button';
+import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { StoreProvider } from '@/lib/store-context';
 import { CategoriesPage } from '@/pages/CategoriesPage';
 import { DeliverySettingsPage } from '@/pages/DeliverySettingsPage';
 import { DiscountsPage } from '@/pages/DiscountsPage';
 import { DomainsPage } from '@/pages/DomainsPage';
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MediaLibraryPage } from '@/pages/MediaLibraryPage';
@@ -27,6 +29,7 @@ import { OverviewPage } from '@/pages/OverviewPage';
 import { PaymentsPage } from '@/pages/PaymentsPage';
 import { ProductDetailPage } from '@/pages/ProductDetailPage';
 import { ProductsPage } from '@/pages/ProductsPage';
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { ShipmentsPage } from '@/pages/ShipmentsPage';
 import { ShippingPage } from '@/pages/ShippingPage';
@@ -34,15 +37,17 @@ import { StoreSelectorPage } from '@/pages/StoreSelectorPage';
 import { TaxesPage } from '@/pages/TaxesPage';
 import { TeamPage } from '@/pages/TeamPage';
 import { ThemesPage } from '@/pages/ThemesPage';
+import { VerifyEmailPage } from '@/pages/VerifyEmailPage';
 
 function RootLayout() {
   return <Outlet />;
 }
 
 function AuthLoadingScreen() {
+  const { t, dir } = useI18n();
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-6">
-      <div className="text-sm text-muted-foreground">Restoring operator session…</div>
+    <div dir={dir} className="min-h-screen flex items-center justify-center bg-background p-6">
+      <div className="text-sm text-muted-foreground">{t('common.auth.restoringSession')}</div>
     </div>
   );
 }
@@ -112,15 +117,16 @@ function StoreLayout() {
 }
 
 function NotFoundView() {
+  const { t, dir } = useI18n();
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-6">
+    <div dir={dir} className="min-h-screen flex items-center justify-center bg-background p-6">
       <div className="max-w-md w-full rounded-lg border border-border bg-card p-6 space-y-3">
-        <h1 className="text-lg font-semibold">Page not found</h1>
+        <h1 className="text-lg font-semibold">{t('common.auth.pageNotFoundTitle')}</h1>
         <p className="text-sm text-muted-foreground">
-          The requested administration route does not exist.
+          {t('common.auth.pageNotFoundDesc')}
         </p>
         <Button asChild size="sm">
-          <a href="/stores">Return to stores</a>
+          <a href="/stores">{t('common.auth.returnToStores')}</a>
         </Button>
       </div>
     </div>
@@ -147,6 +153,24 @@ const loginRoute = createRoute({
   component: LoginGuard,
 });
 
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forgot-password',
+  component: ForgotPasswordPage,
+});
+
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reset-password',
+  component: ResetPasswordPage,
+});
+
+const verifyEmailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/verify-email',
+  component: VerifyEmailPage,
+});
+
 const protectedRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'protected',
@@ -156,6 +180,9 @@ const protectedRoute = createRoute({
 const storesIndexRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: '/stores',
+  validateSearch: (raw: Record<string, unknown>): { tab?: 'select' | 'create' } => ({
+    tab: raw.tab === 'create' ? 'create' : raw.tab === 'select' ? 'select' : undefined,
+  }),
   component: StoreSelectorPage,
 });
 
@@ -279,6 +306,9 @@ const themesRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
+  verifyEmailRoute,
   protectedRoute.addChildren([
     storesIndexRoute,
     storeLayoutRoute.addChildren([

@@ -1,0 +1,358 @@
+---
+import type { MarketingCopy } from '@/i18n';
+import { buildShowcaseUrl, localePath } from '@/lib/site-config';
+
+interface Props {
+  copy: MarketingCopy;
+}
+
+const { copy } = Astro.props;
+const items = copy.showcase.items.map((item) => ({
+  ...item,
+  demoUrl: buildShowcaseUrl(item.key, copy.lang),
+}));
+const initial = items[0]!;
+const themesHref = localePath('/themes/', copy.lang);
+---
+
+<section id="themes" class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-20 lg:py-28 scroll-mt-20">
+  <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+    <div class="space-y-3 max-w-2xl">
+      <p class="inline-flex items-center gap-2 rounded-full bg-accent-soft px-3.5 py-1 text-xs font-semibold text-accent">
+        <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+        {copy.showcase.eyebrow}
+      </p>
+      <h2 class="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold tracking-tight leading-[1.08] text-ink">
+        {copy.showcase.title}
+      </h2>
+      <p class="text-base text-ink-muted leading-relaxed">
+        {copy.showcase.subtitle}
+      </p>
+    </div>
+
+    <div class="flex items-center gap-3 shrink-0">
+      <a
+        href={themesHref}
+        class="hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold text-ink hover:text-accent transition-colors"
+      >
+        <span>{copy.showcase.viewAllThemes}</span>
+        <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+        </svg>
+      </a>
+      <div class="inline-flex items-center gap-2">
+        <button
+          type="button"
+          data-carousel-prev
+          aria-label={copy.showcase.prevLabel}
+          class="inline-flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface text-ink hover:border-obsidian/40 hover:bg-surface-soft transition-colors cursor-pointer"
+        >
+          <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12.5 5l-5 5 5 5" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          data-carousel-next
+          aria-label={copy.showcase.nextLabel}
+          class="inline-flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface text-ink hover:border-obsidian/40 hover:bg-surface-soft transition-colors cursor-pointer"
+        >
+          <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 5l5 5-5 5" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theme Selector Pills -->
+  <div
+    role="tablist"
+    aria-label={copy.showcase.eyebrow}
+    class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-7"
+    data-theme-tablist
+  >
+    {items.map((item, idx) => (
+      <button
+        type="button"
+        role="tab"
+        id={`theme-tab-${item.key}`}
+        aria-selected={idx === 0 ? 'true' : 'false'}
+        aria-controls={`theme-panel-${item.key}`}
+        data-theme-tab={idx}
+        class={`group text-start rounded-2xl border p-4 transition-all cursor-pointer ${
+          idx === 0
+            ? 'border-obsidian bg-obsidian text-white bento-shadow'
+            : 'border-hairline bg-surface text-ink hover:border-obsidian/30'
+        }`}
+      >
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <span class="font-display text-base font-bold">{item.name}</span>
+          <span
+            class="h-2.5 w-2.5 rounded-full shrink-0"
+            style={`background:${item.accentHex};`}
+          ></span>
+        </div>
+        <p class={`text-xs line-clamp-1 ${idx === 0 ? 'text-white/75' : 'text-ink-muted'}`}>
+          {item.businessType}
+        </p>
+      </button>
+    ))}
+  </div>
+
+  <!-- Premium Editorial Showcase Stage (Real Playwright Desktop + Mobile screenshots over generated ambient photography) -->
+  <div
+    class="relative rounded-[32px] overflow-hidden bg-obsidian deck-shadow"
+    data-showcase-root
+    data-dir={copy.dir}
+  >
+    <!-- Slide Stack (Fixed aspect-ratio prevents CLS across every theme transition) -->
+    <div class="relative min-h-[430px] sm:min-h-[590px] lg:min-h-[610px]">
+      {items.map((item, idx) => (
+        <article
+          id={`theme-panel-${item.key}`}
+          role="tabpanel"
+          aria-labelledby={`theme-tab-${item.key}`}
+          data-theme-panel={idx}
+          class={`absolute inset-0 flex flex-col justify-between transition-opacity duration-500 ${
+            idx === 0 ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
+          }`}
+        >
+          <!-- Original generated theme-specific ambient editorial photography -->
+          <img
+            src={item.ambientImage}
+            alt=""
+            aria-hidden="true"
+            width="1344"
+            height="756"
+            loading={idx === 0 ? 'eager' : 'lazy'}
+            class="absolute inset-0 h-full w-full object-cover opacity-35 scale-105"
+          />
+          <div class="absolute inset-0 bg-gradient-to-tr from-[#0B0D17]/95 via-[#11131F]/80 to-[#11131F]/45"></div>
+
+          <!-- Foreground Showcase Composition -->
+          <div class="relative z-10 flex flex-col h-full p-5 sm:p-8 lg:p-10 pb-0 sm:pb-0 lg:pb-0 gap-5 sm:gap-6">
+            <!-- Top Info & Primary Demo Action -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="space-y-1 text-white max-w-xl">
+                <div class="flex items-center gap-3 flex-wrap">
+                  <h3 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">{item.name}</h3>
+                  <span class="rounded-full bg-white/12 px-3 py-0.5 text-xs font-medium text-white/85 backdrop-blur-sm">
+                    {item.businessType}
+                  </span>
+                </div>
+                <p class="text-sm text-white/75 leading-relaxed">{item.description}</p>
+              </div>
+              <a
+                href={item.demoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-obsidian hover:bg-surface-soft transition-colors shrink-0 shadow-lg"
+              >
+                <span>{copy.showcase.viewLiveDemo}</span>
+                <svg class="h-4 w-4 rtl-flip" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 10h10M11 6l4 4-4 4" />
+                </svg>
+              </a>
+            </div>
+
+            <!-- Real Desktop Browser Frame + Overlapping Real Mobile Phone Frame (locked LTR so mobile frame never covers left-aligned LTR storefront headlines in Arabic RTL) -->
+            <div dir="ltr" class="relative flex-1 flex items-end pt-1">
+              <!-- Desktop Frame -->
+              <div class="w-full lg:w-[86%] rounded-t-2xl overflow-hidden border border-b-0 border-white/15 bg-white shadow-[0_32px_70px_-20px_rgba(0,0,0,0.65)]">
+                <div class="flex items-center justify-between gap-2 bg-[#161926] px-4 py-2.5 border-b border-white/10">
+                  <div class="flex items-center gap-1.5">
+                    <span class="h-2.5 w-2.5 rounded-full bg-white/20"></span>
+                    <span class="h-2.5 w-2.5 rounded-full bg-white/20"></span>
+                    <span class="h-2.5 w-2.5 rounded-full bg-white/20"></span>
+                  </div>
+                  <div class="rounded-full bg-white/10 px-3 py-0.5 font-mono text-[11px] text-white/75 truncate max-w-[240px]">
+                    <bdi dir="ltr">{item.demoHandle}</bdi>
+                  </div>
+                  <span class="text-[10px] font-semibold uppercase tracking-wider text-white/50 hidden sm:inline">
+                    {copy.showcase.desktopBadge}
+                  </span>
+                </div>
+                <div class="aspect-[16/10] bg-canvas overflow-hidden">
+                  <img
+                    src={item.desktopImage}
+                    alt={`${item.name} — ${item.demoStoreName} desktop storefront`}
+                    width="1280"
+                    height="800"
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    class="h-full w-full object-cover object-top"
+                  />
+                </div>
+              </div>
+
+              <!-- Overlapping Mobile Frame (Desktop & Tablet — physically right-aligned) -->
+              <div class="hidden sm:block absolute bottom-0 right-0 w-[170px] md:w-[195px] lg:w-[220px] rounded-t-[28px] border-[6px] border-b-0 border-[#11131F] bg-[#11131F] shadow-[0_30px_65px_-12px_rgba(0,0,0,0.75)] ring-1 ring-white/15 overflow-hidden">
+                <div class="mx-auto my-1.5 h-1 w-12 rounded-full bg-white/20"></div>
+                <div class="aspect-[390/844] rounded-t-[20px] overflow-hidden bg-white">
+                  <img
+                    src={item.mobileImage}
+                    alt={`${item.name} — ${item.demoStoreName} mobile storefront`}
+                    width="390"
+                    height="844"
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    class="h-full w-full object-cover object-top"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+
+    <!-- Bottom Slide Indicator Strip (Solid surface so zero screenshot text bleeds underneath) -->
+    <div class="relative z-20 flex items-center justify-between gap-4 border-t border-white/12 bg-[#0D0F1A] px-6 sm:px-10 py-3.5 text-xs text-white/70">
+      <div class="flex items-center gap-2">
+        <span class="font-display font-bold text-white" data-active-name>{initial.name}</span>
+        <span>·</span>
+        <span data-active-store><bdi dir="ltr">{initial.demoStoreName}</bdi></span>
+      </div>
+      <div class="flex items-center gap-1.5" aria-hidden="true">
+        {items.map((_item, idx) => (
+          <button
+            type="button"
+            tabindex="-1"
+            data-dot={idx}
+            class={`h-2 rounded-full transition-all cursor-pointer ${
+              idx === 0 ? 'w-7 bg-accent' : 'w-2 bg-white/25 hover:bg-white/45'
+            }`}
+          ></button>
+        ))}
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Theme Quick Thumbnails (real mobile screenshots directly browsable on small screens) -->
+  <div class="mt-4 grid grid-cols-3 gap-2 sm:hidden">
+    {items.map((item, idx) => (
+      <button
+        type="button"
+        data-mobile-thumb={idx}
+        aria-label={item.name}
+        class={`rounded-xl overflow-hidden border p-0.5 transition-all ${
+          idx === 0 ? 'border-obsidian ring-2 ring-accent/40' : 'border-hairline opacity-75'
+        }`}
+      >
+        <img
+          src={item.mobileImage}
+          alt={item.name}
+          width="195"
+          height="422"
+          loading="lazy"
+          class="w-full aspect-[3/4] object-cover object-top rounded-lg"
+        />
+      </button>
+    ))}
+  </div>
+
+  <script is:inline define:vars={{ metaList: items.map((i) => ({ key: i.key, name: i.name, demoStoreName: i.demoStoreName })) }}>
+    (() => {
+      const root = document.querySelector('[data-showcase-root]');
+      if (!root) return;
+      const tabs = Array.from(document.querySelectorAll('[data-theme-tab]'));
+      const panels = Array.from(root.querySelectorAll('[data-theme-panel]'));
+      const dots = Array.from(root.querySelectorAll('[data-dot]'));
+      const thumbs = Array.from(document.querySelectorAll('[data-mobile-thumb]'));
+      const activeName = root.querySelector('[data-active-name]');
+      const activeStore = root.querySelector('[data-active-store] bdi');
+      const isRtl = root.getAttribute('data-dir') === 'rtl';
+
+      let active = 0;
+
+      function select(index) {
+        const total = metaList.length;
+        active = ((index % total) + total) % total;
+        const meta = metaList[active];
+
+        tabs.forEach((tab, i) => {
+          const on = i === active;
+          tab.setAttribute('aria-selected', on ? 'true' : 'false');
+          tab.classList.toggle('border-obsidian', on);
+          tab.classList.toggle('bg-obsidian', on);
+          tab.classList.toggle('text-white', on);
+          tab.classList.toggle('bento-shadow', on);
+          tab.classList.toggle('border-hairline', !on);
+          tab.classList.toggle('bg-surface', !on);
+          tab.classList.toggle('text-ink', !on);
+          const sub = tab.querySelector('p');
+          if (sub) {
+            sub.classList.toggle('text-white/75', on);
+            sub.classList.toggle('text-ink-muted', !on);
+          }
+        });
+
+        panels.forEach((panel, i) => {
+          const on = i === active;
+          panel.classList.toggle('opacity-100', on);
+          panel.classList.toggle('z-10', on);
+          panel.classList.toggle('pointer-events-auto', on);
+          panel.classList.toggle('opacity-0', !on);
+          panel.classList.toggle('z-0', !on);
+          panel.classList.toggle('pointer-events-none', !on);
+        });
+
+        dots.forEach((dot, i) => {
+          const on = i === active;
+          dot.classList.toggle('w-7', on);
+          dot.classList.toggle('bg-accent', on);
+          dot.classList.toggle('w-2', !on);
+          dot.classList.toggle('bg-white/25', !on);
+        });
+
+        thumbs.forEach((th, i) => {
+          const on = i === active;
+          th.classList.toggle('border-obsidian', on);
+          th.classList.toggle('ring-2', on);
+          th.classList.toggle('ring-accent/40', on);
+          th.classList.toggle('border-hairline', !on);
+          th.classList.toggle('opacity-75', !on);
+        });
+
+        if (activeName) activeName.textContent = meta.name;
+        if (activeStore) activeStore.textContent = meta.demoStoreName;
+      }
+
+      tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i)));
+      dots.forEach((dot, i) => dot.addEventListener('click', () => select(i)));
+      thumbs.forEach((th, i) => th.addEventListener('click', () => select(i)));
+
+      document.querySelector('[data-carousel-prev]')?.addEventListener('click', () => select(active - 1));
+      document.querySelector('[data-carousel-next]')?.addEventListener('click', () => select(active + 1));
+
+      document.querySelector('[data-theme-tablist]')?.addEventListener('keydown', (ev) => {
+        const forward = isRtl ? ev.key === 'ArrowLeft' : ev.key === 'ArrowRight';
+        const back = isRtl ? ev.key === 'ArrowRight' : ev.key === 'ArrowLeft';
+        if (forward) {
+          ev.preventDefault();
+          select(active + 1);
+          tabs[active]?.focus();
+        } else if (back) {
+          ev.preventDefault();
+          select(active - 1);
+          tabs[active]?.focus();
+        }
+      });
+
+      // Touch swipe support on mobile
+      let startX = null;
+      root.addEventListener('touchstart', (e) => {
+        startX = e.changedTouches[0]?.clientX ?? null;
+      }, { passive: true });
+      root.addEventListener('touchend', (e) => {
+        if (startX === null) return;
+        const dx = (e.changedTouches[0]?.clientX ?? startX) - startX;
+        startX = null;
+        if (Math.abs(dx) < 40) return;
+        const goNext = isRtl ? dx > 0 : dx < 0;
+        select(active + (goNext ? 1 : -1));
+      }, { passive: true });
+    })();
+  </script>
+</section>

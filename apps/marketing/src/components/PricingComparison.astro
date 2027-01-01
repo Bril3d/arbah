@@ -1,0 +1,90 @@
+---
+import type { MarketingCopy } from '@/i18n';
+
+interface Props {
+  copy: MarketingCopy;
+}
+
+const { copy } = Astro.props;
+const c = copy.pricing.comparison;
+---
+
+<section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-20">
+  <div class="text-center max-w-2xl mx-auto space-y-2 mb-10">
+    <h2 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+      {c.title}
+    </h2>
+    <p class="text-sm sm:text-base text-ink-muted">{c.subtitle}</p>
+  </div>
+
+  <!-- Horizontal scroll container on small screens so zero page-level overflow at 320px/375px/390px -->
+  <div class="rounded-3xl border border-hairline bg-surface bento-shadow overflow-x-auto">
+    <table class="w-full min-w-[680px] border-collapse text-start">
+      <caption class="sr-only">{c.title}</caption>
+      <thead>
+        <tr class="border-b border-hairline">
+          <th scope="col" class="sticky start-0 z-10 bg-surface px-5 sm:px-6 py-5 text-start text-xs font-bold uppercase tracking-wider text-ink-muted w-[32%]">
+            {c.featureCol}
+          </th>
+          <th scope="col" class="px-4 py-5 text-center font-display text-sm font-extrabold text-ink w-[17%]">
+            Starter
+          </th>
+          <th scope="col" class="px-4 py-5 text-center font-display text-sm font-extrabold text-accent bg-accent-soft/45 w-[17%]">
+            Growth
+          </th>
+          <th scope="col" class="px-4 py-5 text-center font-display text-sm font-extrabold text-ink w-[17%]">
+            Pro
+          </th>
+          <th scope="col" class="px-4 py-5 text-center font-display text-sm font-extrabold text-ink w-[17%]">
+            Business
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {c.groups.map((group) => (
+          <>
+            <tr class="bg-canvas/70 border-y border-hairline">
+              <th
+                colspan="5"
+                scope="colgroup"
+                class="px-5 sm:px-6 py-3 text-start text-xs font-bold uppercase tracking-wider text-ink"
+              >
+                {group.heading}
+              </th>
+            </tr>
+            {group.rows.map((row) => (
+              <tr class="border-b border-hairline/70 last:border-b-0">
+                <th scope="row" class="sticky start-0 bg-surface px-5 sm:px-6 py-4 text-start text-sm font-medium text-ink">
+                  {row.label}
+                </th>
+                {(['starter', 'growth', 'pro', 'business'] as const).map((tier) => {
+                  const val = row[tier];
+                  return (
+                    <td
+                      class={`px-4 py-4 text-center text-sm ${
+                        tier === 'growth' ? 'bg-accent-soft/25 font-semibold' : ''
+                      }`}
+                    >
+                      {val === true ? (
+                        <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#E6F7F1] text-[#0E7A56]" aria-label={c.includedAria}>
+                          <svg class="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.4">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.5 6.2l2.3 2.3L9.5 3.5" />
+                          </svg>
+                        </span>
+                      ) : val === false ? (
+                        <span class="text-ink-muted/60 font-medium" aria-label={c.notIncludedAria}>—</span>
+                      ) : (
+                        <span class="text-xs font-semibold text-ink">{val}</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p class="mt-3 text-center text-xs text-ink-muted sm:hidden">{c.mobileScrollHint}</p>
+</section>

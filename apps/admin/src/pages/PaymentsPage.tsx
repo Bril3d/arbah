@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/lib/admin-api';
-import { ApiError } from '@/lib/api-client';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import type { Payment } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,7 @@ function stateBadgeVariant(state: string): 'success' | 'destructive' | 'outline'
 
 export function PaymentsPage() {
   const { store, canManage } = useStoreSession();
-  const { t, formatMoney, formatDateTime } = useI18n();
+  const { t, locale, formatMoney, formatDateTime } = useI18n();
   const qc = useQueryClient();
   const [txPage, setTxPage] = useState(1);
 
@@ -78,26 +78,26 @@ export function PaymentsPage() {
       adminApi.createPaymentMethod(store.id, {
         provider: 'cod',
         method_type: 'cod',
-        display_name: 'Cash on Delivery',
+        display_name: t('commerce.payments.extra.codDisplayName'),
         enabled: true,
         configuration: {},
         sort_order: 1,
       }),
     onSuccess: async () => {
-      setFeedback({ tone: 'success', msg: 'Cash on Delivery method added to store.' });
+      setFeedback({ tone: 'success', msg: t('commerce.payments.extra.codAddedToast') });
       await qc.invalidateQueries({ queryKey: ['store', store.id, 'payment-methods'] });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'Failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: localizeApiError(err, t, 'common.errors.generic') }),
   });
 
   const toggleMethodMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       adminApi.updatePaymentMethod(store.id, id, { enabled }),
     onSuccess: async () => {
-      setFeedback({ tone: 'success', msg: 'Payment method updated.' });
+      setFeedback({ tone: 'success', msg: t('commerce.payments.extra.methodUpdatedToast') });
       await qc.invalidateQueries({ queryKey: ['store', store.id, 'payment-methods'] });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof ApiError ? err.message : 'Failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: localizeApiError(err, t, 'common.errors.generic') }),
   });
 
   const confirmCodMutation = useMutation({
@@ -107,7 +107,7 @@ export function PaymentsPage() {
       setCodNote('');
       setCodIdempKey('');
       setDialogError(null);
-      setFeedback({ tone: 'success', msg: 'COD payment marked as collected/paid.' });
+      setFeedback({ tone: 'success', msg: t('commerce.payments.extra.codConfirmedToast') });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] }),
         qc.invalidateQueries({ queryKey: ['store', store.id, 'payment-transactions'] }),
@@ -116,7 +116,7 @@ export function PaymentsPage() {
       ]);
     },
     onError: (err) => {
-      const msg = err instanceof ApiError ? err.message : 'Failed to confirm COD collection.';
+      const msg = localizeApiError(err, t, 'commerce.payments.extra.codConfirmFailed');
       setDialogError(msg);
       setFeedback({ tone: 'error', msg });
     },
@@ -137,7 +137,7 @@ export function PaymentsPage() {
       setRefundReason('');
       setRefundIdempKey('');
       setDialogError(null);
-      setFeedback({ tone: 'success', msg: 'Manual refund recorded in financial ledger.' });
+      setFeedback({ tone: 'success', msg: t('commerce.payments.extra.refundRecordedToast') });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['store', store.id, 'payments'] }),
         qc.invalidateQueries({ queryKey: ['store', store.id, 'payment-transactions'] }),
@@ -146,7 +146,7 @@ export function PaymentsPage() {
       ]);
     },
     onError: (err) => {
-      const msg = err instanceof ApiError ? err.message : 'Failed to record refund.';
+      const msg = localizeApiError(err, t, 'commerce.payments.extra.refundFailed', { locale });
       setDialogError(msg);
       setFeedback({ tone: 'error', msg });
     },
@@ -175,12 +175,12 @@ export function PaymentsPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4">
           <div>
-            <CardTitle>Store payment methods</CardTitle>
-            <CardDescription>Online payment gateways are not integrated yet; COD is active for local collection.</CardDescription>
+            <CardTitle>{t('commerce.payments.extra.methodsTitle')}</CardTitle>
+            <CardDescription>{t('commerce.payments.extra.methodsDesc')}</CardDescription>
           </div>
           {canManage && !hasCOD && (
             <Button size="sm" onClick={() => enableCodMutation.mutate()} disabled={enableCodMutation.isPending}>
-              Enable Cash on Delivery
+              {t('commerce.payments.extra.enableCod')}
             </Button>
           )}
         </CardHeader>
@@ -189,8 +189,8 @@ export function PaymentsPage() {
             <LoadingRows rows={2} />
           ) : methods.length === 0 ? (
             <EmptyState
-              title="No payment methods configured"
-              description="Enable Cash on Delivery so storefront guests can place orders."
+              title={t('commerce.payments.extra.noMethodsTitle')}
+              description={t('commerce.payments.extra.noMethodsDesc')}
             />
           ) : (
             <div className="divide-y divide-border border border-border rounded-md">
@@ -199,17 +199,17 @@ export function PaymentsPage() {
                   <div>
                     <div className="text-sm font-medium">{m.display_name}</div>
                     <div className="text-xs font-mono text-muted-foreground">
-                      provider: {m.provider} · type: {m.method_type}
+                      {t('commerce.payments.extra.providerTypeLine', { provider: m.provider, type: m.method_type })}
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
                     <Badge variant={m.enabled ? 'success' : 'secondary'}>
-                      {m.enabled ? 'Enabled' : 'Disabled'}
+                      {m.enabled ? t('common.states.enabled') : t('common.states.disabled')}
                     </Badge>
                     {canManage && (
                       <Switch
                         checked={m.enabled}
-                        aria-label={`Toggle ${m.display_name}`}
+                        aria-label={t('commerce.payments.extra.toggleMethodAria', { name: m.display_name })}
                         onCheckedChange={(checked) =>
                           toggleMethodMutation.mutate({ id: m.id, enabled: checked })
                         }
@@ -225,16 +225,16 @@ export function PaymentsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Payment ledger</CardTitle>
-          <CardDescription>Authorized staff can confirm COD cash collection; store admins/owners can record manual refunds.</CardDescription>
+          <CardTitle>{t('commerce.payments.extra.ledgerTitle')}</CardTitle>
+          <CardDescription>{t('commerce.payments.extra.ledgerDesc')}</CardDescription>
         </CardHeader>
         <CardContent>
           {paymentsQuery.isLoading ? (
             <LoadingRows rows={4} />
           ) : payments.length === 0 ? (
             <EmptyState
-              title="No payments recorded"
-              description="Payment entries appear automatically when orders are placed with a configured method."
+              title={t('commerce.payments.extra.noPaymentsTitle')}
+              description={t('commerce.payments.extra.noPaymentsDesc')}
             />
           ) : (
             <Table>
@@ -258,6 +258,8 @@ export function PaymentsPage() {
                   const hasPendingOutflow =
                     (p.pending_refund_amount !== undefined && !isZeroAmountString(p.pending_refund_amount)) ||
                     (p.pending_reversal_amount !== undefined && !isZeroAmountString(p.pending_reversal_amount));
+                  const stateKey = `commerce.payments.statuses.${effectiveState}`;
+                  const stateLabel = t(stateKey) !== stateKey ? t(stateKey) : formatStateLabel(effectiveState);
 
                   return (
                     <TableRow key={p.id}>
@@ -267,44 +269,48 @@ export function PaymentsPage() {
                           params={{ storeId: store.id, orderId: p.order_id }}
                           className="text-primary hover:underline"
                         >
-                          {p.order_number || p.order_id.slice(0, 8)}
+                          <bdi dir="ltr">{p.order_number || p.order_id.slice(0, 8)}</bdi>
                         </Link>
                       </TableCell>
                       <TableCell className="text-xs uppercase font-medium">
-                        {p.payment_method} ({p.provider})
+                        <bdi dir="ltr">{p.payment_method} ({p.provider})</bdi>
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={stateBadgeVariant(effectiveState)}>
-                            {formatStateLabel(effectiveState)}
+                            {stateLabel}
                           </Badge>
                           {p.refund_required && (
-                            <Badge variant="destructive">refund required</Badge>
+                            <Badge variant="destructive">{t('commerce.payments.badges.refundRequired')}</Badge>
                           )}
                           {p.legacy_pre_ledger && (
-                            <Badge variant="secondary">legacy</Badge>
+                            <Badge variant="secondary">{t('commerce.payments.extra.legacyBadge')}</Badge>
                           )}
                         </div>
                       </TableCell>
                       <TableCell className="text-end font-medium tabular-nums">
-                        {formatMoney(p.amount, p.currency_code)}
+                        <bdi dir="ltr">{formatMoney(p.amount, p.currency_code)}</bdi>
                       </TableCell>
                       <TableCell className="text-end tabular-nums text-xs text-muted-foreground">
                         <div>
-                          Ref: {formatMoney(p.refunded_amount, p.currency_code)}
+                          {t('commerce.payments.extra.refLabel', { amount: formatMoney(p.refunded_amount, p.currency_code) })}
                           {p.reversed_amount && !isZeroAmountString(p.reversed_amount)
-                            ? ` · Rev: ${formatMoney(p.reversed_amount, p.currency_code)}`
+                            ? ` · ${t('commerce.payments.extra.revLabel', { amount: formatMoney(p.reversed_amount, p.currency_code) })}`
                             : ''}
                         </div>
                         {p.remaining_refundable_amount !== undefined && (
                           <div className="text-[11px]">
-                            Remaining: {formatMoney(p.remaining_refundable_amount, p.currency_code)}
+                            {t('commerce.payments.extra.remainingLabel', {
+                              amount: formatMoney(p.remaining_refundable_amount, p.currency_code),
+                            })}
                           </div>
                         )}
                         {hasPendingOutflow && (
                           <div className="text-[11px] text-amber-700">
-                            Pending: {formatMoney(p.pending_refund_amount ?? '0.00', p.currency_code)} ref /{' '}
-                            {formatMoney(p.pending_reversal_amount ?? '0.00', p.currency_code)} rev
+                            {t('commerce.payments.extra.pendingLine', {
+                              ref: formatMoney(p.pending_refund_amount ?? '0.00', p.currency_code),
+                              rev: formatMoney(p.pending_reversal_amount ?? '0.00', p.currency_code),
+                            })}
                           </div>
                         )}
                       </TableCell>
@@ -322,7 +328,7 @@ export function PaymentsPage() {
                               setCodIdempKey(`cod-ui-${p.id}-${Date.now()}`);
                             }}
                           >
-                            Confirm COD
+                            {t('commerce.payments.extra.confirmCodBtn')}
                           </Button>
                         )}
                         {canManage && canRefundStatus && (
@@ -330,7 +336,7 @@ export function PaymentsPage() {
                             size="sm"
                             variant="outline"
                             disabled={hasNoRemaining}
-                            title={hasNoRemaining ? 'No remaining refundable balance' : undefined}
+                            title={hasNoRemaining ? t('commerce.payments.extra.noBalanceTooltip') : undefined}
                             onClick={() => {
                               setDialogError(null);
                               setRefundTarget(p);
@@ -338,7 +344,7 @@ export function PaymentsPage() {
                               setRefundIdempKey(`refund-ui-${p.id}-${Date.now()}`);
                             }}
                           >
-                            Record refund
+                            {t('commerce.payments.extra.recordRefundBtn')}
                           </Button>
                         )}
                       </TableCell>
@@ -355,16 +361,14 @@ export function PaymentsPage() {
         <>
           <Card>
             <CardHeader>
-              <CardTitle>Reconciliation summary</CardTitle>
-              <CardDescription>
-                Read-only comparison of payment state against immutable ledger transactions. Discrepancies are never silently repaired.
-              </CardDescription>
+              <CardTitle>{t('commerce.payments.extra.reconTitle')}</CardTitle>
+              <CardDescription>{t('commerce.payments.extra.reconDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {reconciliationQuery.isLoading ? (
                 <LoadingRows rows={3} />
               ) : reconciliationQuery.isError || !recon ? (
-                <InlineBanner tone="error" message="Unable to load reconciliation report." />
+                <InlineBanner tone="error" message={t('commerce.payments.extra.reconLoadError')} />
               ) : (
                 <>
                   {recon.summary.historical_data_note && (
@@ -372,30 +376,32 @@ export function PaymentsPage() {
                   )}
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-muted-foreground">Collections</div>
+                      <div className="text-muted-foreground">{t('commerce.payments.extra.reconCollections')}</div>
                       <div className="mt-1 text-sm font-semibold tabular-nums">
                         {formatMoney(recon.summary.total_collections, recon.summary.currency_code)}
                       </div>
                     </div>
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-muted-foreground">Refunds / Reversals</div>
+                      <div className="text-muted-foreground">{t('commerce.payments.extra.reconRefundsReversals')}</div>
                       <div className="mt-1 text-sm font-semibold tabular-nums">
                         {formatMoney(recon.summary.total_refunds, recon.summary.currency_code)} /{' '}
                         {formatMoney(recon.summary.total_reversals, recon.summary.currency_code)}
                       </div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        Pending: {formatMoney(recon.summary.pending_refunds, recon.summary.currency_code)} /{' '}
-                        {formatMoney(recon.summary.pending_reversals ?? '0.00', recon.summary.currency_code)}
+                        {t('commerce.payments.extra.reconPending', {
+                          ref: formatMoney(recon.summary.pending_refunds, recon.summary.currency_code),
+                          rev: formatMoney(recon.summary.pending_reversals ?? '0.00', recon.summary.currency_code),
+                        })}
                       </div>
                     </div>
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-muted-foreground">Net cash retained</div>
+                      <div className="text-muted-foreground">{t('commerce.payments.extra.reconNetCash')}</div>
                       <div className="mt-1 text-sm font-semibold tabular-nums">
                         {formatMoney(recon.summary.net_cash_retained, recon.summary.currency_code)}
                       </div>
                     </div>
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-muted-foreground">Unreconciled / Refund owed</div>
+                      <div className="text-muted-foreground">{t('commerce.payments.extra.reconUnreconciledOwed')}</div>
                       <div className="mt-1 text-sm font-semibold tabular-nums">
                         {recon.summary.unreconciled_payments_count} ·{' '}
                         {formatMoney(recon.summary.outstanding_refund_amount, recon.summary.currency_code)}
@@ -404,8 +410,8 @@ export function PaymentsPage() {
                   </div>
                   {recon.findings.length === 0 ? (
                     <EmptyState
-                      title="All payments reconciled"
-                      description="No discrepancies detected between payments and ledger transactions."
+                      title={t('commerce.payments.extra.allReconciledTitle')}
+                      description={t('commerce.payments.extra.allReconciledDesc')}
                     />
                   ) : (
                     <div className="divide-y divide-border rounded-md border border-border">
@@ -413,13 +419,13 @@ export function PaymentsPage() {
                         <div key={`${f.anomaly_type}-${f.payment_id ?? idx}`} className="p-3 flex items-start justify-between gap-3 text-xs">
                           <div className="space-y-0.5">
                             <div className="font-medium">
-                              {f.order_number ? `${f.order_number} · ` : ''}
+                              {f.order_number ? <><bdi dir="ltr">{f.order_number}</bdi> · </> : ''}
                               {f.anomaly_type.replace(/_/g, ' ')}
                             </div>
                             <div className="text-muted-foreground">{f.message}</div>
                           </div>
                           <Badge variant={f.severity === 'high' ? 'destructive' : f.severity === 'medium' ? 'outline' : 'secondary'}>
-                            {f.legacy_pre_ledger ? 'legacy' : f.severity}
+                            {f.legacy_pre_ledger ? t('commerce.payments.extra.legacyBadge') : f.severity}
                           </Badge>
                         </div>
                       ))}
@@ -432,58 +438,72 @@ export function PaymentsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Financial transactions</CardTitle>
-              <CardDescription>Append-only ledger of actual money movements ordered by occurred_at.</CardDescription>
+              <CardTitle>{t('commerce.payments.extra.txTitle')}</CardTitle>
+              <CardDescription>{t('commerce.payments.extra.txDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {transactionsQuery.isLoading ? (
                 <LoadingRows rows={4} />
               ) : transactions.length === 0 ? (
                 <EmptyState
-                  title="No ledger transactions yet"
-                  description="Collections, refunds, reversals, fees, and adjustments appear here as immutable entries."
+                  title={t('commerce.payments.extra.noTxTitle')}
+                  description={t('commerce.payments.extra.noTxDesc')}
                 />
               ) : (
                 <>
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Occurred</TableHead>
-                        <TableHead>Order</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-end">Amount</TableHead>
-                        <TableHead>Reason</TableHead>
+                        <TableHead>{t('commerce.payments.extra.colOccurred')}</TableHead>
+                        <TableHead>{t('commerce.payments.extra.colOrder')}</TableHead>
+                        <TableHead>{t('commerce.payments.extra.colType')}</TableHead>
+                        <TableHead>{t('commerce.payments.extra.colStatus')}</TableHead>
+                        <TableHead className="text-end">{t('commerce.payments.extra.colAmount')}</TableHead>
+                        <TableHead>{t('commerce.payments.extra.colReason')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {transactions.map((tx) => (
-                        <TableRow key={tx.id}>
-                          <TableCell className="text-xs text-muted-foreground tabular-nums">
-                            {formatDateTime(tx.occurred_at, store.time_zone)}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs">{tx.order_number || tx.order_id.slice(0, 8)}</TableCell>
-                          <TableCell className="text-xs capitalize">{tx.transaction_type}</TableCell>
-                          <TableCell>
-                            <Badge variant={tx.status === 'succeeded' ? 'success' : tx.status === 'failed' ? 'destructive' : 'outline'}>
-                              {tx.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-end text-xs font-medium tabular-nums">
-                            {tx.direction === 'outflow' ? '-' : '+'}
-                            {formatMoney(tx.amount, tx.currency_code)}
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
-                            {tx.reason || '—'}
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {transactions.map((tx) => {
+                        const txTypeKey = `commerce.payments.types.${tx.transaction_type}`;
+                        const txStatusKey = `commerce.payments.statuses.${tx.status}`;
+                        return (
+                          <TableRow key={tx.id}>
+                            <TableCell className="text-xs text-muted-foreground tabular-nums">
+                              {formatDateTime(tx.occurred_at, store.time_zone)}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs">
+                              <bdi dir="ltr">{tx.order_number || tx.order_id.slice(0, 8)}</bdi>
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              {t(txTypeKey) !== txTypeKey ? t(txTypeKey) : tx.transaction_type}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={tx.status === 'succeeded' ? 'success' : tx.status === 'failed' ? 'destructive' : 'outline'}>
+                                {t(txStatusKey) !== txStatusKey ? t(txStatusKey) : tx.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-end text-xs font-medium tabular-nums">
+                              <bdi dir="ltr">
+                                {tx.direction === 'outflow' ? '-' : '+'}
+                                {formatMoney(tx.amount, tx.currency_code)}
+                              </bdi>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
+                              {tx.reason || '—'}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                   {txPagination && txPagination.total > 0 && (
                     <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
                       <span>
-                        Page {txPage} of {txTotalPages} · {txPagination.total} total transaction(s)
+                        {t('commerce.payments.extra.txPageOf', {
+                          page: txPage,
+                          totalPages: txTotalPages,
+                          total: txPagination.total,
+                        })}
                       </span>
                       <div className="flex items-center gap-2">
                         <Button
@@ -492,7 +512,7 @@ export function PaymentsPage() {
                           disabled={txPage <= 1 || transactionsQuery.isFetching}
                           onClick={() => setTxPage((p) => Math.max(1, p - 1))}
                         >
-                          Previous
+                          {t('common.actions.previous')}
                         </Button>
                         <Button
                           size="sm"
@@ -500,7 +520,7 @@ export function PaymentsPage() {
                           disabled={txPage >= txTotalPages || transactionsQuery.isFetching}
                           onClick={() => setTxPage((p) => Math.min(txTotalPages, p + 1))}
                         >
-                          Next
+                          {t('common.actions.next')}
                         </Button>
                       </div>
                     </div>
@@ -523,20 +543,28 @@ export function PaymentsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Confirm Cash on Delivery collection</DialogTitle>
+            <DialogTitle>{t('commerce.payments.extra.codDialogTitle')}</DialogTitle>
             <DialogDescription>
-              Records collector identity and timestamp for {codTarget?.order_number} ({formatMoney(codTarget?.amount, codTarget?.currency_code ?? store.currency_code)}).
+              {t('commerce.payments.extra.codDialogDesc', {
+                order: codTarget?.order_number ?? '',
+                amount: formatMoney(codTarget?.amount, codTarget?.currency_code ?? store.currency_code),
+              })}
             </DialogDescription>
           </DialogHeader>
           {dialogError && <InlineBanner tone="error" message={dialogError} />}
           <div className="space-y-1.5">
-            <Label htmlFor="cod-note">Collection note</Label>
-            <Input id="cod-note" value={codNote} onChange={(e) => setCodNote(e.target.value)} placeholder="Collected by courier" />
+            <Label htmlFor="cod-note">{t('commerce.payments.extra.codNoteLabel')}</Label>
+            <Input
+              id="cod-note"
+              value={codNote}
+              onChange={(e) => setCodNote(e.target.value)}
+              placeholder={t('commerce.payments.extra.codNotePlaceholder')}
+            />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCodTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setCodTarget(null)}>{t('common.actions.cancel')}</Button>
             <Button disabled={confirmCodMutation.isPending} onClick={() => confirmCodMutation.mutate()}>
-              {confirmCodMutation.isPending ? 'Confirming…' : 'Confirm paid'}
+              {confirmCodMutation.isPending ? t('commerce.payments.extra.confirming') : t('commerce.payments.extra.confirmPaidBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -553,29 +581,27 @@ export function PaymentsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Record manual COD refund</DialogTitle>
-            <DialogDescription>
-              Records an explicit refund ledger event without simulating external gateway payouts.
-            </DialogDescription>
+            <DialogTitle>{t('commerce.payments.extra.refundDialogTitle')}</DialogTitle>
+            <DialogDescription>{t('commerce.payments.extra.refundDialogDesc')}</DialogDescription>
           </DialogHeader>
           {dialogError && <InlineBanner tone="error" message={dialogError} />}
           {refundTarget && (
             <div className="rounded-md border border-border bg-muted/40 p-3 text-xs space-y-1 tabular-nums">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Remaining refundable (authoritative)</span>
+                <span className="text-muted-foreground">{t('commerce.payments.extra.remainingAuthLabel')}</span>
                 <span className="font-semibold">
                   {formatMoney(refundTarget.remaining_refundable_amount ?? refundTarget.amount, refundTarget.currency_code)}
                 </span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>Already refunded / reversed</span>
+                <span>{t('commerce.payments.extra.alreadyRefundedReversed')}</span>
                 <span>
                   {formatMoney(refundTarget.refunded_amount, refundTarget.currency_code)} /{' '}
                   {formatMoney(refundTarget.reversed_amount ?? '0.00', refundTarget.currency_code)}
                 </span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>Pending reservations (refund / reversal)</span>
+                <span>{t('commerce.payments.extra.pendingReservations')}</span>
                 <span>
                   {formatMoney(refundTarget.pending_refund_amount ?? '0.00', refundTarget.currency_code)} /{' '}
                   {formatMoney(refundTarget.pending_reversal_amount ?? '0.00', refundTarget.currency_code)}
@@ -585,9 +611,12 @@ export function PaymentsPage() {
           )}
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="ref-amt">Amount ({refundTarget?.currency_code})</Label>
+              <Label htmlFor="ref-amt">
+                {t('commerce.payments.extra.amountCurrencyLabel', { currency: refundTarget?.currency_code ?? store.currency_code })}
+              </Label>
               <Input
                 id="ref-amt"
+                dir="ltr"
                 value={refundAmount}
                 onChange={(e) => setRefundAmount(e.target.value)}
                 className="tabular-nums"
@@ -595,24 +624,24 @@ export function PaymentsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ref-reason">Reason</Label>
+              <Label htmlFor="ref-reason">{t('commerce.payments.extra.reasonLabel')}</Label>
               <Input
                 id="ref-reason"
                 value={refundReason}
                 onChange={(e) => setRefundReason(e.target.value)}
-                placeholder="Customer return"
+                placeholder={t('commerce.payments.extra.reasonPlaceholder')}
                 disabled={refundDisabledNoBalance}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRefundTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setRefundTarget(null)}>{t('common.actions.cancel')}</Button>
             <Button
               variant="destructive"
               disabled={refundMutation.isPending || refundDisabledNoBalance || !refundAmount.trim() || !refundReason.trim()}
               onClick={() => refundMutation.mutate()}
             >
-              {refundMutation.isPending ? 'Recording…' : 'Record refund'}
+              {refundMutation.isPending ? t('commerce.payments.extra.recording') : t('commerce.payments.extra.recordRefundBtn')}
             </Button>
           </DialogFooter>
         </DialogContent>

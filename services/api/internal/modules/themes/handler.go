@@ -25,6 +25,10 @@ type publishThemeRequest struct {
 	Activate         *bool `json:"activate"`
 }
 
+type unpublishThemeRequest struct {
+	ExpectedRevision *int `json:"expected_revision"`
+}
+
 type resetDraftRequest struct {
 	ExpectedRevision *int `json:"expected_revision"`
 }
@@ -120,6 +124,7 @@ func (h *Handler) RegisterRoutes(v1 *gin.RouterGroup) {
 		themesGroup.GET("/:themeKey", readStore, h.handleGetStoreTheme)
 		themesGroup.PUT("/:themeKey/draft", themeBodyLimit, csrfRequired, manageStore, h.handleSaveDraft)
 		themesGroup.POST("/:themeKey/publish", themeBodyLimit, csrfRequired, manageStore, h.handlePublishTheme)
+		themesGroup.POST("/:themeKey/unpublish", themeBodyLimit, csrfRequired, manageStore, h.handleUnpublishTheme)
 		themesGroup.POST("/:themeKey/reset-draft", themeBodyLimit, csrfRequired, manageStore, h.handleResetDraft)
 		themesGroup.GET("/:themeKey/preview", readStore, h.handleGetAdminDraftPreview)
 		themesGroup.POST("/:themeKey/preview-sessions", themeBodyLimit, csrfRequired, readStore, h.handleCreatePreviewSession)
@@ -149,6 +154,7 @@ func (h *Handler) handleListStoreThemes(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"active_theme_key":   overview.ActiveThemeKey,
 		"selection_revision": overview.SelectionRevision,
+		"has_previewed":      overview.HasPreviewed,
 		"registry":           overview.Registry,
 		"configs":            overview.Configs,
 		"request_id":         middleware.RequestIDFromGin(c),
@@ -246,6 +252,38 @@ func (h *Handler) handlePublishTheme(c *gin.Context) {
 		"theme":            published,
 		"active_theme_key": activeKey,
 		"request_id":       middleware.RequestIDFromGin(c),
+	})
+}
+
+func (h *Handler) handleUnpublishTheme(c *gin.Context) {
+	sc, ok := middleware.StoreContextFromGin(c)
+	if !ok {
+		middleware.WriteError(c, http.StatusForbidden, "forbidden", "access denied")
+		return
+	}
+
+	var req unpublishThemeRequest
+	if c.Request.ContentLength != 0 {
+		if !middleware.DecodeStrictJSON(c, &req) {
+			return
+		}
+	}
+
+	unpublished, err := h.svc.UnpublishTheme(
+		c.Request.Context(),
+		sc,
+		c.Param("storeID"),
+		c.Param("themeKey"),
+		req.ExpectedRevision,
+	)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"theme":      unpublished,
+		"request_id": middleware.RequestIDFromGin(c),
 	})
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/modules/identity"
 	"github.com/Bril3d/arbah/services/api/internal/modules/inventory"
 	"github.com/Bril3d/arbah/services/api/internal/modules/media"
+	"github.com/Bril3d/arbah/services/api/internal/modules/onboarding"
 	"github.com/Bril3d/arbah/services/api/internal/modules/orders"
 	"github.com/Bril3d/arbah/services/api/internal/modules/payments"
 	"github.com/Bril3d/arbah/services/api/internal/modules/pricing"
@@ -35,6 +36,7 @@ import (
 	"github.com/Bril3d/arbah/services/api/internal/platform/database"
 	"github.com/Bril3d/arbah/services/api/internal/platform/jobs"
 	"github.com/Bril3d/arbah/services/api/internal/platform/logging"
+	"github.com/Bril3d/arbah/services/api/internal/platform/mail"
 	"github.com/Bril3d/arbah/services/api/internal/platform/metrics"
 	"github.com/Bril3d/arbah/services/api/internal/platform/storage"
 	"github.com/Bril3d/arbah/services/api/internal/server"
@@ -213,9 +215,39 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 			logger.Error("failed to initialize identity repository", slog.Any("error", err))
 			return err
 		}
-		identitySvc, err := identity.NewService(repo, identity.NewPasswordHasherWithLimit(nil, cfg.Auth.Argon2MaxConcurrent, 0), identity.ServiceConfig{
+		var mailer mail.Mailer = mail.NewNoopMailer(logger)
+		if cfg.Mail.Provider == "smtp" {
+			smtpMailer, mErr := mail.NewSMTPMailer(mail.SMTPConfig{
+				Host:        cfg.Mail.SMTPHost,
+				Port:        cfg.Mail.SMTPPort,
+				Username:    cfg.Mail.SMTPUser,
+				Password:    cfg.Mail.SMTPPass,
+				TLSMode:     cfg.Mail.SMTPTLSMode,
+				FromAddress: cfg.Mail.FromAddress,
+				FromName:    cfg.Mail.FromName,
+				Timeout:     cfg.Mail.SMTPTimeout,
+			})
+			if mErr != nil {
+				logger.Error("failed to initialize smtp mailer", slog.Any("error", mErr))
+				return mErr
+			}
+			mailer = smtpMailer
+			logger.Info("smtp mailer configured",
+				slog.String("host", cfg.Mail.SMTPHost),
+				slog.Int("port", cfg.Mail.SMTPPort),
+				slog.String("tls_mode", cfg.Mail.SMTPTLSMode),
+			)
+		} else {
+			logger.Warn("mail provider disabled; verification and reset emails will not be delivered")
+		}
+
+		identityHasher := identity.NewPasswordHasherWithLimit(nil, cfg.Auth.Argon2MaxConcurrent, 0)
+		identitySvc, err := identity.NewService(repo, identityHasher, identity.ServiceConfig{
 			SessionTTL:            cfg.Auth.SessionTTL,
 			SessionActivityWindow: cfg.Auth.SessionActivityWindow,
+			Mailer:                mailer,
+			MailBaseURL:           cfg.Mail.BaseURL,
+			Logger:                logger,
 		})
 		if err != nil {
 			logger.Error("failed to initialize identity service", slog.Any("error", err))
@@ -257,6 +289,36 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 		tenantsHandler, err := tenants.NewHandler(tenantsSvc, identitySvc, csrfMgr, cfg.Auth.SessionCookieName)
 		if err != nil {
 			logger.Error("failed to initialize tenants handler", slog.Any("error", err))
+			return err
+		}
+
+		onboardingRepo, err := onboarding.NewPostgresRepository(pgDB)
+		if err != nil {
+			logger.Error("failed to initialize onboarding repository", slog.Any("error", err))
+			return err
+		}
+		onboardingSvc, err := onboarding.NewService(onboardingRepo, identityHasher, onboarding.ServiceConfig{
+			SessionTTL:         cfg.Auth.SessionTTL,
+			PlatformBaseDomain: cfg.Domains.PlatformBaseDomain,
+		})
+		if err != nil {
+			logger.Error("failed to initialize onboarding service", slog.Any("error", err))
+			return err
+		}
+		onboardingSvc.SetVerificationHook(identitySvc.SendInitialVerificationEmail)
+		onboardingHandler, err := onboarding.NewHandler(
+			onboardingSvc,
+			identitySvc,
+			onboarding.HandlerConfig{
+				SessionCookieName:   cfg.Auth.SessionCookieName,
+				SessionCookieSecure: cfg.Auth.SessionCookieSecure,
+				SessionTTL:          cfg.Auth.SessionTTL,
+			},
+			csrfMgr,
+			middleware.NewRateLimiter(cfg.Auth.RateLimitPerMinute, cfg.Auth.RateLimitBurst),
+		)
+		if err != nil {
+			logger.Error("failed to initialize onboarding handler", slog.Any("error", err))
 			return err
 		}
 
@@ -584,6 +646,7 @@ func runWithDBOpener(ctx context.Context, out io.Writer, openDB dbOpener) error 
 		serverOpts = append(serverOpts,
 			server.WithV1Routes(authHandler),
 			server.WithV1Routes(tenantsHandler),
+			server.WithV1Routes(onboardingHandler),
 			server.WithV1Routes(storesHandler),
 			server.WithV1Routes(themesHandler),
 			server.WithV1Routes(catalogHandler),

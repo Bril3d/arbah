@@ -14,7 +14,6 @@ import {
   Unplug,
 } from 'lucide-react';
 import { adminApi } from '@/lib/admin-api';
-import { formatDateTime } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
 import type { DeliveryIntegration, DeliveryProviderInfo } from '@/lib/types';
@@ -48,7 +47,7 @@ function capabilityTags(provider: DeliveryProviderInfo): string[] {
 
 export function DeliverySettingsPage() {
   const { store, canManage } = useStoreSession();
-  const { t } = useI18n();
+  const { t, formatDateTime } = useI18n();
   const qc = useQueryClient();
 
   const providersQuery = useQuery({

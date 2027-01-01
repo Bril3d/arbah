@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, Trash2 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
 import { useAuth } from '@/lib/auth-context';
-import { formatDateTime } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import type { StoreMember } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +24,7 @@ import {
 export function TeamPage() {
   const { user } = useAuth();
   const { store, canManage, canOwn } = useStoreSession();
+  const { t, formatDateTime } = useI18n();
   const qc = useQueryClient();
 
   const [email, setEmail] = useState('');
@@ -45,10 +46,10 @@ export function TeamPage() {
       setRole('staff');
       setFeedback({
         tone: 'success',
-        msg: res.message || `Invitation created for ${res.invitation.email} (${res.invitation.role}).`,
+        msg: res.message || t('settings.team.inviteSent', { email: res.invitation.email, role: res.invitation.role }),
       });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to send invitation.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('settings.team.inviteFailed') }),
   });
 
   const roleMutation = useMutation({
@@ -56,9 +57,9 @@ export function TeamPage() {
       adminApi.updateMemberRole(store.id, userId, { role: nextRole }),
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'members'] });
-      setFeedback({ tone: 'success', msg: `Updated ${res.member.email} to ${res.member.role}.` });
+      setFeedback({ tone: 'success', msg: t('settings.team.roleUpdated', { email: res.member.email, role: t(`common.roles.${res.member.role}`) }) });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Role update rejected.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('settings.team.roleUpdateFailed') }),
   });
 
   const removeMutation = useMutation({
@@ -66,21 +67,21 @@ export function TeamPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'members'] });
       setRemoveTarget(null);
-      setFeedback({ tone: 'success', msg: 'Member removed from store.' });
+      setFeedback({ tone: 'success', msg: t('settings.team.memberRemoved') });
     },
     onError: (err) => {
       setRemoveTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to remove member.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('settings.team.removeFailed') });
     },
   });
 
   if (!canManage) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Team & permissions" description="Store owners and admins manage memberships." />
+        <PageHeader title={t('settings.team.title')} description={t('settings.team.noAccessDesc')} />
         <InlineBanner
           tone="error"
-          message="Your current role does not have store management permission to inspect or edit team memberships."
+          message={t('settings.team.noAccessBanner')}
         />
       </div>
     );
@@ -91,17 +92,17 @@ export function TeamPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Team & permissions"
-        description="Assign existing platform accounts to this store. Last-owner protection and owner-only promotions are enforced server-side."
+        title={t('settings.team.title')}
+        description={t('settings.team.subtitleFull')}
       />
 
       {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
 
       <Card>
         <CardHeader>
-          <CardTitle>Invite team member</CardTitle>
+          <CardTitle>{t('settings.team.inviteCardTitle')}</CardTitle>
           <CardDescription>
-            Invitations are pending until the recipient accepts using an account with the matching email address.
+            {t('settings.team.inviteCardDesc')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -115,32 +116,33 @@ export function TeamPage() {
             className="flex flex-col sm:flex-row gap-3 sm:items-end"
           >
             <div className="flex-1 space-y-1.5">
-              <Label htmlFor="member-email">User email</Label>
+              <Label htmlFor="member-email">{t('settings.team.userEmailLabel')}</Label>
               <Input
                 id="member-email"
                 type="email"
+                dir="ltr"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="teammate@company.com"
+                placeholder={t('settings.team.emailPlaceholder')}
                 required
               />
             </div>
             <div className="sm:w-44 space-y-1.5">
-              <Label htmlFor="member-role">Role</Label>
+              <Label htmlFor="member-role">{t('settings.team.role')}</Label>
               <Select value={role} onValueChange={(v) => setRole(v as typeof role)}>
                 <SelectTrigger id="member-role">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="staff">Staff</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                  {canOwn && <SelectItem value="owner">Owner</SelectItem>}
+                  <SelectItem value="staff">{t('common.roles.staff')}</SelectItem>
+                  <SelectItem value="admin">{t('common.roles.admin')}</SelectItem>
+                  {canOwn && <SelectItem value="owner">{t('common.roles.owner')}</SelectItem>}
                 </SelectContent>
               </Select>
             </div>
             <Button type="submit" disabled={addMutation.isPending}>
               <UserPlus className="h-4 w-4" />
-              {addMutation.isPending ? 'Inviting…' : 'Send invitation'}
+              {addMutation.isPending ? t('settings.team.inviting') : t('settings.team.sendInvitation')}
             </Button>
           </form>
         </CardContent>
@@ -149,18 +151,18 @@ export function TeamPage() {
       {query.isLoading ? (
         <LoadingRows rows={4} />
       ) : query.isError ? (
-        <InlineBanner tone="error" message={query.error instanceof Error ? query.error.message : 'Unable to load members.'} />
+        <InlineBanner tone="error" message={query.error instanceof Error ? query.error.message : t('settings.team.loadFailed')} />
       ) : members.length === 0 ? (
-        <EmptyState title="No team members listed" description="Add teammates above to grant role-based store access." />
+        <EmptyState title={t('settings.team.emptyTitle')} description={t('settings.team.emptyDesc')} />
       ) : (
         <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Member</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Added</TableHead>
-                <TableHead className="text-end">Actions</TableHead>
+                <TableHead>{t('settings.team.colMember')}</TableHead>
+                <TableHead>{t('settings.team.colRole')}</TableHead>
+                <TableHead>{t('settings.team.colAdded')}</TableHead>
+                <TableHead className="text-end">{t('settings.team.colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -171,26 +173,26 @@ export function TeamPage() {
                   <TableRow key={member.id}>
                     <TableCell>
                       <div className="font-medium text-sm">
-                        {member.name} {isSelf && <Badge variant="outline">You</Badge>}
+                        {member.name} {isSelf && <Badge variant="outline">{t('settings.team.youBadge')}</Badge>}
                       </div>
-                      <div className="text-xs text-muted-foreground">{member.email}</div>
+                      <div className="text-xs text-muted-foreground" dir="ltr">{member.email}</div>
                     </TableCell>
                     <TableCell>
                       {lockedOwnerRow ? (
-                        <Badge variant="default">owner</Badge>
+                        <Badge variant="default">{t('common.roles.owner')}</Badge>
                       ) : (
                         <Select
                           value={member.role}
                           disabled={roleMutation.isPending}
                           onValueChange={(nextRole) => roleMutation.mutate({ userId: member.user_id, nextRole })}
                         >
-                          <SelectTrigger className="w-32 h-8 text-xs" aria-label={`Role for ${member.email}`}>
+                          <SelectTrigger className="w-32 h-8 text-xs" aria-label={`${t('settings.team.role')} ${member.email}`}>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="staff">staff</SelectItem>
-                            <SelectItem value="admin">admin</SelectItem>
-                            {canOwn && <SelectItem value="owner">owner</SelectItem>}
+                            <SelectItem value="staff">{t('common.roles.staff')}</SelectItem>
+                            <SelectItem value="admin">{t('common.roles.admin')}</SelectItem>
+                            {canOwn && <SelectItem value="owner">{t('common.roles.owner')}</SelectItem>}
                           </SelectContent>
                         </Select>
                       )}
@@ -203,7 +205,7 @@ export function TeamPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          aria-label={`Remove ${member.email}`}
+                          aria-label={`${t('common.actions.remove')} ${member.email}`}
                           onClick={() => setRemoveTarget(member)}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -220,26 +222,26 @@ export function TeamPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Role permissions matrix</CardTitle>
-          <CardDescription>Authoritative RBAC enforced by the Go API and PostgreSQL RLS.</CardDescription>
+          <CardTitle>{t('settings.team.matrixTitle')}</CardTitle>
+          <CardDescription>{t('settings.team.matrixDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="rounded-md border border-border p-3 space-y-1.5">
-            <div className="font-semibold text-sm">Owner</div>
+            <div className="font-semibold text-sm">{t('settings.team.ownerTitle')}</div>
             <p className="text-muted-foreground leading-relaxed">
-              Full store administration, ownership transfer/promotion, team management, domains, catalog, shipping, taxes, discounts, and COD refunds.
+              {t('settings.team.ownerDesc')}
             </p>
           </div>
           <div className="rounded-md border border-border p-3 space-y-1.5">
-            <div className="font-semibold text-sm">Admin</div>
+            <div className="font-semibold text-sm">{t('settings.team.adminTitle')}</div>
             <p className="text-muted-foreground leading-relaxed">
-              Manage products, categories, media, shipping, taxes, discounts, domains, and add/remove non-owner members. Cannot promote or demote owners.
+              {t('settings.team.adminDesc')}
             </p>
           </div>
           <div className="rounded-md border border-border p-3 space-y-1.5">
-            <div className="font-semibold text-sm">Staff</div>
+            <div className="font-semibold text-sm">{t('settings.team.staffTitle')}</div>
             <p className="text-muted-foreground leading-relaxed">
-              Read catalog and operational data, adjust stock counts, fulfill/cancel orders, and confirm COD cash collection. Cannot modify store settings, domains, or team.
+              {t('settings.team.staffDesc')}
             </p>
           </div>
         </CardContent>
@@ -248,9 +250,9 @@ export function TeamPage() {
       <ConfirmActionDialog
         open={Boolean(removeTarget)}
         onOpenChange={(open) => !open && setRemoveTarget(null)}
-        title={`Remove ${removeTarget?.email ?? 'member'}?`}
-        description="They will lose all admin access to this store immediately. Removing the last owner is blocked by the server."
-        confirmLabel="Remove member"
+        title={t('settings.team.removeTitle', { email: removeTarget?.email ?? '' })}
+        description={t('settings.team.removeDesc')}
+        confirmLabel={t('settings.team.removeMemberBtn')}
         busy={removeMutation.isPending}
         onConfirm={() => removeTarget && removeMutation.mutate(removeTarget.user_id)}
       />

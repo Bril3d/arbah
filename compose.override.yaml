@@ -52,6 +52,17 @@ services:
         "mc --config-dir /tmp/mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" && mc --config-dir /tmp/mc mb --ignore-existing \"local/$$S3_BUCKET\" && mc --config-dir /tmp/mc anonymous set none \"local/$$S3_BUCKET\"",
       ]
 
+  mailpit:
+    image: axllent/mailpit:v1.22
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_HTTP_PORT:-8025}:8025"
+    environment:
+      MP_MAX_MESSAGES: 200
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
   api:
     depends_on:
       postgres:
@@ -60,6 +71,8 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     environment:
@@ -78,6 +91,15 @@ services:
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
       S3_USE_PATH_STYLE: "true"
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@arbah.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Arbah}
+      MAIL_BASE_URL: ${MAIL_BASE_URL:-http://localhost:5173}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-none}
     develop:
       watch:
         - action: rebuild
@@ -110,6 +132,15 @@ services:
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
       S3_USE_PATH_STYLE: "true"
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@arbah.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Arbah}
+      MAIL_BASE_URL: ${MAIL_BASE_URL:-http://localhost:5173}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-none}
     develop:
       watch:
         - action: rebuild

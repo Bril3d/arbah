@@ -44,6 +44,7 @@ const showStockBadge = ctx.theme.pages.catalog.settings.show_stock_badge;
   if (section.type === 'category_grid') {
     return (
       <CategoryGridSection
+        ctx={ctx}
         settings={section.settings}
         categories={ctx.categories}
       />
@@ -56,6 +57,7 @@ const showStockBadge = ctx.theme.pages.catalog.settings.show_stock_badge;
         : newestProducts;
     return (
       <FeaturedProductsSection
+        ctx={ctx}
         settings={section.settings}
         products={items}
         storeHasAnyProducts={storeHasAnyProducts}
@@ -69,7 +71,7 @@ const showStockBadge = ctx.theme.pages.catalog.settings.show_stock_badge;
     return <FeatureStripSection settings={section.settings} />;
   }
   if (section.type === 'promo_banner') {
-    return <PromoBannerSection settings={section.settings} />;
+    return <PromoBannerSection ctx={ctx} settings={section.settings} />;
   }
   if (section.type === 'brand_story') {
     return <BrandStorySection settings={section.settings} />;

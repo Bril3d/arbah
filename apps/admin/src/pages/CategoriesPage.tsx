@@ -5,6 +5,7 @@ import { adminApi } from '@/lib/admin-api';
 import { slugify } from '@/lib/format';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import type { Category } from '@/lib/types';
 import { CategoryTranslationsDialog } from '@/components/catalog/CategoryTranslationsDialog';
 import { MediaPickerDialog } from '@/components/themes/MediaPickerDialog';
@@ -35,7 +36,7 @@ import {
 
 export function CategoriesPage() {
   const { store, canManage } = useStoreSession();
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const qc = useQueryClient();
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -69,9 +70,9 @@ export function CategoriesPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'categories'] });
       setDialogOpen(false);
       setEditing(null);
-      setFeedback({ tone: 'success', msg: 'Category saved.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.categories.savedToast') });
     },
-    onError: (err) => setFormError(err instanceof Error ? err.message : 'Unable to save category.'),
+    onError: (err) => setFormError(localizeApiError(err, t, 'commerce.catalog.categories.saveFailed')),
   });
 
   const archiveMutation = useMutation({
@@ -79,11 +80,11 @@ export function CategoriesPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'categories'] });
       setArchiveTarget(null);
-      setFeedback({ tone: 'success', msg: 'Category archived.' });
+      setFeedback({ tone: 'success', msg: t('commerce.catalog.categories.archivedToast') });
     },
     onError: (err) => {
       setArchiveTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Unable to archive category.' });
+      setFeedback({ tone: 'error', msg: localizeApiError(err, t, 'commerce.catalog.categories.archiveFailed') });
     },
   });
 
@@ -150,7 +151,7 @@ export function CategoriesPage() {
     e.preventDefault();
     setFormError('');
     if (!name.trim() || !slug.trim()) {
-      setFormError('Name and slug are required.');
+      setFormError(t('commerce.catalog.categories.nameSlugRequired'));
       return;
     }
 
@@ -191,13 +192,13 @@ export function CategoriesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Categories"
-        description="Organize your storefront navigation hierarchy, parent-child groups, and display order."
+        title={t('commerce.catalog.categories.title')}
+        description={t('commerce.catalog.categories.subtitleFull')}
         actions={
           canManage ? (
             <Button size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" />
-              New category
+              {t('commerce.catalog.categories.newCategory')}
             </Button>
           ) : undefined
         }
@@ -208,16 +209,16 @@ export function CategoriesPage() {
       {query.isLoading ? (
         <LoadingRows rows={5} />
       ) : query.isError ? (
-        <InlineBanner tone="error" message={query.error instanceof Error ? query.error.message : 'Unable to load categories.'} />
+        <InlineBanner tone="error" message={localizeApiError(query.error, t, 'commerce.catalog.categories.loadFailed')} />
       ) : ordered.length === 0 ? (
         <EmptyState
-          title="No categories yet"
-          description="Create categories to group products and expose clean collection links on the storefront."
+          title={t('commerce.catalog.categories.emptyTitle')}
+          description={t('commerce.catalog.categories.emptyDesc')}
           action={
             canManage ? (
               <Button size="sm" onClick={openCreate}>
                 <Plus className="h-4 w-4" />
-                Create category
+                {t('commerce.catalog.categories.createCategory')}
               </Button>
             ) : undefined
           }
@@ -227,12 +228,12 @@ export function CategoriesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Category</TableHead>
-                <TableHead>Parent</TableHead>
-                <TableHead>Slug</TableHead>
-                <TableHead>Sort</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-end">Actions</TableHead>
+                <TableHead>{t('commerce.catalog.categories.colCategory')}</TableHead>
+                <TableHead>{t('commerce.catalog.categories.colParent')}</TableHead>
+                <TableHead>{t('commerce.catalog.categories.colSlug')}</TableHead>
+                <TableHead>{t('commerce.catalog.categories.colSort')}</TableHead>
+                <TableHead>{t('commerce.catalog.categories.colStatus')}</TableHead>
+                <TableHead className="text-end">{t('commerce.catalog.categories.colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -257,13 +258,17 @@ export function CategoriesPage() {
                     </div>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {category.parent_id ? categoryById.get(category.parent_id)?.name ?? 'Parent' : 'Top level'}
+                    {category.parent_id
+                      ? categoryById.get(category.parent_id)?.name ?? t('commerce.catalog.categories.parentFallback')
+                      : t('commerce.catalog.categories.topLevel')}
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">/{category.slug}</TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    <bdi dir="ltr">/{category.slug}</bdi>
+                  </TableCell>
                   <TableCell className="tabular-nums text-xs">{category.sort_order}</TableCell>
                   <TableCell>
                     <Badge variant={category.is_active ? 'success' : 'outline'}>
-                      {category.is_active ? 'Active' : 'Inactive'}
+                      {category.is_active ? t('common.states.active') : t('common.states.inactive')}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-end">
@@ -285,7 +290,7 @@ export function CategoriesPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              aria-label={`Archive ${category.name}`}
+                              aria-label={t('commerce.catalog.categories.archiveAria', { name: category.name })}
                               onClick={() => setArchiveTarget(category)}
                             >
                               <Archive className="h-3.5 w-3.5 text-muted-foreground" />
@@ -305,15 +310,19 @@ export function CategoriesPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editing ? `Edit ${editing.name}` : 'New category'}</DialogTitle>
-            <DialogDescription>Slugs are unique within this store. Circular parent links are rejected by the API.</DialogDescription>
+            <DialogTitle>
+              {editing
+                ? t('commerce.catalog.categories.editTitle', { name: editing.name })
+                : t('commerce.catalog.categories.newCategory')}
+            </DialogTitle>
+            <DialogDescription>{t('commerce.catalog.categories.dialogDesc')}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             {formError && <InlineBanner tone="error" message={formError} />}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cat-name">Name</Label>
+                <Label htmlFor="cat-name">{t('commerce.catalog.categories.nameLabel')}</Label>
                 <Input
                   id="cat-name"
                   required
@@ -325,9 +334,10 @@ export function CategoriesPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cat-slug">Slug</Label>
+                <Label htmlFor="cat-slug">{t('commerce.catalog.categories.colSlug')}</Label>
                 <Input
                   id="cat-slug"
+                  dir="ltr"
                   required
                   className="font-mono text-xs"
                   value={slug}
@@ -341,13 +351,13 @@ export function CategoriesPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cat-parent">Parent category</Label>
-                <Select value={parentId} onValueChange={setParentId}>
+                <Label htmlFor="cat-parent">{t('commerce.catalog.categories.parent')}</Label>
+                <Select dir={dir} value={parentId} onValueChange={setParentId}>
                   <SelectTrigger id="cat-parent">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">None (top level)</SelectItem>
+                    <SelectItem value="none">{t('commerce.catalog.categories.noneTopLevel')}</SelectItem>
                     {categories
                       .filter((c) => c.id !== editing?.id)
                       .map((c) => (
@@ -359,10 +369,11 @@ export function CategoriesPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cat-sort">Sort order</Label>
+                <Label htmlFor="cat-sort">{t('commerce.catalog.categories.sortOrder')}</Label>
                 <Input
                   id="cat-sort"
                   type="number"
+                  dir="ltr"
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value)}
                 />
@@ -370,7 +381,7 @@ export function CategoriesPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="cat-desc">Description</Label>
+              <Label htmlFor="cat-desc">{t('commerce.catalog.categories.descriptionLabel')}</Label>
               <Textarea
                 id="cat-desc"
                 rows={2}
@@ -380,24 +391,24 @@ export function CategoriesPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="cat-img">Category image (optional)</Label>
+              <Label htmlFor="cat-img">{t('commerce.catalog.categories.imageOptional')}</Label>
               {imageUrl.trim() && (
                 <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
                   <div className="h-14 w-20 rounded border border-border bg-muted overflow-hidden shrink-0">
                     <img
                       src={imageUrl.trim()}
-                      alt={name || 'Category preview'}
+                      alt={name || t('commerce.catalog.categories.previewAlt')}
                       className="h-full w-full object-cover"
                     />
                   </div>
-                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono">
+                  <div className="min-w-0 flex-1 text-xs text-muted-foreground truncate font-mono" dir="ltr">
                     {imageUrl.trim()}
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label="Clear category image"
+                    aria-label={t('commerce.catalog.categories.clearImageAria')}
                     onClick={() => setImageUrl('')}
                   >
                     <X className="h-3.5 w-3.5" />
@@ -407,10 +418,11 @@ export function CategoriesPage() {
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   id="cat-img"
+                  dir="ltr"
                   className="font-mono text-xs flex-1"
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://... or choose from Media Library"
+                  placeholder={t('commerce.catalog.categories.imagePlaceholder')}
                 />
                 <Button
                   type="button"
@@ -420,22 +432,22 @@ export function CategoriesPage() {
                   onClick={() => setMediaPickerOpen(true)}
                 >
                   <ImageIcon className="h-3.5 w-3.5" />
-                  {imageUrl.trim() ? 'Replace image' : 'Choose from media'}
+                  {imageUrl.trim() ? t('commerce.catalog.categories.replaceImage') : t('commerce.catalog.categories.chooseFromMedia')}
                 </Button>
               </div>
             </div>
 
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <Switch checked={isActive} onCheckedChange={setIsActive} />
-              Visible on storefront
+              {t('commerce.catalog.categories.visibleOnStorefront')}
             </label>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={saveMutation.isPending}>
-                {saveMutation.isPending ? 'Saving…' : 'Save category'}
+                {saveMutation.isPending ? t('common.actions.saving') : t('commerce.catalog.categories.saveCategory')}
               </Button>
             </DialogFooter>
           </form>
@@ -445,9 +457,9 @@ export function CategoriesPage() {
       <ConfirmActionDialog
         open={Boolean(archiveTarget)}
         onOpenChange={(open) => !open && setArchiveTarget(null)}
-        title={`Archive ${archiveTarget?.name ?? 'category'}?`}
-        description="This sets the category inactive so it is hidden from public catalog listings."
-        confirmLabel="Archive category"
+        title={t('commerce.catalog.categories.archiveConfirmTitle', { name: archiveTarget?.name ?? 'category' })}
+        description={t('commerce.catalog.categories.archiveConfirmDesc')}
+        confirmLabel={t('commerce.catalog.categories.archiveConfirmBtn')}
         busy={archiveMutation.isPending}
         onConfirm={() => archiveTarget && archiveMutation.mutate(archiveTarget.id)}
       />
@@ -456,8 +468,8 @@ export function CategoriesPage() {
         open={mediaPickerOpen}
         onOpenChange={setMediaPickerOpen}
         storeId={store.id}
-        title="Choose category image"
-        description="Select a ready image from this store’s Media Library."
+        title={t('commerce.catalog.categories.pickerTitle')}
+        description={t('commerce.catalog.categories.pickerDesc')}
         selectedUrl={imageUrl.trim() || null}
         onSelect={(asset) => {
           if (asset.url) setImageUrl(asset.url);

@@ -1,69 +1,87 @@
 ---
 import ResponsiveImage from '@/components/ResponsiveImage.astro';
 import type { PromoBannerSettings } from '@/lib/section-registry';
-import { resolveMotoPromoImage } from '../demo-media';
+import type { StorefrontContext } from '@/lib/store-context';
+import { buildUnsplashUrl, MOTO_DEMO_ASSETS, resolveMotoPromoImage } from '../demo-media';
 
 interface Props {
+  ctx: StorefrontContext;
   settings: PromoBannerSettings;
 }
 
-const { settings } = Astro.props;
+const { ctx, settings } = Astro.props;
 const demoPromo = resolveMotoPromoImage(settings.title, settings.title);
+const img1 = demoPromo?.src || (MOTO_DEMO_ASSETS['moto-hero-custom'] ? buildUnsplashUrl(MOTO_DEMO_ASSETS['moto-hero-custom'].photoId, 800, 600, 80) : null);
+const img2 = MOTO_DEMO_ASSETS['moto-cat-helmets'] ? buildUnsplashUrl(MOTO_DEMO_ASSETS['moto-cat-helmets'].photoId, 800, 600, 80) : null;
+const img3 = MOTO_DEMO_ASSETS['moto-cat-gear'] ? buildUnsplashUrl(MOTO_DEMO_ASSETS['moto-cat-gear'].photoId, 800, 600, 80) : null;
 
-const boxClass =
-  settings.tone === 'dark'
-    ? 'bg-header text-header-ink border border-hairline'
-    : settings.tone === 'surface'
-      ? 'bg-surface text-ink border border-hairline'
-      : 'bg-accent text-accent-ink border border-transparent';
-
-const buttonClass =
-  settings.tone === 'accent'
-    ? 'bg-surface text-ink hover:opacity-90'
-    : 'bg-accent text-accent-ink hover:opacity-90';
+const tiles = [
+  {
+    title: settings.title,
+    sub: settings.description,
+    cta: settings.cta_label,
+    href: settings.cta_href || '/products',
+    img: img1,
+  },
+  {
+    title: ctx.locale === 'ar' ? 'الحماية والأناقة معًا' : ctx.locale === 'fr' ? 'Sécurité & style sur route' : 'Safety Looks Good On You',
+    sub: ctx.locale === 'ar' ? 'خوذات ومعدات معتمدة لكل رحلة' : ctx.locale === 'fr' ? 'Casques et équipements homologués' : 'Certified helmets & protective gear',
+    cta: ctx.locale === 'ar' ? 'تسوّق الخوذات' : ctx.locale === 'fr' ? 'Voir les casques' : 'Shop Safety Gear',
+    href: '/categories/helmets',
+    img: img2,
+  },
+  {
+    title: ctx.locale === 'ar' ? 'معدات الصيانة الحضرية' : ctx.locale === 'fr' ? 'Équipement urbain complet' : 'Built For City & Track',
+    sub: ctx.locale === 'ar' ? 'قطع دقيقة ومتوفرة في المخزون' : ctx.locale === 'fr' ? 'Pièces et accessoires en stock' : 'Performance gear ready to ship',
+    cta: ctx.locale === 'ar' ? 'استعرض الكتالوج' : ctx.locale === 'fr' ? 'Explorer' : 'Explore Gear',
+    href: '/products',
+    img: img3,
+  },
+];
 ---
 
-<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-  <div class={`${boxClass} overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch card-radius`}>
-    <div class={`${demoPromo ? 'lg:col-span-7' : 'lg:col-span-12'} p-6 sm:p-10 flex flex-col justify-center gap-4`}>
-      {settings.label && (
-        <div class="text-xs font-semibold opacity-85">{settings.label}</div>
-      )}
-      <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
-        {settings.title}
-      </h2>
-      {settings.description && (
-        <p class="text-sm sm:text-base opacity-90 max-w-[58ch] leading-relaxed">
-          {settings.description}
-        </p>
-      )}
-      {settings.cta_label && settings.cta_href && (
-        <div class="pt-1">
-          <a
-            href={settings.cta_href}
-            class={`inline-block px-6 py-3 text-sm font-semibold control-radius transition-opacity ${buttonClass}`}
-          >
-            {settings.cta_label}
-          </a>
-        </div>
-      )}
-    </div>
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+    {tiles.map((tile) => (
+      <a
+        href={ctx.localeHref(tile.href)}
+        class="group relative min-h-[250px] sm:min-h-[270px] rounded-2xl overflow-hidden bg-highlight text-white flex flex-col justify-between p-6 shadow-sm"
+      >
+        {tile.img && (
+          <ResponsiveImage
+            src={tile.img}
+            alt={tile.title}
+            width={800}
+            height={600}
+            preferredWidth={700}
+            loading="lazy"
+            decoding="async"
+            class="absolute inset-0 w-full h-full object-cover opacity-75 transition-transform duration-500 group-hover:scale-[1.06]"
+          />
+        )}
+        <div
+          class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-highlight/92 via-highlight/68 to-highlight/20"
+          aria-hidden="true"
+        ></div>
 
-    {demoPromo && (
-      <div class="lg:col-span-5 aspect-[16/10] lg:aspect-auto lg:min-h-[260px] bg-header overflow-hidden border-t lg:border-t-0 lg:border-s border-white/15">
-        <ResponsiveImage
-          src={demoPromo.src}
-          alt={demoPromo.alt}
-          variants={demoPromo.variants}
-          width={demoPromo.width}
-          height={demoPromo.height}
-          sizes="(max-width: 1024px) 100vw, 42vw"
-          preferredWidth={800}
-          loading="lazy"
-          decoding="async"
-          class="w-full h-full object-cover"
-        />
-      </div>
-    )}
+        <div class="relative z-10 space-y-2 max-w-[240px]">
+          <h3 class="font-display text-2xl sm:text-[26px] font-extrabold uppercase leading-[1.04] tracking-tight text-white">
+            {tile.title}
+          </h3>
+          {tile.sub && (
+            <p class="text-xs sm:text-[13px] text-white/80 leading-snug line-clamp-2">
+              {tile.sub}
+            </p>
+          )}
+        </div>
+
+        <div class="relative z-10 pt-3">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-accent text-accent-ink px-4 py-2 text-xs font-bold transition-transform group-hover:translate-x-0.5">
+            <span>{tile.cta}</span>
+            <span class="rtl-flip" aria-hidden="true">→</span>
+          </span>
+        </div>
+      </a>
+    ))}
   </div>
 </section>

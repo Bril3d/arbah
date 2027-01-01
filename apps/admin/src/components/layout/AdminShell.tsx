@@ -26,6 +26,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
+import { EmailVerificationBanner } from '@/components/shared/EmailVerificationBanner';
 import { LanguageSelector } from '@/components/shared/LanguageSelector';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -124,29 +125,46 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-60">
-            <DropdownMenuLabel>{t('common.nav.storesInTenant')}</DropdownMenuLabel>
-            {tenantStores.map((st) => (
-              <DropdownMenuItem
-                key={st.id}
-                onSelect={() => {
-                  setMobileOpen(false);
-                  void navigate({ to: '/stores/$storeId', params: { storeId: st.id } });
-                }}
-              >
-                <span className="flex-1 truncate">{st.name}</span>
-                {st.id === store.id && <Check className="h-3.5 w-3.5 text-primary" />}
-              </DropdownMenuItem>
-            ))}
+          <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuLabel>{t('common.auth.yourStores')}</DropdownMenuLabel>
+            {tenantStores.map((st) => {
+              const suspended = st.status !== 'active' || st.tenant_status !== 'active';
+              return (
+                <DropdownMenuItem
+                  key={st.id}
+                  onSelect={() => {
+                    setMobileOpen(false);
+                    void navigate({ to: '/stores/$storeId', params: { storeId: st.id } });
+                  }}
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-medium truncate">{st.name}</div>
+                    <div className="text-[10px] text-muted-foreground truncate">
+                      {st.tenant_name} · <span>{t(`common.roles.${st.role}`)}</span>
+                      {suspended ? ` · ${t('common.auth.suspendedBadge')}` : ''}
+                    </div>
+                  </div>
+                  {st.id === store.id && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                </DropdownMenuItem>
+              );
+            })}
             <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                setMobileOpen(false);
+                void navigate({ to: '/stores', search: { tab: 'create' } });
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t('common.auth.createAnotherStore')}</span>
+            </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
                 setMobileOpen(false);
                 void navigate({ to: '/stores' });
               }}
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('common.nav.allOrCreateStore')}</span>
+              <span className="ps-5 text-xs text-muted-foreground">{t('common.auth.viewAllStores')}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -265,6 +283,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-4 w-4" />
             </Button>
             <div className="flex items-center gap-2 min-w-0">
+              <img
+                src="/favicon.svg"
+                alt=""
+                width="24"
+                height="24"
+                className="h-6 w-6 shrink-0 rounded-[5px]"
+              />
               <span className="text-sm font-semibold tracking-tight text-foreground">{t('common.brand.name')}</span>
               <span className="text-muted-foreground">/</span>
               <span className="text-sm text-muted-foreground truncate">{store.name}</span>
@@ -283,6 +308,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main id="admin-main" className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto">
+          <EmailVerificationBanner />
           {children}
         </main>
       </div>

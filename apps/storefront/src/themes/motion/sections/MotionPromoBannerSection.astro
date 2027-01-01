@@ -1,0 +1,46 @@
+---
+import type { PromoBannerSettings } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+  settings: PromoBannerSettings;
+}
+
+const { ctx, settings } = Astro.props;
+---
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12" data-motion-reveal>
+  <div class="relative overflow-hidden bg-header text-header-ink border border-current/12 grid grid-cols-1 lg:grid-cols-12 items-center">
+    <div class="lg:col-span-6 p-7 sm:p-10 lg:p-12 space-y-4 relative z-10">
+      {settings.label && (
+        <span class="inline-block bg-accent text-accent-ink px-2.5 py-0.5 text-[10px] font-black uppercase tracking-[0.14em]">
+          {settings.label}
+        </span>
+      )}
+      <h2 class="font-display text-4xl sm:text-5xl font-black uppercase leading-[0.94] tracking-wide">
+        {settings.title}
+      </h2>
+      <p class="text-sm text-header-ink/75 leading-relaxed max-w-[42ch]">{settings.description}</p>
+      <div class="pt-1">
+        <a
+          href={ctx.localeHref(settings.cta_href || '/products')}
+          class="inline-flex items-center gap-2 bg-accent text-accent-ink px-6 py-3 text-xs font-black uppercase tracking-[0.12em] hover:opacity-90 transition-opacity"
+        >
+          <span>{settings.cta_label}</span>
+          <span class="rtl-flip">→</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="lg:col-span-6 relative min-h-[240px] lg:min-h-[300px]">
+      <img
+        src="https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1200&q=80"
+        alt={settings.title}
+        loading="lazy"
+        class="w-full h-full object-cover opacity-85"
+      />
+      <div class="hidden lg:block absolute inset-y-0 start-0 w-28 bg-gradient-to-r rtl:bg-gradient-to-l from-header to-transparent" aria-hidden="true"></div>
+    </div>
+  </div>
+</section>

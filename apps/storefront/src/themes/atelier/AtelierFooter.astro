@@ -1,0 +1,76 @@
+---
+import type { StorefrontContext } from '@/lib/store-context';
+
+interface Props {
+  ctx: StorefrontContext;
+}
+
+const { ctx } = Astro.props;
+const { t, localeHref } = ctx;
+const year = new Date().getUTCFullYear();
+const shopCats = ctx.categories.slice(0, 5);
+const subtitleHint =
+  ctx.locale === 'ar' ? 'عناية وجمال' : ctx.locale === 'fr' ? 'SOINS & BEAUTÉ' : 'SKINCARE';
+const codLabel =
+  ctx.locale === 'ar' ? 'الدفع عند الاستلام' : ctx.locale === 'fr' ? 'Paiement à la livraison' : 'Cash on Delivery';
+const shopHeading = ctx.locale === 'ar' ? 'المتجر' : ctx.locale === 'fr' ? 'Boutique' : 'Shop';
+const supportHeading = ctx.locale === 'ar' ? 'المساعدة' : ctx.locale === 'fr' ? 'Service client' : 'Help';
+const payHeading = ctx.locale === 'ar' ? 'الدفع' : ctx.locale === 'fr' ? 'Paiement' : 'Payment';
+---
+
+<footer class="bg-ink text-canvas mt-auto">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10">
+      <div class="lg:col-span-4 space-y-4">
+        <a href={localeHref('/')} class="inline-flex flex-col leading-none">
+          <span class="font-display text-2xl font-medium uppercase tracking-[0.16em] text-canvas">
+            {ctx.theme.brandName}
+          </span>
+          <span class="text-[9px] font-medium tracking-[0.34em] text-canvas/55 uppercase mt-1">
+            {subtitleHint}
+          </span>
+        </a>
+        <p class="text-sm text-canvas/70 leading-relaxed max-w-[34ch]">{ctx.theme.tagline}</p>
+        {ctx.theme.footer.support_note && (
+          <p class="text-xs text-canvas/55">{ctx.theme.footer.support_note}</p>
+        )}
+      </div>
+
+      <div class="lg:col-span-3 space-y-3">
+        <h3 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-canvas/55">{shopHeading}</h3>
+        <ul class="space-y-2.5 text-sm text-canvas/80">
+          <li><a href={localeHref('/products')} class="hover:text-canvas transition-colors">{t('common.allProducts')}</a></li>
+          <li><a href={localeHref('/products?sort=newest')} class="hover:text-canvas transition-colors">{t('nav.newIn')}</a></li>
+          {shopCats.map((cat) => (
+            <li><a href={localeHref(`/categories/${encodeURIComponent(cat.slug)}`)} class="hover:text-canvas transition-colors">{cat.name}</a></li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="lg:col-span-3 space-y-3">
+        <h3 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-canvas/55">{supportHeading}</h3>
+        <ul class="space-y-2.5 text-sm text-canvas/80">
+          <li><a href={localeHref('/orders/lookup')} class="hover:text-canvas transition-colors">{t('nav.trackOrder')}</a></li>
+          <li><a href={localeHref('/cart')} class="hover:text-canvas transition-colors">{t('nav.cart')}</a></li>
+          <li><a href={localeHref('/checkout')} class="hover:text-canvas transition-colors">{t('nav.checkout')}</a></li>
+        </ul>
+      </div>
+
+      <div class="lg:col-span-2 space-y-3">
+        <h3 class="text-[11px] font-semibold uppercase tracking-[0.16em] text-canvas/55">{payHeading}</h3>
+        <div class="inline-flex items-center gap-2 rounded-full border border-canvas/20 bg-canvas/10 px-3.5 py-2 text-xs font-medium text-canvas">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>
+          <span>{codLabel}</span>
+        </div>
+        {ctx.theme.footer.show_store_meta && (
+          <p class="text-xs text-canvas/50 pt-1 tabular-nums">{ctx.store.currency_code} · {ctx.store.time_zone}</p>
+        )}
+      </div>
+    </div>
+
+    <div class="mt-12 pt-6 border-t border-canvas/12 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-canvas/55">
+      <p>© {year} {ctx.theme.brandName}. {t('footer.allRightsReserved')}</p>
+      <p class="uppercase tracking-[0.2em] text-[10px] font-semibold text-canvas/45">Arbah</p>
+    </div>
+  </div>
+</footer>

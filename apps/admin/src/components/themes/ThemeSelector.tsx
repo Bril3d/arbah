@@ -1,137 +1,33 @@
 import { Check, Lock } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import type { StoreThemeConfig, ThemeKey, ThemeMetadata } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
-function ThemeSchematicSvg({ themeKey }: { themeKey: ThemeKey }) {
-  if (themeKey === 'moto') {
-    return (
-      <svg
-        viewBox="0 0 240 132"
-        className="w-full h-full"
-        role="img"
-        aria-label="Moto Flagship layout schematic"
-      >
-        <rect width="240" height="132" fill="#F4F5F6" />
-        {/* Dark Pitwall Header */}
-        <rect width="240" height="22" fill="#14181F" />
-        <rect x="10" y="7" width="38" height="8" rx="1" fill="#FFFFFF" />
-        <rect x="64" y="6" width="88" height="10" rx="1.5" fill="#2A323F" />
-        <rect x="196" y="7" width="34" height="8" rx="1" fill="#C83E1D" />
-        {/* Split Hero */}
-        <rect x="10" y="30" width="128" height="44" rx="2" fill="#FFFFFF" stroke="#D2D7DF" strokeWidth="1" />
-        <rect x="18" y="38" width="92" height="7" rx="1" fill="#14181F" />
-        <rect x="18" y="49" width="76" height="4" rx="1" fill="#4A5568" />
-        <rect x="18" y="59" width="38" height="9" rx="1.5" fill="#C83E1D" />
-        <rect x="60" y="59" width="32" height="9" rx="1.5" fill="#E8EBEE" />
-        <rect x="144" y="30" width="86" height="44" rx="2" fill="#E8EBEE" stroke="#D2D7DF" strokeWidth="1" />
-        <line x1="154" y1="62" x2="220" y2="42" stroke="#1E3A5F" strokeWidth="2" />
-        <circle cx="164" cy="59" r="6" fill="none" stroke="#14181F" strokeWidth="1.5" />
-        <circle cx="210" cy="49" r="6" fill="none" stroke="#14181F" strokeWidth="1.5" />
-        {/* Machined 3-col product grid */}
-        <rect x="10" y="82" width="69" height="40" rx="2" fill="#FFFFFF" stroke="#D2D7DF" strokeWidth="1" />
-        <rect x="15" y="86" width="59" height="18" rx="1" fill="#E8EBEE" />
-        <rect x="15" y="108" width="42" height="4" rx="1" fill="#14181F" />
-        <rect x="15" y="114" width="22" height="4" rx="1" fill="#C83E1D" />
+const THEME_PREVIEW_IMAGES: Record<ThemeKey, string> = {
+  moto: '/images/themes/moto.webp',
+  pulse: '/images/themes/pulse.webp',
+  volt: '/images/themes/volt.webp',
+  atelier: '/images/themes/atelier.webp',
+  maison: '/images/themes/maison.webp',
+  motion: '/images/themes/motion.webp',
+};
 
-        <rect x="85" y="82" width="69" height="40" rx="2" fill="#FFFFFF" stroke="#D2D7DF" strokeWidth="1" />
-        <rect x="90" y="86" width="59" height="18" rx="1" fill="#E8EBEE" />
-        <rect x="90" y="108" width="42" height="4" rx="1" fill="#14181F" />
-        <rect x="90" y="114" width="22" height="4" rx="1" fill="#C83E1D" />
-
-        <rect x="160" y="82" width="70" height="40" rx="2" fill="#FFFFFF" stroke="#D2D7DF" strokeWidth="1" />
-        <rect x="165" y="86" width="60" height="18" rx="1" fill="#E8EBEE" />
-        <rect x="165" y="108" width="42" height="4" rx="1" fill="#14181F" />
-        <rect x="165" y="114" width="22" height="4" rx="1" fill="#C83E1D" />
-      </svg>
-    );
-  }
-
-  if (themeKey === 'pulse') {
-    return (
-      <svg
-        viewBox="0 0 240 132"
-        className="w-full h-full"
-        role="img"
-        aria-label="Pulse Streetwear layout schematic"
-      >
-        <rect width="240" height="132" fill="#FFFFFF" />
-        {/* Black bar + acid lime announcement */}
-        <rect width="240" height="7" fill="#000000" />
-        <rect x="76" y="2.5" width="88" height="2" fill="#D4F500" />
-        <rect y="7" width="240" height="15" fill="#000000" />
-        <rect x="10" y="11" width="32" height="7" fill="#FFFFFF" />
-        <rect x="218" y="10" width="12" height="8" fill="#D4F500" />
-        {/* Split Hero */}
-        <rect x="0" y="22" width="112" height="46" fill="#000000" />
-        <rect x="10" y="28" width="28" height="5" fill="#D4F500" />
-        <rect x="10" y="37" width="76" height="8" fill="#FFFFFF" />
-        <rect x="10" y="47" width="58" height="6" fill="#FFFFFF" />
-        <rect x="10" y="57" width="44" height="6" fill="#D4F500" />
-        <rect x="112" y="22" width="128" height="46" fill="#D4D4D8" />
-        <circle cx="204" cy="40" r="10" fill="#FFFFFF" fillOpacity="0.85" />
-        {/* Drop bar */}
-        <rect x="10" y="73" width="66" height="16" fill="#000000" />
-        <rect x="16" y="79" width="40" height="4" fill="#D4F500" />
-        <rect x="82" y="73" width="148" height="16" fill="#D4F500" />
-        <rect x="184" y="77" width="38" height="8" fill="#000000" />
-        {/* 5-col portrait collections */}
-        <rect x="10" y="95" width="41" height="31" fill="#18181B" />
-        <rect x="55" y="95" width="41" height="31" fill="#27272A" />
-        <rect x="100" y="95" width="41" height="31" fill="#3F3F46" />
-        <rect x="145" y="95" width="41" height="31" fill="#27272A" />
-        <rect x="190" y="95" width="40" height="31" fill="#18181B" />
-      </svg>
-    );
-  }
-
-  if (themeKey === 'atelier') {
-    return (
-      <svg
-        viewBox="0 0 240 132"
-        className="w-full h-full"
-        role="img"
-        aria-label="Atelier layout schematic"
-      >
-        <rect width="240" height="132" fill="#FAF8F4" />
-        <rect width="240" height="18" fill="#FFFFFF" />
-        <line x1="0" y1="18" x2="240" y2="18" stroke="#E5E0D8" strokeWidth="1" />
-        <rect x="96" y="6" width="48" height="6" rx="1" fill="#1C1917" />
-        {/* Editorial Hero */}
-        <rect x="14" y="26" width="212" height="42" rx="4" fill="#EFECE6" />
-        <rect x="74" y="39" width="92" height="7" rx="1" fill="#1C1917" />
-        <rect x="94" y="51" width="52" height="8" rx="4" fill="#1C1917" />
-        {/* Tall portrait cards */}
-        <rect x="14" y="76" width="48" height="48" rx="3" fill="#FFFFFF" stroke="#E5E0D8" />
-        <rect x="69" y="76" width="48" height="48" rx="3" fill="#FFFFFF" stroke="#E5E0D8" />
-        <rect x="124" y="76" width="48" height="48" rx="3" fill="#FFFFFF" stroke="#E5E0D8" />
-        <rect x="179" y="76" width="47" height="48" rx="3" fill="#FFFFFF" stroke="#E5E0D8" />
-      </svg>
-    );
-  }
-
+function ThemePreviewImage({ themeKey, name }: { themeKey: ThemeKey; name: string }) {
+  const { t } = useI18n();
+  const src = THEME_PREVIEW_IMAGES[themeKey];
   return (
-    <svg
-      viewBox="0 0 240 132"
-      className="w-full h-full"
-      role="img"
-      aria-label="Maison layout schematic"
-    >
-      <rect width="240" height="132" fill="#F2EFEA" />
-      <rect width="240" height="18" fill="#F2EFEA" />
-      <line x1="0" y1="18" x2="240" y2="18" stroke="#D9D3C7" strokeWidth="1" />
-      <rect x="14" y="6" width="42" height="6" rx="1" fill="#292524" />
-      {/* Asymmetric architectural showcase */}
-      <rect x="14" y="26" width="136" height="50" rx="2" fill="#E3DDD2" />
-      <rect x="158" y="26" width="68" height="50" rx="2" fill="#FFFFFF" stroke="#D9D3C7" />
-      <rect x="166" y="36" width="44" height="6" rx="1" fill="#292524" />
-      <rect x="166" y="47" width="52" height="4" rx="1" fill="#78716C" />
-      <rect x="166" y="58" width="32" height="8" rx="2" fill="#57534E" />
-      <rect x="14" y="84" width="102" height="38" rx="2" fill="#FFFFFF" stroke="#D9D3C7" />
-      <rect x="124" y="84" width="102" height="38" rx="2" fill="#FFFFFF" stroke="#D9D3C7" />
-    </svg>
+    <img
+      src={src}
+      alt={t('settings.themes.previewAlt', { name })}
+      width={960}
+      height={528}
+      loading="lazy"
+      decoding="async"
+      className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+    />
   );
 }
 
@@ -150,15 +46,16 @@ export function ThemeSelector({
   busy: boolean;
   onSwitchTheme: (themeKey: ThemeKey) => void;
 }) {
+  const { t } = useI18n();
   const configByKey = new Map(configs.map((c) => [c.theme_key, c]));
 
   return (
-    <section aria-label="Theme selector" className="space-y-3">
+    <section aria-label={t('settings.themes.selectorAria')} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Storefront themes</h2>
+          <h2 className="text-sm font-semibold text-foreground">{t('settings.themes.selectorTitle')}</h2>
           <p className="text-xs text-muted-foreground">
-            Switching themes preserves per-theme configurations non-destructively.
+            {t('settings.themes.selectorDesc')}
           </p>
         </div>
       </div>
@@ -175,13 +72,13 @@ export function ThemeSelector({
             <Card
               key={meta.key}
               className={cn(
-                'overflow-hidden flex flex-col transition-colors',
+                'group overflow-hidden flex flex-col transition-colors',
                 isActive && 'border-primary ring-1 ring-primary/30',
                 isPlanned && 'opacity-85',
               )}
             >
               <div className="aspect-[240/132] border-b border-border bg-muted overflow-hidden relative">
-                <ThemeSchematicSvg themeKey={meta.key} />
+                <ThemePreviewImage themeKey={meta.key} name={meta.name} />
                 <div className="absolute top-2 end-2 flex flex-wrap gap-1 justify-end">
                   <Badge variant="outline" className="bg-card/90 text-[10px] font-mono">
                     v{meta.version}
@@ -193,24 +90,24 @@ export function ThemeSelector({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-semibold text-foreground">{meta.name}</span>
-                    {isActive && <Badge variant="default">Active</Badge>}
-                    {isPlanned && <Badge variant="secondary">Planned</Badge>}
-                    {!isPlanned && isPublished && <Badge variant="success">Published</Badge>}
-                    {!isPlanned && hasDraftChanges && <Badge variant="warning">Draft</Badge>}
+                    {isActive && <Badge variant="default">{t('settings.themes.activeBadge')}</Badge>}
+                    {isPlanned && <Badge variant="secondary">{t('settings.themes.plannedBadgeShort')}</Badge>}
+                    {!isPlanned && isPublished && <Badge variant="success">{t('common.states.published')}</Badge>}
+                    {!isPlanned && hasDraftChanges && <Badge variant="warning">{t('common.states.draft')}</Badge>}
                   </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">{meta.description}</p>
+                  <p className="text-xs text-muted-foreground leading-relaxed" dir="auto">{meta.description}</p>
                 </div>
 
                 <div className="pt-1 flex items-center justify-between gap-2">
                   {isPlanned ? (
                     <Button type="button" size="sm" variant="outline" disabled className="w-full">
                       <Lock className="h-3.5 w-3.5" />
-                      Coming soon
+                      {t('settings.themes.plannedBadge')}
                     </Button>
                   ) : isActive ? (
                     <Button type="button" size="sm" variant="secondary" disabled className="w-full">
                       <Check className="h-3.5 w-3.5" />
-                      Active theme
+                      {t('settings.themes.activeThemeBtn')}
                     </Button>
                   ) : (
                     <Button
@@ -221,7 +118,7 @@ export function ThemeSelector({
                       disabled={!canManage || busy}
                       onClick={() => onSwitchTheme(meta.key)}
                     >
-                      Switch theme
+                      {t('settings.themes.switchTheme')}
                     </Button>
                   )}
                 </div>

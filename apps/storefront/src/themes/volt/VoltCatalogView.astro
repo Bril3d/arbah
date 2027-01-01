@@ -1,0 +1,223 @@
+---
+import {
+  buildPageHref,
+  buildPageWindow,
+  buildPaginationSummary,
+  DEFAULT_CATALOG_PAGE_SIZE,
+} from '@/lib/pagination';
+import type { SanitizedPageSection } from '@/lib/section-registry';
+import type { StorefrontContext } from '@/lib/store-context';
+import type { CatalogPageSettings, PageMeta, PublicCategory, PublicProduct } from '@/lib/types';
+import VoltProductCard from './VoltProductCard.astro';
+import VoltSectionRenderer from './VoltSectionRenderer.astro';
+
+interface Props {
+  ctx: StorefrontContext;
+  heading: string;
+  description?: string;
+  products: PublicProduct[];
+  pagination: PageMeta;
+  categories: PublicCategory[];
+  basePath: string;
+  activeCategorySlug?: string;
+  q: string;
+  sort: string;
+  minPrice: string;
+  maxPrice: string;
+  errorMsg?: string | null;
+  catalogSettings?: CatalogPageSettings;
+  catalogSections?: SanitizedPageSection[];
+}
+
+const {
+  ctx,
+  heading,
+  description,
+  products,
+  pagination,
+  categories,
+  basePath,
+  activeCategorySlug,
+  q,
+  sort,
+  minPrice,
+  maxPrice,
+  errorMsg,
+  catalogSettings = {
+    grid_columns: 4,
+    show_sku_on_cards: true,
+    show_stock_badge: true,
+    show_category_pills: true,
+  },
+  catalogSections = [],
+} = Astro.props;
+
+const limit = Math.max(1, pagination.limit || DEFAULT_CATALOG_PAGE_SIZE);
+const summary = buildPaginationSummary({
+  page: pagination.page || 1,
+  limit,
+  total: pagination.total || 0,
+});
+const pageWindow = buildPageWindow(summary.currentPage, summary.totalPages);
+const queryParams = {
+  q,
+  category: activeCategorySlug && basePath.endsWith('/products') ? activeCategorySlug : undefined,
+  sort,
+  min_price: minPrice,
+  max_price: maxPrice,
+};
+const gridCols =
+  catalogSettings.grid_columns === 3
+    ? 'grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4'
+    : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4';
+const allLabel = ctx.locale === 'ar' ? 'الكل' : ctx.locale === 'fr' ? 'Tous' : 'All';
+const filterApplyLabel = ctx.locale === 'ar' ? 'تطبيق' : ctx.locale === 'fr' ? 'Appliquer' : 'Apply';
+const clearLabel = ctx.locale === 'ar' ? 'مسح التصفية' : ctx.locale === 'fr' ? 'Réinitialiser' : 'Clear filters';
+const itemsWord = ctx.locale === 'ar' ? 'منتج' : ctx.locale === 'fr' ? 'articles' : 'items';
+---
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+  <!-- Rounded obsidian-violet collection banner -->
+  <div class="rounded-[22px] bg-highlight text-white px-6 sm:px-10 py-8 sm:py-10 relative overflow-hidden">
+    <div class="absolute -top-20 -end-16 w-64 h-64 rounded-full bg-accent/30 blur-3xl pointer-events-none" aria-hidden="true"></div>
+    <div class="relative z-10 flex flex-wrap items-end justify-between gap-4">
+      <div class="space-y-2 max-w-2xl">
+        <span class="inline-block rounded-full bg-accent/20 text-white/90 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em]">
+          {ctx.theme.brandName}
+        </span>
+        <h1 class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight">{heading}</h1>
+        {description && <p class="text-sm text-white/75 leading-relaxed">{description}</p>}
+      </div>
+      <span class="text-xs font-semibold text-white/65 tabular-nums">
+        {summary.total} {itemsWord}
+      </span>
+    </div>
+  </div>
+
+  <!-- Category pills + compact filter/sort bar -->
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    {catalogSettings.show_category_pills && categories.length > 0 && (
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <a
+          href={ctx.localeHref('/products')}
+          class={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
+            !activeCategorySlug
+              ? 'bg-accent text-accent-ink'
+              : 'bg-muted text-ink hover:bg-accent/12 hover:text-accent'
+          }`}
+        >
+          {allLabel}
+        </a>
+        {categories.map((cat) => {
+          const active = activeCategorySlug === cat.slug;
+          return (
+            <a
+              href={ctx.localeHref(`/categories/${encodeURIComponent(cat.slug)}`)}
+              class={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
+                active
+                  ? 'bg-accent text-accent-ink'
+                  : 'bg-muted text-ink hover:bg-accent/12 hover:text-accent'
+              }`}
+            >
+              {cat.name}
+            </a>
+          );
+        })}
+      </div>
+    )}
+
+    <form method="get" action={basePath} class="flex flex-wrap items-center gap-2">
+      {q && <input type="hidden" name="q" value={q} />}
+      <select
+        name="sort"
+        aria-label={ctx.t('catalog.sortBy')}
+        class="h-10 rounded-full border border-hairline bg-white px-4 text-xs font-semibold text-ink focus:outline-none focus:border-accent"
+      >
+        <option value="newest" selected={sort === 'newest'}>{ctx.t('catalog.sortNewest')}</option>
+        <option value="price_asc" selected={sort === 'price_asc'}>{ctx.t('catalog.sortPriceAsc')}</option>
+        <option value="price_desc" selected={sort === 'price_desc'}>{ctx.t('catalog.sortPriceDesc')}</option>
+        <option value="name_asc" selected={sort === 'name_asc'}>{ctx.t('catalog.sortName')}</option>
+      </select>
+      <input
+        type="number"
+        name="min_price"
+        value={minPrice}
+        placeholder={ctx.t('catalog.minPrice')}
+        min="0"
+        step="any"
+        class="h-10 w-24 rounded-full border border-hairline bg-white px-3 text-xs text-ink focus:outline-none focus:border-accent"
+      />
+      <input
+        type="number"
+        name="max_price"
+        value={maxPrice}
+        placeholder={ctx.t('catalog.maxPrice')}
+        min="0"
+        step="any"
+        class="h-10 w-24 rounded-full border border-hairline bg-white px-3 text-xs text-ink focus:outline-none focus:border-accent"
+      />
+      <button
+        type="submit"
+        class="h-10 rounded-full bg-highlight text-white px-4 text-xs font-bold hover:bg-accent transition-colors cursor-pointer"
+      >
+        {filterApplyLabel}
+      </button>
+    </form>
+  </div>
+
+  {errorMsg && (
+    <div role="alert" class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
+      {errorMsg}
+    </div>
+  )}
+
+  {products.length > 0 ? (
+    <div class={gridCols}>
+      {products.map((product) => (
+        <VoltProductCard
+          product={product}
+          showSku={catalogSettings.show_sku_on_cards}
+          showStockBadge={catalogSettings.show_stock_badge}
+          locale={ctx.locale}
+          defaultLocale={ctx.localeConfig.default_locale}
+        />
+      ))}
+    </div>
+  ) : !errorMsg ? (
+    <div class="rounded-2xl border border-hairline bg-muted/60 py-16 px-6 text-center space-y-3">
+      <p class="font-display text-xl font-extrabold text-ink">{ctx.t('catalog.noProducts')}</p>
+      <a
+        href={ctx.localeHref('/products')}
+        class="inline-flex items-center rounded-full bg-accent text-accent-ink px-5 py-2.5 text-xs font-bold hover:opacity-90"
+      >
+        {clearLabel}
+      </a>
+    </div>
+  ) : null}
+
+  {summary.totalPages > 1 && (
+    <nav aria-label="Pagination" class="flex items-center justify-center gap-1.5 pt-4">
+      {pageWindow.map((item) =>
+        item === 'ellipsis' ? (
+          <span class="px-2 text-ink-muted">…</span>
+        ) : (
+          <a
+            href={buildPageHref(basePath, queryParams, item)}
+            aria-current={item === summary.currentPage ? 'page' : undefined}
+            class={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold tabular-nums transition-colors ${
+              item === summary.currentPage
+                ? 'bg-accent text-accent-ink'
+                : 'bg-muted text-ink hover:bg-accent/12'
+            }`}
+          >
+            {item}
+          </a>
+        ),
+      )}
+    </nav>
+  )}
+</section>
+
+{catalogSections.length > 0 && (
+  <VoltSectionRenderer ctx={ctx} sections={catalogSections} />
+)}

@@ -114,19 +114,13 @@ func TestPublicPublishedThemeResolutionDatabaseSecurityIntegration(t *testing.T)
 		return row, true, nil
 	}
 
-	t.Run("1. active verified store without published theme row still resolves via LEFT JOIN", func(t *testing.T) {
-		row, found, err := callLookup("  " + strings.ToUpper(verifiedDomain) + ". ")
+	t.Run("1. active verified store without published theme row fails closed (not found)", func(t *testing.T) {
+		_, found, err := callLookup("  " + strings.ToUpper(verifiedDomain) + ". ")
 		if err != nil {
 			t.Fatalf("lookup failed: %v", err)
 		}
-		if !found {
-			t.Fatal("expected verified domain without store_theme_configs row to resolve")
-		}
-		if row.StoreID != storeID || row.ThemeKey != themes.ThemeKeyMoto || row.PublishedRevision != nil || len(row.PublishedConfigRaw) != 0 {
-			t.Fatalf("unexpected resolution: %+v", row)
-		}
-		if strings.Contains(string(row.LegacyPublicSettings), "top-secret-theme-val") {
-			t.Fatalf("legacy_public_settings leaked internal secret: %s", string(row.LegacyPublicSettings))
+		if found {
+			t.Fatal("expected verified domain without published store_theme_configs row to return zero rows")
 		}
 	})
 
@@ -142,12 +136,12 @@ func TestPublicPublishedThemeResolutionDatabaseSecurityIntegration(t *testing.T)
 			t.Fatalf("insert draft-only config: %v", err)
 		}
 
-		row, found, err := callLookup(verifiedDomain)
-		if err != nil || !found {
-			t.Fatalf("lookup with unpublished draft failed: found=%v err=%v", found, err)
+		_, found, err := callLookup(verifiedDomain)
+		if err != nil {
+			t.Fatalf("lookup with unpublished draft failed: %v", err)
 		}
-		if len(row.PublishedConfigRaw) != 0 || row.PublishedRevision != nil {
-			t.Fatalf("unpublished draft must leave published_config NULL, got %s rev=%v", string(row.PublishedConfigRaw), row.PublishedRevision)
+		if found {
+			t.Fatal("unpublished draft must NOT resolve publicly")
 		}
 
 		// Now publish v1 and keep a different v2 draft.
@@ -167,7 +161,7 @@ func TestPublicPublishedThemeResolutionDatabaseSecurityIntegration(t *testing.T)
 			t.Fatalf("update draft + published config: %v", err)
 		}
 
-		row, found, err = callLookup(verifiedDomain)
+		row, found, err := callLookup(verifiedDomain)
 		if err != nil || !found {
 			t.Fatalf("lookup with published config failed: found=%v err=%v", found, err)
 		}
@@ -266,6 +260,21 @@ func TestPublicPublishedThemeResolutionDatabaseSecurityIntegration(t *testing.T)
 			if directCount != 0 {
 				t.Fatalf("direct SELECT %s without tenant context returned %d rows, want 0", tbl, directCount)
 			}
+		}
+
+		// Ensure a published config exists for direct-call & pg_temp probes in subtests 6 and 7.
+		if err := env.runtimeDB.WithTenantTx(ctx, database.TenantContext{TenantID: tenantID, StoreID: storeID}, func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `
+				UPDATE public.store_theme_configs
+				SET published_config = '{"marker":"PUBLISHED_V1_SAFE"}'::jsonb,
+				    published_revision = 1,
+				    published_at = NOW()
+				WHERE store_id = $1::uuid AND theme_key = 'moto'`,
+				storeID,
+			)
+			return err
+		}); err != nil {
+			t.Fatalf("re-publish config for subtest 6/7: %v", err)
 		}
 
 		conn, err := env.runtimeDB.Pool().Acquire(ctx)

@@ -14,7 +14,7 @@ import type {
 } from './types';
 
 export interface PalettePresetDefinition {
-  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid';
+  key: 'paddock_light' | 'asphalt_contrast' | 'pulse_acid' | 'volt_electric' | 'atelier_blush' | 'maison_nordic' | 'motion_volt';
   label: string;
   description: string;
   tokens: Omit<ThemeTokens, 'palette_preset' | 'font_preset' | 'radius_preset'>;
@@ -67,6 +67,70 @@ export const PALETTE_PRESETS: PalettePresetDefinition[] = [
       border_hairline: '#E4E4E7',
       accent_primary: '#D4F500',
       accent_secondary: '#000000',
+    },
+  },
+  {
+    key: 'motion_volt',
+    label: 'Motion Volt',
+    description: 'Carbon dark obsidian with electric volt-lime accents engineered for gym equipment & athletic gear.',
+    tokens: {
+      bg_canvas: '#FFFFFF',
+      bg_surface: '#FFFFFF',
+      bg_muted: '#F3F5F7',
+      header_bg: '#0D1014',
+      text_ink: '#0D1014',
+      text_muted: '#4B5563',
+      border_hairline: '#E2E8F0',
+      accent_primary: '#C7F000',
+      accent_secondary: '#0D1014',
+    },
+  },
+  {
+    key: 'maison_nordic',
+    label: 'Maison Nordic',
+    description: 'Warm alabaster canvas, espresso ink, and natural walnut accents crafted for furniture & home living.',
+    tokens: {
+      bg_canvas: '#FAF8F4',
+      bg_surface: '#FFFFFF',
+      bg_muted: '#EFE9DF',
+      header_bg: '#FFFFFF',
+      text_ink: '#24201B',
+      text_muted: '#6E655A',
+      border_hairline: '#E6DDD0',
+      accent_primary: '#7C5A3E',
+      accent_secondary: '#3E463B',
+    },
+  },
+  {
+    key: 'atelier_blush',
+    label: 'Atelier Blush',
+    description: 'Airy blush-ivory canvas, soft rose-plum serif headings, and berry-rose actions built for cosmetics.',
+    tokens: {
+      bg_canvas: '#FDF8F9',
+      bg_surface: '#FFFFFF',
+      bg_muted: '#FCECF1',
+      header_bg: '#FFFFFF',
+      text_ink: '#2D1C22',
+      text_muted: '#6E5860',
+      border_hairline: '#F2DEE4',
+      accent_primary: '#D94B72',
+      accent_secondary: '#58323E',
+    },
+  },
+  {
+    key: 'volt_electric',
+    label: 'Volt Electric Violet',
+    description: 'Optic-white canvas, deep obsidian spotlights, and electric violet accent built for electronics.',
+    tokens: {
+      bg_canvas: '#FFFFFF',
+      bg_surface: '#FFFFFF',
+      bg_muted: '#F5F4FA',
+      header_bg: '#FFFFFF',
+      text_ink: '#0A0A14',
+      text_muted: '#5B5B73',
+      border_hairline: '#E6E6F0',
+      accent_primary: '#5B2EFF',
+      accent_secondary: '#0A0A14',
     },
   },
 ];
@@ -171,13 +235,14 @@ export function evaluateContrastAgainstInk(
 }
 
 const PUBLIC_MEDIA_PATH_RE = /^\/api\/v1\/public\/media\/[0-9a-fA-F-]{36}(?:\?variant=(?:thumbnail|small|medium|large|xlarge))?$/;
+const STARTER_ASSET_PATH_RE = /^\/images\/starter\/[a-z0-9][a-z0-9-]{0,48}\.webp$/;
 
 export function isValidAssetUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 512) return false;
   if (trimmed.startsWith('//')) return false;
   if (/[\s\u0000-\u001F\u007F]/.test(trimmed)) return false;
-  if (PUBLIC_MEDIA_PATH_RE.test(trimmed)) return true;
+  if (PUBLIC_MEDIA_PATH_RE.test(trimmed) || STARTER_ASSET_PATH_RE.test(trimmed)) return true;
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;

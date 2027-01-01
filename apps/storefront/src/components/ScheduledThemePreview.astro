@@ -1,0 +1,225 @@
+---
+import type { SupportedLocale, TextDirection } from '@/i18n/config';
+import type { ScheduledThemePreview } from '@/lib/showcase-demo';
+
+interface Props {
+  preview: ScheduledThemePreview;
+  locale: SupportedLocale;
+  dir: TextDirection;
+}
+
+const { preview, locale, dir } = Astro.props;
+const fontHref =
+  locale === 'ar'
+    ? 'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap'
+    : 'https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+const codBar =
+  locale === 'ar'
+    ? 'الدفع عند الاستلام في جميع ولايات تونس'
+    : locale === 'fr'
+      ? 'Paiement à la livraison dans toute la Tunisie'
+      : 'Cash on delivery across Tunisia';
+const bagLabel = locale === 'ar' ? 'السلة (0)' : locale === 'fr' ? 'Panier (0)' : 'Bag (0)';
+const collectionTitle = locale === 'ar' ? 'المجموعة المختارة' : locale === 'fr' ? 'Sélection du moment' : 'Curated edit';
+---
+
+<!doctype html>
+<html lang={locale} dir={dir}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{preview.brandWordmark} — {preview.name}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href={fontHref} rel="stylesheet" />
+    <style define:vars={{
+      canvas: preview.canvas,
+      surface: preview.surface,
+      ink: preview.ink,
+      muted: preview.muted,
+      accent: preview.accent,
+    }}>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: "Plus Jakarta Sans", "Noto Sans Arabic", system-ui, sans-serif;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+      .announce {
+        background: var(--ink);
+        color: #FFFFFF;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        text-align: center;
+        padding: 9px 16px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 20px 32px;
+        background: var(--surface);
+        border-bottom: 1px solid rgba(30, 26, 23, 0.08);
+      }
+      .brand {
+        font-family: "Newsreader", "Noto Sans Arabic", Georgia, serif;
+        font-size: 20px;
+        font-weight: 500;
+        letter-spacing: 0.14em;
+        white-space: nowrap;
+      }
+      nav {
+        display: flex;
+        gap: 24px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .bag {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      @media (max-width: 720px) {
+        header { padding: 16px 20px; }
+        nav { display: none; }
+      }
+      .hero {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 36px 28px 56px;
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 44px;
+        align-items: center;
+      }
+      @media (max-width: 780px) {
+        .hero { grid-template-columns: 1fr; padding: 24px 20px 40px; gap: 28px; }
+      }
+      .eyebrow {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        color: var(--accent);
+        font-weight: 600;
+        margin-bottom: 16px;
+      }
+      h1 {
+        font-family: "Newsreader", "Noto Sans Arabic", Georgia, serif;
+        font-size: clamp(2.3rem, 5vw, 4rem);
+        font-weight: 400;
+        line-height: 1.06;
+        letter-spacing: -0.02em;
+        margin-bottom: 18px;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 15px;
+        max-width: 44ch;
+        margin-bottom: 28px;
+      }
+      .cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        background: var(--ink);
+        color: #FFFFFF;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 13px 26px;
+        border-radius: 999px;
+      }
+      .hero-img {
+        width: 100%;
+        aspect-ratio: 3 / 4;
+        max-height: 600px;
+        object-fit: cover;
+        border-radius: 6px;
+        display: block;
+      }
+      .catalog {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 20px 28px 64px;
+      }
+      @media (max-width: 720px) { .catalog { padding: 16px 20px 48px; } }
+      .catalog-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 24px;
+        border-top: 1px solid rgba(30, 26, 23, 0.08);
+        padding-top: 28px;
+      }
+      h2 {
+        font-family: "Newsreader", "Noto Sans Arabic", Georgia, serif;
+        font-size: 28px;
+        font-weight: 400;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } }
+      .card img {
+        width: 100%;
+        aspect-ratio: 3 / 4;
+        object-fit: cover;
+        display: block;
+        border-radius: 4px;
+        background: rgba(0, 0, 0, 0.04);
+      }
+      .meta { padding-top: 12px; display: flex; flex-direction: column; gap: 3px; }
+      .cat { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+      .title { font-size: 14px; font-weight: 600; color: var(--ink); }
+      .price { font-size: 13px; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <div class="announce">{codBar}</div>
+    <header>
+      <div class="brand">{preview.brandWordmark}</div>
+      <nav>
+        {preview.categories.map((cat) => <span>{cat}</span>)}
+      </nav>
+      <div class="bag">{bagLabel}</div>
+    </header>
+    <main>
+      <section class="hero">
+        <div>
+          <p class="eyebrow">{preview.eyebrow}</p>
+          <h1>{preview.headline}</h1>
+          <p class="sub">{preview.subtitle}</p>
+          <a href="#collection" class="cta">{preview.ctaLabel}</a>
+        </div>
+        <img class="hero-img" src={preview.heroImage} alt={preview.heroAlt} width="900" height="1200" />
+      </section>
+
+      <section id="collection" class="catalog">
+        <div class="catalog-head">
+          <h2>{collectionTitle}</h2>
+          <span class="cat">{preview.name}</span>
+        </div>
+        <div class="grid">
+          {preview.items.map((item) => (
+            <article class="card">
+              <img src={item.image} alt={item.alt} width="600" height="800" loading="lazy" />
+              <div class="meta">
+                <span class="cat">{item.meta}</span>
+                <span class="title">{item.title}</span>
+                <span class="price"><bdi dir="ltr">{item.price}</bdi></span>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

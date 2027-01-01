@@ -42,6 +42,46 @@ const canonical = ctx.ok ? buildCanonicalUrl(ctx.store.domain, ctx.localeHref('/
           locale={ctx.locale}
           defaultLocale={ctx.localeConfig.default_locale}
         />
+      ) : ctx.theme.themeKey === 'volt' ? (
+        <div class="rounded-[24px] border border-hairline bg-[#FAF9FE] p-5 sm:p-8 shadow-xs">
+          <CartIsland
+            client:load
+            initialCart={initialCart}
+            storeCurrency={ctx.store.currency_code}
+            locale={ctx.locale}
+            defaultLocale={ctx.localeConfig.default_locale}
+          />
+        </div>
+      ) : ctx.theme.themeKey === 'atelier' ? (
+        <div class="rounded-[24px] border border-hairline bg-white p-5 sm:p-8 shadow-[0_8px_28px_rgba(88,50,62,0.05)]">
+          <CartIsland
+            client:load
+            initialCart={initialCart}
+            storeCurrency={ctx.store.currency_code}
+            locale={ctx.locale}
+            defaultLocale={ctx.localeConfig.default_locale}
+          />
+        </div>
+      ) : ctx.theme.themeKey === 'maison' ? (
+        <div class="rounded-lg border border-hairline bg-white p-5 sm:p-8">
+          <CartIsland
+            client:load
+            initialCart={initialCart}
+            storeCurrency={ctx.store.currency_code}
+            locale={ctx.locale}
+            defaultLocale={ctx.localeConfig.default_locale}
+          />
+        </div>
+      ) : ctx.theme.themeKey === 'motion' ? (
+        <div class="border-2 border-[#0D1014] bg-[#F4F6F8] p-5 sm:p-8">
+          <CartIsland
+            client:load
+            initialCart={initialCart}
+            storeCurrency={ctx.store.currency_code}
+            locale={ctx.locale}
+            defaultLocale={ctx.localeConfig.default_locale}
+          />
+        </div>
       ) : (
         <CartIsland
           client:load

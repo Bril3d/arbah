@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { adminApi } from '@/lib/admin-api';
 import { useStoreSession } from '@/lib/store-context';
 import type { TaxRule } from '@/lib/types';
@@ -30,6 +31,7 @@ import {
 
 export function TaxesPage() {
   const { store, canManage } = useStoreSession();
+  const { t } = useI18n();
   const qc = useQueryClient();
 
   const [taxInclusive, setTaxInclusive] = useState(false);
@@ -74,9 +76,9 @@ export function TaxesPage() {
     onSuccess: (res) => {
       setTaxInclusive(res.settings.tax_inclusive);
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'pricing-settings'] });
-      setFeedback({ tone: 'success', msg: 'Tax pricing mode saved.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.taxes.modeSaved') });
     },
-    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Update failed.' }),
+    onError: (err) => setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('commerce.marketing.taxes.ruleSaveFailed') }),
   });
 
   const saveRuleMutation = useMutation({
@@ -86,9 +88,9 @@ export function TaxesPage() {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'tax-rules'] });
       setDialogOpen(false);
       setEditing(null);
-      setFeedback({ tone: 'success', msg: 'Tax rule saved.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.taxes.ruleSaved') });
     },
-    onError: (err) => setFormError(err instanceof Error ? err.message : 'Unable to save tax rule.'),
+    onError: (err) => setFormError(err instanceof Error ? err.message : t('commerce.marketing.taxes.ruleSaveFailed')),
   });
 
   const deleteMutation = useMutation({
@@ -96,11 +98,11 @@ export function TaxesPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['store', store.id, 'tax-rules'] });
       setDeleteTarget(null);
-      setFeedback({ tone: 'success', msg: 'Tax rule deleted.' });
+      setFeedback({ tone: 'success', msg: t('commerce.marketing.taxes.ruleDeleted') });
     },
     onError: (err) => {
       setDeleteTarget(null);
-      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : 'Delete failed.' });
+      setFeedback({ tone: 'error', msg: err instanceof Error ? err.message : t('common.errors.generic') });
     },
   });
 
@@ -140,7 +142,7 @@ export function TaxesPage() {
     e.preventDefault();
     setFormError('');
     if (!name.trim() || !countryCode.trim() || !ratePercent.trim()) {
-      setFormError('Rule name, ISO country code, and percentage rate are required.');
+      setFormError(t('commerce.marketing.taxes.ruleRequired'));
       return;
     }
     saveRuleMutation.mutate({
@@ -166,13 +168,13 @@ export function TaxesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Taxes"
-        description="Configure store-scoped tax rules, jurisdiction matching, and tax-inclusive vs. tax-exclusive pricing."
+        title={t('commerce.marketing.taxes.title')}
+        description={t('commerce.marketing.taxes.subtitleFull')}
         actions={
           canManage ? (
             <Button size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" />
-              New tax rule
+              {t('commerce.marketing.taxes.newTaxRule')}
             </Button>
           ) : undefined
         }
@@ -180,17 +182,17 @@ export function TaxesPage() {
 
       <InlineBanner
         tone="warning"
-        title="Merchant compliance responsibility"
-        message="Arbah does not determine statutory tax obligations automatically. Store owners are responsible for configuring legally accurate rates, jurisdictions, and tax-inclusive behavior."
+        title={t('commerce.marketing.taxes.complianceTitle')}
+        message={t('commerce.marketing.taxes.complianceMsg')}
       />
 
       {feedback && <InlineBanner tone={feedback.tone} message={feedback.msg} />}
 
       <Card>
         <CardHeader>
-          <CardTitle>Tax pricing display</CardTitle>
+          <CardTitle>{t('commerce.marketing.taxes.displayTitle')}</CardTitle>
           <CardDescription>
-            Choose whether product catalog prices already include applicable taxes or add tax at checkout.
+            {t('commerce.marketing.taxes.displayDesc')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -201,11 +203,11 @@ export function TaxesPage() {
               onCheckedChange={(checked) => toggleInclusiveMutation.mutate(checked)}
             />
             <span>
-              <strong>{taxInclusive ? 'Tax-inclusive pricing enabled' : 'Tax-exclusive pricing enabled'}</strong>
+              <strong>
+                {taxInclusive ? t('commerce.marketing.taxes.inclusiveEnabled') : t('commerce.marketing.taxes.exclusiveEnabled')}
+              </strong>
               <span className="block text-xs text-muted-foreground">
-                {taxInclusive
-                  ? 'Catalog prices include tax; checkout extracts the tax portion for reporting.'
-                  : 'Tax is calculated on top of discounted subtotal and eligible shipping.'}
+                {taxInclusive ? t('commerce.marketing.taxes.inclusiveHelp') : t('commerce.marketing.taxes.exclusiveHelp')}
               </span>
             </span>
           </label>
@@ -215,51 +217,59 @@ export function TaxesPage() {
       {rulesQuery.isLoading ? (
         <LoadingRows rows={4} />
       ) : rulesQuery.isError ? (
-        <InlineBanner tone="error" message={rulesQuery.error instanceof Error ? rulesQuery.error.message : 'Unable to load tax rules.'} />
+        <InlineBanner tone="error" message={rulesQuery.error instanceof Error ? rulesQuery.error.message : t('commerce.marketing.taxes.rulesLoadFailed')} />
       ) : rules.length === 0 ? (
         <EmptyState
-          title="No tax rules configured"
-          description="Add jurisdiction tax rules to apply exact server-side tax calculations during checkout."
+          title={t('commerce.marketing.taxes.noRulesTitle')}
+          description={t('commerce.marketing.taxes.noRulesDesc')}
         />
       ) : (
         <Card>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Rule</TableHead>
-                <TableHead>Jurisdiction</TableHead>
-                <TableHead>Scope</TableHead>
-                <TableHead className="text-end">Rate</TableHead>
-                <TableHead>Shipping</TableHead>
-                <TableHead>Status</TableHead>
-                {canManage && <TableHead className="text-end">Actions</TableHead>}
+                <TableHead>{t('commerce.marketing.taxes.colRule')}</TableHead>
+                <TableHead>{t('commerce.marketing.taxes.colJurisdiction')}</TableHead>
+                <TableHead>{t('commerce.marketing.taxes.colScope')}</TableHead>
+                <TableHead className="text-end">{t('commerce.marketing.taxes.colRate')}</TableHead>
+                <TableHead>{t('commerce.marketing.taxes.colShipping')}</TableHead>
+                <TableHead>{t('commerce.marketing.taxes.colStatus')}</TableHead>
+                {canManage && <TableHead className="text-end">{t('commerce.marketing.taxes.colActions')}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {rules.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="font-medium">{r.name}</TableCell>
-                  <TableCell className="font-mono text-xs">
+                  <TableCell className="font-mono text-xs" dir="ltr">
                     {[r.country_code, r.region_code, r.postal_pattern].filter(Boolean).join(' · ')}
                   </TableCell>
-                  <TableCell className="text-xs capitalize text-muted-foreground">{r.applies_to}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {r.applies_to === 'all'
+                      ? t('commerce.marketing.taxes.scopeAll')
+                      : r.applies_to === 'categories'
+                        ? t('commerce.marketing.taxes.scopeCategories')
+                        : t('commerce.marketing.taxes.scopeProducts')}
+                  </TableCell>
                   <TableCell className="text-end tabular-nums font-medium">{r.rate_percent}%</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {r.apply_to_shipping ? 'Taxed' : 'Excluded'}
+                    {r.apply_to_shipping ? t('commerce.marketing.taxes.taxed') : t('commerce.marketing.taxes.excluded')}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={r.enabled ? 'success' : 'outline'}>{r.enabled ? 'Enabled' : 'Disabled'}</Badge>
+                    <Badge variant={r.enabled ? 'success' : 'outline'}>
+                      {r.enabled ? t('common.states.enabled') : t('common.states.disabled')}
+                    </Badge>
                   </TableCell>
                   {canManage && (
                     <TableCell className="text-end">
                       <div className="inline-flex items-center gap-1">
                         <Button size="sm" variant="ghost" onClick={() => openEdit(r)}>
-                          Edit
+                          {t('common.actions.edit')}
                         </Button>
                         <Button
                           size="sm"
                           variant="ghost"
-                          aria-label={`Delete tax rule ${r.name}`}
+                          aria-label={`${t('common.actions.delete')} ${r.name}`}
                           onClick={() => setDeleteTarget(r)}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -277,27 +287,30 @@ export function TaxesPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editing ? `Edit ${editing.name}` : 'New tax rule'}</DialogTitle>
-            <DialogDescription>Historical orders snapshot applied tax rules so future edits never mutate past receipts.</DialogDescription>
+            <DialogTitle>
+              {editing ? t('commerce.marketing.taxes.editTitle', { name: editing.name }) : t('commerce.marketing.taxes.newTaxRule')}
+            </DialogTitle>
+            <DialogDescription>{t('commerce.marketing.taxes.ruleDialogDesc')}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             {formError && <InlineBanner tone="error" message={formError} />}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="tax-name">Rule name</Label>
-                <Input id="tax-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="State VAT" required />
+                <Label htmlFor="tax-name">{t('commerce.marketing.taxes.ruleName')}</Label>
+                <Input id="tax-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="TVA 19%" required />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="tax-rate">Rate (%)</Label>
-                <Input id="tax-rate" value={ratePercent} onChange={(e) => setRatePercent(e.target.value)} required />
+                <Label htmlFor="tax-rate">{t('commerce.marketing.taxes.rate')}</Label>
+                <Input id="tax-rate" dir="ltr" value={ratePercent} onChange={(e) => setRatePercent(e.target.value)} required />
               </div>
             </div>
 
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="tax-country">Country (ISO)</Label>
+                <Label htmlFor="tax-country">{t('commerce.marketing.taxes.countryIso')}</Label>
                 <Input
                   id="tax-country"
+                  dir="ltr"
                   className="font-mono text-xs uppercase"
                   maxLength={2}
                   value={countryCode}
@@ -306,18 +319,20 @@ export function TaxesPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="tax-region">Region (opt.)</Label>
+                <Label htmlFor="tax-region">{t('commerce.marketing.taxes.regionOpt')}</Label>
                 <Input
                   id="tax-region"
+                  dir="ltr"
                   className="font-mono text-xs uppercase"
                   value={regionCode}
                   onChange={(e) => setRegionCode(e.target.value.toUpperCase())}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="tax-postal">Postal prefix</Label>
+                <Label htmlFor="tax-postal">{t('commerce.marketing.taxes.postalPrefix')}</Label>
                 <Input
                   id="tax-postal"
+                  dir="ltr"
                   className="font-mono text-xs"
                   value={postalPattern}
                   onChange={(e) => setPostalPattern(e.target.value)}
@@ -327,27 +342,27 @@ export function TaxesPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="tax-scope">Applies to</Label>
+                <Label htmlFor="tax-scope">{t('commerce.marketing.taxes.appliesTo')}</Label>
                 <Select value={appliesTo} onValueChange={(v) => setAppliesTo(v as typeof appliesTo)}>
                   <SelectTrigger id="tax-scope">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All catalog items</SelectItem>
-                    <SelectItem value="categories">Specific categories</SelectItem>
-                    <SelectItem value="products">Specific product IDs</SelectItem>
+                    <SelectItem value="all">{t('commerce.marketing.taxes.scopeAll')}</SelectItem>
+                    <SelectItem value="categories">{t('commerce.marketing.taxes.scopeCategories')}</SelectItem>
+                    <SelectItem value="products">{t('commerce.marketing.taxes.scopeProducts')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="tax-prio">Priority</Label>
+                <Label htmlFor="tax-prio">{t('commerce.marketing.taxes.priority')}</Label>
                 <Input id="tax-prio" type="number" value={priority} onChange={(e) => setPriority(e.target.value)} />
               </div>
             </div>
 
             {appliesTo === 'categories' && categories.length > 0 && (
               <div className="space-y-1.5">
-                <Label>Eligible categories</Label>
+                <Label>{t('commerce.marketing.taxes.eligibleCategories')}</Label>
                 <div className="flex flex-wrap gap-1.5">
                   {categories.map((cat) => {
                     const active = selectedCategoryIds.includes(cat.id);
@@ -375,20 +390,20 @@ export function TaxesPage() {
             <div className="flex flex-wrap gap-5 pt-1 text-sm">
               <label className="flex items-center gap-2 cursor-pointer">
                 <Switch checked={applyToShipping} onCheckedChange={setApplyToShipping} />
-                Apply to shipping charges
+                {t('commerce.marketing.taxes.applyToShipping')}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <Switch checked={enabled} onCheckedChange={setEnabled} />
-                Rule enabled
+                {t('commerce.marketing.taxes.ruleEnabled')}
               </label>
             </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Cancel
+                {t('common.actions.cancel')}
               </Button>
               <Button type="submit" disabled={saveRuleMutation.isPending}>
-                {saveRuleMutation.isPending ? 'Saving…' : 'Save tax rule'}
+                {saveRuleMutation.isPending ? t('common.actions.saving') : t('commerce.marketing.taxes.saveRule')}
               </Button>
             </DialogFooter>
           </form>
@@ -398,9 +413,9 @@ export function TaxesPage() {
       <ConfirmActionDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={`Delete tax rule ${deleteTarget?.name ?? ''}?`}
-        description="Future checkouts will no longer apply this tax rate."
-        confirmLabel="Delete rule"
+        title={t('commerce.marketing.taxes.deleteRuleTitle', { name: deleteTarget?.name ?? '' })}
+        description={t('commerce.marketing.taxes.deleteRuleDesc')}
+        confirmLabel={t('commerce.marketing.taxes.deleteRuleBtn')}
         busy={deleteMutation.isPending}
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
       />

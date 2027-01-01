@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '@/lib/admin-api';
 import { useStoreSession } from '@/lib/store-context';
 import { useI18n } from '@/i18n';
+import { localizeApiError } from '@/i18n/errors';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -51,8 +52,8 @@ export function OrdersPage() {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search by order number, customer name, or email"
-            aria-label="Search orders"
+            placeholder={t('commerce.orders.searchFullPlaceholder')}
+            aria-label={t('commerce.orders.searchAria')}
             className="sm:max-w-xs"
           />
 
@@ -104,11 +105,11 @@ export function OrdersPage() {
       {query.isLoading ? (
         <LoadingRows rows={6} />
       ) : query.isError ? (
-        <InlineBanner tone="error" message={query.error instanceof Error ? query.error.message : 'Failed to load orders.'} />
+        <InlineBanner tone="error" message={localizeApiError(query.error, t, 'commerce.orders.loadFailed')} />
       ) : orders.length === 0 ? (
         <EmptyState
-          title="No matching orders"
-          description="Try clearing search filters or wait for customers to complete checkout."
+          title={t('commerce.orders.noMatchingTitle')}
+          description={t('commerce.orders.noMatchingDesc')}
         />
       ) : (
         <Card>
@@ -133,12 +134,12 @@ export function OrdersPage() {
                       params={{ storeId: store.id, orderId: ord.id }}
                       className="text-primary hover:underline"
                     >
-                      {ord.order_number}
+                      <bdi dir="ltr">{ord.order_number}</bdi>
                     </Link>
                   </TableCell>
                   <TableCell>
                     <div className="text-sm font-medium">{ord.customer_name}</div>
-                    <div className="text-xs text-muted-foreground">{ord.customer_email}</div>
+                    <div className="text-xs text-muted-foreground"><bdi dir="ltr">{ord.customer_email}</bdi></div>
                   </TableCell>
                   <TableCell>
                     <Badge
@@ -150,15 +151,23 @@ export function OrdersPage() {
                             : 'secondary'
                       }
                     >
-                      {ord.order_status}
+                      {t(`commerce.orders.statuses.${ord.order_status}`) !== `commerce.orders.statuses.${ord.order_status}`
+                        ? t(`commerce.orders.statuses.${ord.order_status}`)
+                        : ord.order_status}
                     </Badge>
                   </TableCell>
                   <TableCell>
                     <Badge variant={ord.payment_status === 'paid' ? 'success' : 'outline'}>
-                      {ord.payment_status}
+                      {t(`commerce.orders.statuses.${ord.payment_status}`) !== `commerce.orders.statuses.${ord.payment_status}`
+                        ? t(`commerce.orders.statuses.${ord.payment_status}`)
+                        : ord.payment_status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{ord.fulfillment_status}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {t(`commerce.orders.statuses.${ord.fulfillment_status}`) !== `commerce.orders.statuses.${ord.fulfillment_status}`
+                      ? t(`commerce.orders.statuses.${ord.fulfillment_status}`)
+                      : ord.fulfillment_status}
+                  </TableCell>
                   <TableCell className="text-end font-medium tabular-nums">
                     {formatMoney(ord.grand_total, ord.currency_code)}
                   </TableCell>
@@ -173,11 +182,11 @@ export function OrdersPage() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-muted-foreground">
               <span className="tabular-nums">
-                Page {page} of {totalPages} ({meta.total} total)
+                {t('common.states.pageOf', { page, totalPages, total: meta.total })}
               </span>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  Previous
+                  {t('common.actions.previous')}
                 </Button>
                 <Button
                   variant="outline"
@@ -185,7 +194,7 @@ export function OrdersPage() {
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
-                  Next
+                  {t('common.actions.next')}
                 </Button>
               </div>
             </div>

@@ -1,0 +1,11 @@
+---
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import ThemesDirectoryPage from '@/components/ThemesDirectoryPage.astro';
+import { getCopy } from '@/i18n';
+
+const copy = getCopy('fr');
+---
+
+<MarketingLayout copy={copy} basePath="/themes/" title={copy.meta.themesTitle} description={copy.meta.themesDescription}>
+  <ThemesDirectoryPage copy={copy} />
+</MarketingLayout>
