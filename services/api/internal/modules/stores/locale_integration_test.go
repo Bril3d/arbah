@@ -82,6 +82,14 @@ func TestStoreLocaleSettingsAndIsolationIntegration(t *testing.T) {
 	if _, err := migConn.Exec(ctx, `INSERT INTO public.store_settings (store_id, tenant_id, settings) VALUES ($1::uuid, $2::uuid, '{"public":{"brand_tagline":"KeepMe"},"private":{"secret":"Hidden"}}'::jsonb)`, sA, tA); err != nil {
 		t.Fatal(err)
 	}
+	// Seed an explicitly published theme config so Store A passes the 00029 publish gate.
+	pubThemeBytes, err := json.Marshal(themes.DefaultThemeConfig("moto", "StoreA", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migConn.Exec(ctx, `INSERT INTO public.store_theme_configs (tenant_id, store_id, theme_key, theme_version, draft_config, published_config, revision, published_revision, published_at) VALUES ($1::uuid, $2::uuid, 'moto', '1.0.0', $3::jsonb, $3::jsonb, 1, 1, NOW())`, tA, sA, pubThemeBytes); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Cleanup(func() {
 		_, _ = migConn.Exec(context.Background(), `DELETE FROM public.tenants WHERE id = ANY($1::uuid[])`, []string{tA, tB})
